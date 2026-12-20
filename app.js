@@ -25,10 +25,10 @@
   });
 
   const PRESETS = {
-    large:  { size: 68, cap: 1.4, dry: 0.55 },
+    large: { size: 68, cap: 1.4, dry: 0.55 },
     medium: { size: 38, cap: 1.0, dry: 0.65 },
-    small:  { size: 18, cap: 1.15, dry: 0.45 },
-    dry:    { size: 46, cap: 0.42, dry: 0.92 }
+    small: { size: 18, cap: 1.15, dry: 0.45 },
+    dry: { size: 46, cap: 0.42, dry: 0.92 }
   };
 
   const DEFAULT_COLORS = [
@@ -36,7 +36,7 @@
     { name: '青墨', hex: '#1D2C3A' },
     { name: '朱墨', hex: '#C63B2D' },
     { name: '黄土', hex: '#C9953B' },
-    { name: '藍',   hex: '#21466E' },
+    { name: '藍', hex: '#21466E' },
     { name: '緑青', hex: '#2D6E59' },
     { name: '代赭', hex: '#8A452C' },
     { name: '胡粉', hex: '#F4EFE4' }
@@ -45,18 +45,18 @@
 
   const PAPERS = [
     { id: 'hanshi', name: '半紙', bg: '#F6F1E5', grain: '#E2D8C3', dark: false, absorb: 0.90 },
-    { id: 'xuan',   name: '生宣', bg: '#FBF8F0', grain: '#E8E0CE', dark: false, absorb: 1.45 },
-    { id: 'gasen',  name: '画仙紙', bg: '#F1E9D8', grain: '#D7CBB2', dark: false, absorb: 1.22 },
+    { id: 'xuan', name: '生宣', bg: '#FBF8F0', grain: '#E8E0CE', dark: false, absorb: 1.45 },
+    { id: 'gasen', name: '画仙紙', bg: '#F1E9D8', grain: '#D7CBB2', dark: false, absorb: 1.22 },
     { id: 'torinoko', name: '鳥の子', bg: '#EFE6CE', grain: '#D5C6A3', dark: false, absorb: 0.25 },
     { id: 'indigo', name: '藍紙', bg: '#1D2939', grain: '#28384D', dark: true, absorb: 0.78 },
-    { id: 'sumi',   name: '墨紙', bg: '#1A1918', grain: '#282624', dark: true, absorb: 0.78 }
+    { id: 'sumi', name: '墨紙', bg: '#1A1918', grain: '#282624', dark: true, absorb: 0.78 }
   ];
 
   const BUILTIN_PAPER_DATA = {
-  washi: "assets/papers/washi.jpg",
-  torinoko: "assets/papers/torinoko.jpg",
-  dark: "assets/papers/dark.jpg"
-};
+    washi: "assets/papers/washi.jpg",
+    torinoko: "assets/papers/torinoko.jpg",
+    dark: "assets/papers/dark.jpg"
+  };
   const BUILTIN_PAPER_IMGS = {};
   Object.keys(BUILTIN_PAPER_DATA).forEach((key) => {
     const img = new Image();
@@ -875,8 +875,8 @@
 
     const roughness = state.paperId === 'gasen' ? 1.15
       : state.paperId === 'xuan' ? 1.08
-      : state.paperId === 'torinoko' ? 0.65
-      : 0.92;
+        : state.paperId === 'torinoko' ? 0.65
+          : 0.92;
 
     for (let i = 0; i < w * h; i++) {
       const norm = clamp((lum[i] - mean) / (std * 2.6), -1, 1);
@@ -899,8 +899,8 @@
     // 紙の粗さ（生宣・画仙紙は繊維差が強く、鳥の子は滑らか）
     const roughness = state.paperId === 'gasen' ? 1.15
       : state.paperId === 'xuan' ? 1.08
-      : state.paperId === 'torinoko' ? 0.65
-      : 0.92;
+        : state.paperId === 'torinoko' ? 0.65
+          : 0.92;
 
     // 連続バリューノイズ格子（64×64の周期格子を3オクターブfBm補間し、雲状の和紙密度ムラを生成）
     const G = 64;
@@ -1084,13 +1084,13 @@
     try {
       if (state.pressureCal) localStorage.setItem(PRESSURE_CAL_KEY, JSON.stringify(state.pressureCal));
       else localStorage.removeItem(PRESSURE_CAL_KEY);
-    } catch (_) {}
+    } catch (_) { }
   }
   function loadPressureCal() {
     try {
       const raw = localStorage.getItem(PRESSURE_CAL_KEY);
       if (raw) state.pressureCal = sanitizePressureCal(JSON.parse(raw));
-    } catch (_) {}
+    } catch (_) { }
   }
   function applyPressureCalibration(rawP) {
     const x = clamp(rawP, 0, 1);
@@ -1292,9 +1292,9 @@
     if (el.inkShadeBars) {
       const level = state.inkDensity >= 0.90 ? 5
         : state.inkDensity >= 0.72 ? 4
-        : state.inkDensity >= 0.52 ? 3
-        : state.inkDensity >= 0.33 ? 2
-        : 1;
+          : state.inkDensity >= 0.52 ? 3
+            : state.inkDensity >= 0.33 ? 2
+              : 1;
       const segs = el.inkShadeBars.querySelectorAll('.rail-seg');
       segs.forEach((seg, idx) => {
         if (idx < level) {
@@ -1309,10 +1309,10 @@
     if (el.waterJarBars) {
       const wLevel = state.waterAmount < 0.04 ? 0
         : state.waterAmount < 0.20 ? 1
-        : state.waterAmount < 0.38 ? 2
-        : state.waterAmount < 0.58 ? 3
-        : state.waterAmount < 0.78 ? 4
-        : 5;
+          : state.waterAmount < 0.38 ? 2
+            : state.waterAmount < 0.58 ? 3
+              : state.waterAmount < 0.78 ? 4
+                : 5;
       const segs = el.waterJarBars.querySelectorAll('.rail-seg');
       segs.forEach((seg, idx) => {
         seg.style.background = idx < wLevel ? '#2C8BA8' : 'rgba(20,18,16,0.14)';
@@ -1431,7 +1431,7 @@
       };
     });
     buildBrushTipAtlas(state.color);
-  renderPaper();
+    renderPaper();
     fitCanvas();
     renderLayerList();
     compositeDisplay(false);
@@ -2622,8 +2622,8 @@
 
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     resetStrokeGeometry();
 
     drawEntryDab(strokeCtx, bleedCtx, pts[0], widths[0], pts[0].inkStart != null ? pts[0].inkStart : strokeStartInk);
@@ -3130,7 +3130,7 @@
         x: state.tiltOffsetX,
         y: state.tiltOffsetY
       }));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function loadTiltCal() {
@@ -3142,7 +3142,7 @@
         state.tiltOffsetX = clamp(obj.x, -45, 45);
         state.tiltOffsetY = clamp(obj.y, -45, 45);
       }
-    } catch (_) {}
+    } catch (_) { }
     updateTiltCalUI();
   }
 
@@ -3827,7 +3827,7 @@
     layer.ctx.restore();
   }
 
-        function onPointerDown(e) {
+  function onPointerDown(e) {
     if (state.penOnly && e.pointerType !== 'pen') return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
@@ -3840,7 +3840,7 @@
 
     drawing = true;
     activePointerId = e.pointerId;
-    try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) { }
 
     const tSec = (typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : performance.now()) / 1000;
     fX.reset(); fY.reset(); fP.reset(); fTX.reset(); fTY.reset();
@@ -3853,8 +3853,8 @@
     ensureBufferSizes();
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     strokeHasCross = false;
     baseCompDirty = true;
 
@@ -4008,7 +4008,7 @@
     if (!drawing || (e && e.pointerId !== activePointerId)) return;
     drawing = false;
     activePointerId = null;
-    try { if (e) el.displayCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    try { if (e) el.displayCanvas.releasePointerCapture(e.pointerId); } catch (_) { }
 
     if (state.tool === 'eraser' || state.tool === 'waterBrush') {
       lastErased = null;
@@ -4368,10 +4368,10 @@
       const tl = clamp(state.tipLengthRatio, 0, 1);
 
       if (el.hairIconPath) {
-        const x0 = lerpNum(12, 7, hs).toFixed(1);
-        const qx = lerpNum(12, 7, hs).toFixed(1);
-        const qy = lerpNum(11.3, 16.5, hs).toFixed(1);
-        const ex = lerpNum(12, 18.5, hs).toFixed(1);
+        const x0 = lerp(12, 7, hs).toFixed(1);
+        const qx = lerp(12, 7, hs).toFixed(1);
+        const qy = lerp(11.3, 16.5, hs).toFixed(1);
+        const ex = lerp(12, 18.5, hs).toFixed(1);
         el.hairIconPath.setAttribute('d', `M${x0} 4.5 Q ${qx} ${qy} ${ex} 18.2`);
       }
       if (el.hairBars) {
@@ -4385,13 +4385,13 @@
       if (hairSoftnessValEl) hairSoftnessValEl.textContent = Math.round(hs * 100) + '%';
 
       if (el.tipIconPath) {
-        const tipY = lerpNum(14.2, 21.4, tl).toFixed(1);
-        const midY = lerpNum(11.5, 17.5, tl).toFixed(1);
-        const ctrlY = lerpNum(9.5, 12.0, tl).toFixed(1);
-        const halfW = lerpNum(2.5, 2.3, tl);
+        const tipY = lerp(14.2, 21.4, tl).toFixed(1);
+        const midY = lerp(11.5, 17.5, tl).toFixed(1);
+        const ctrlY = lerp(9.5, 12.0, tl).toFixed(1);
+        const halfW = lerp(2.5, 2.3, tl);
         const xL = (10 - halfW).toFixed(1);
         const xR = (10 + halfW).toFixed(1);
-        const bulge = lerpNum(3.6, 3.0, tl);
+        const bulge = lerp(3.6, 3.0, tl);
         const bxL = (10 - bulge).toFixed(1);
         const bxR = (10 + bulge).toFixed(1);
         el.tipIconPath.setAttribute(
@@ -4399,7 +4399,7 @@
           `M${xL} 6.5 L${xR} 6.5 C${bxR} ${ctrlY} ${(10 + halfW * 0.95).toFixed(1)} ${midY} 10 ${tipY} C${(10 - halfW * 0.95).toFixed(1)} ${midY} ${bxL} ${ctrlY} ${xL} 6.5 Z`
         );
         const mEl = document.getElementById('tipMeasurePath');
-        const mEnd = lerpNum(14.0, 21.0, tl).toFixed(1);
+        const mEnd = lerp(14.0, 21.0, tl).toFixed(1);
         if (mEl) mEl.setAttribute('d', `M17.5 6.5 V${mEnd} M16 6.5 H19 M16 ${mEnd} H19`);
       }
       if (el.tipBars) {
@@ -4421,8 +4421,8 @@
       const b = hs <= 0.5 ? CURVE_PRESETS.jianhao : CURVE_PRESETS.yanghao;
       const k = hs <= 0.5 ? hs * 2 : (hs - 0.5) * 2;
       state.pressureCurve = [
-        { x: lerpNum(a[0].x, b[0].x, k), y: lerpNum(a[0].y, b[0].y, k) },
-        { x: lerpNum(a[1].x, b[1].x, k), y: lerpNum(a[1].y, b[1].y, k) }
+        { x: lerp(a[0].x, b[0].x, k), y: lerp(a[0].y, b[0].y, k) },
+        { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) }
       ];
       state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
       document.querySelectorAll('[data-curve]').forEach(btn => {
@@ -4622,7 +4622,7 @@
     document.querySelectorAll('.water-btn[data-water]').forEach(btn => {
       btn.onclick = () => {
         applyWaterAmount(btn.dataset.water);
-          };
+      };
     });
 
     const toggleBrush3D = (show) => {
@@ -4711,7 +4711,7 @@
       if (el.paperSizePreset) el.paperSizePreset.value = presetKey;
       if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
       syncSheetSizeInputs();
-    if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
+      if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
       renderPaper();
       fitCanvas();
       renderLayerList();
@@ -5106,7 +5106,7 @@
             if (data.paper && typeof data.paper === 'object') {
               const p = data.paper;
               if (p.paperId) state.paperId = p.paperId;
-      if (Number.isFinite(p.paperBleed)) { state.paperBleed = clamp(p.paperBleed, 0, 3); syncPaperBleedUI(); }
+              if (Number.isFinite(p.paperBleed)) { state.paperBleed = clamp(p.paperBleed, 0, 3); syncPaperBleedUI(); }
               if (p.customBg !== undefined) state.customBg = p.customBg;
               if (p.guideMode) {
                 state.guideMode = p.guideMode;
@@ -5238,9 +5238,9 @@
 
     const BRUSH_RACK_PRESETS = {
       chufude: { label: '中筆', size: 38, density: 0.95, water: 0.45, hair: 0.46, tip: 0.50, split: 0.45, sheen: 0.50 },
-      kofude:  { label: '小筆', size: 14, density: 0.98, water: 0.28, hair: 0.08, tip: 0.12, split: 0.15, sheen: 0.40 },
-      kana:    { label: '仮名', size: 18, density: 0.92, water: 0.36, hair: 0.10, tip: 0.92, split: 0.22, sheen: 0.48 },
-      tenrei:  { label: '篆隷', size: 44, density: 0.97, water: 0.42, hair: 0.90, tip: 0.10, split: 0.18, sheen: 0.55 }
+      kofude: { label: '小筆', size: 14, density: 0.98, water: 0.28, hair: 0.08, tip: 0.12, split: 0.15, sheen: 0.40 },
+      kana: { label: '仮名', size: 18, density: 0.92, water: 0.36, hair: 0.10, tip: 0.92, split: 0.22, sheen: 0.48 },
+      tenrei: { label: '篆隷', size: 44, density: 0.97, water: 0.42, hair: 0.90, tip: 0.10, split: 0.18, sheen: 0.55 }
     };
     const setRackActive = (rackId) => {
       document.querySelectorAll('.brush-rack-btn').forEach(btn => {
@@ -5837,12 +5837,12 @@
     if (infLbl && d.infInkTip) { infLbl.title = d.infInkTip; infLbl.setAttribute('aria-label', d.infInkTip); }
 
     ['tabLayers', 'tabSettings',
-     'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
-     'btnExportPreset', 'btnImportPreset', 'btnCalTilt', 'btnResetTilt',
-     'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
-     'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',
-     'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'btnNewDoc', 'lblPaperBleed',
-     'calModalTitle', 'calTabPressure', 'calTabTilt', 'btnCalRetry', 'btnCalClear', 'btnCalApply', 'pseudoCurveNote'].forEach(id => setTxt(id, id));
+      'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
+      'btnExportPreset', 'btnImportPreset', 'btnCalTilt', 'btnResetTilt',
+      'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
+      'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',
+      'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'btnNewDoc', 'lblPaperBleed',
+      'calModalTitle', 'calTabPressure', 'calTabTilt', 'btnCalRetry', 'btnCalClear', 'btnCalApply', 'pseudoCurveNote'].forEach(id => setTxt(id, id));
     const shareSpan = document.querySelector('#btnCopyShareUrl span');
     if (shareSpan && d.btnCopyShareUrl) shareSpan.textContent = d.btnCopyShareUrl;
     const cHint = document.querySelector('.curve-hint');
@@ -5941,7 +5941,7 @@
     if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
     if (typeof renderLayerList === 'function') renderLayerList();
     if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI();
-    try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) {}
+    try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) { }
   }
 
   const btnLangEl = document.getElementById('btnLang');
@@ -5980,7 +5980,7 @@
   try {
     const saved = localStorage.getItem('bokuseki_lang');
     if (saved && I18N[saved]) initialLang = saved;
-  } catch (_) {}
+  } catch (_) { }
   applyLanguage(initialLang);
 
   // Custom brush preset (localStorage)
@@ -5990,7 +5990,7 @@
   const syncCustomBrushUI = () => {
     if (!btnCustomApply) return;
     let has = false;
-    try { has = !!localStorage.getItem(CUSTOM_BRUSH_KEY); } catch (_) {}
+    try { has = !!localStorage.getItem(CUSTOM_BRUSH_KEY); } catch (_) { }
     btnCustomApply.style.display = has ? 'inline-flex' : 'none';
   };
   if (btnCustomSave) {
@@ -6004,7 +6004,7 @@
         localStorage.setItem(CUSTOM_BRUSH_KEY, JSON.stringify(data));
         syncCustomBrushUI();
         showToast(t('toastCustomBrushSaved'));
-      } catch (_) {}
+      } catch (_) { }
     };
   }
   if (btnCustomApply) {
@@ -6041,7 +6041,7 @@
         updateDeskToolsUI();
         renderBrush3D();
         showToast(t('toastCustomBrushLoaded'));
-      } catch (_) {}
+      } catch (_) { }
     };
   }
   syncCustomBrushUI();
@@ -6088,7 +6088,7 @@
     });
   };
   const idbClearWorkspace = async () => {
-    try { localStorage.removeItem(LEGACY_LS_KEY); } catch (_) {}
+    try { localStorage.removeItem(LEGACY_LS_KEY); } catch (_) { }
     const db = await openWorkspaceDB();
     if (!db) return;
     await new Promise((resolve) => {
@@ -6123,7 +6123,7 @@
           }))
         };
         idbPutWorkspace(payload);
-      } catch (_) {}
+      } catch (_) { }
     }, 900);
   };
   window.addEventListener('pointerup', scheduleAutosave);
@@ -6195,7 +6195,7 @@
         if (raw) d = JSON.parse(raw);
       }
       if (d) applyRestoredWorkspace(d);
-    } catch (_) {}
+    } catch (_) { }
   };
   setTimeout(tryRestoreAutosave, 120);
 
@@ -6663,7 +6663,7 @@
         if (parsed && applySharePayload(parsed)) {
           showToast(t('toastShareLoaded') || '共有URLの設定を読み込みました');
         }
-      } catch (_) {}
+      } catch (_) { }
     }
   })();
   updateInkUI();
