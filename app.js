@@ -3455,8 +3455,8 @@
       if (isPen && Math.abs(hwP - 0.5) > 0.015) {
         strokeHasRealPressure = true;
         if (hwCaps.pressure !== true) { hwCaps.pressure = true; updateHardwareAdaptiveUI(); }
-      } else if (pseudoFirstHwP != null && Math.abs(hwP - pseudoFirstHwP) > 0.04) {
-        // タッチでも実際に筆圧が連続変化した端末（Force Touch等）だけ実筆圧へ切り替え
+      } else if (isPen && hwP > 0 && Math.abs(hwP - 0.5) > 0.015) {
+        // Android Chromeのタッチ面積由来e.pressure変動を誤認しないよう、実筆圧への切替はペン入力のみに限定
         strokeHasRealPressure = true;
         if (hwCaps.pressure !== true) { hwCaps.pressure = true; updateHardwareAdaptiveUI(); }
       }
