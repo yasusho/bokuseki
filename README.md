@@ -1,4 +1,4 @@
-# 墨跡（Bokuseki）
+# bokuseki
 
 ブラウザを開くだけですぐに使える、デジタル毛筆・書道アプリです。
 インストールや会員登録はいりません。
@@ -43,17 +43,20 @@
 | `Ctrl / Cmd + Z`   | 戻す                           |
 | `Ctrl / Cmd + Y`   | 進む                           |
 
-## ファイルの中身
+## ファイル構成
 
 ```text
 bokuseki/
 ├── index.html          # アプリ本体
-├── style.css           # 見た目
-├── i18n.js             # 多言語テキスト
-├── app.js              # 描画・操作の処理
+├── style.css           # スタイル
+├── i18n.js             # 多言語辞書・翻訳ヘルパー
+├── app.js              # 描画エンジン・UI制御
+├── js/
+│   ├── utils.js        # 汎用数値・色・フィルタ関数
+│   └── pressure.js     # 筆圧カーブ・毛質・擬似筆圧の純粋関数
 ├── assets/
 │   ├── favicon.png     # タブ用アイコン
 │   ├── icon-512.png    # 共有・ホーム画面用アイコン
-│   └── papers/         # 用紙画像（差し替え可能）
+│   └── papers/         # 用紙画像
 └── README.md
 ```

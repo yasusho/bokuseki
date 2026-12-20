@@ -1,0 +1,133 @@
+// 筆圧カーブ・毛質・穂長・擬似筆圧の純粋関数群
+(function (global) {
+  'use strict';
+
+  const { clamp, lerp } = global.BokusekiUtils;
+
+  // 毛質ごとの筆圧カーブ
+  const CURVE_PRESETS = {
+    langhao: [{ x: 0.48, y: 0.14 }, { x: 0.82, y: 0.64 }],
+    jianhao: [{ x: 0.30, y: 0.30 }, { x: 0.68, y: 0.72 }],
+    yanghao: [{ x: 0.16, y: 0.46 }, { x: 0.56, y: 0.92 }]
+  };
+
+  // 毛質ごとの物理特性
+  const HAIR_PHYSICS = {
+    langhao: { snap: 1.85, inkHold: 0.68, minW: 0.08, maxW: 1.10 },
+    jianhao: { snap: 1.00, inkHold: 1.00, minW: 0.14, maxW: 1.48 },
+    yanghao: { snap: 0.38, inkHold: 1.95, minW: 0.24, maxW: 2.05 }
+  };
+
+  // 穂の長さごとの物理特性
+  const TIP_LENGTHS = {
+    short:  { dragScale: 0.38, elongScale: 0.68, inkHold: 0.72, rangeScale: 0.72 },
+    medium: { dragScale: 1.00, elongScale: 1.00, inkHold: 1.00, rangeScale: 1.00 },
+    long:   { dragScale: 2.25, elongScale: 1.68, inkHold: 1.55, rangeScale: 1.42 }
+  };
+
+  function sanitizePressureCal(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    const pMin = Number(obj.pMin);
+    const pMid = Number(obj.pMid);
+    const pMax = Number(obj.pMax);
+    if (!Number.isFinite(pMin) || !Number.isFinite(pMid) || !Number.isFinite(pMax)) return null;
+    const lo = clamp(pMin, 0, 0.85);
+    const hi = clamp(pMax, lo + 0.08, 1.0);
+    const mid = clamp(pMid, lo + 0.02, hi - 0.02);
+    return { pMin: lo, pMid: mid, pMax: hi };
+  }
+
+  // 擬似筆圧の初期状態を生成
+  function createPseudoState(x, y, tSec, isMouse) {
+    return {
+      lastX: x, lastY: y, lastT: tSec, startT: tSec,
+      smoothP: isMouse ? 0.50 : 0.58,
+      smoothSpeed: 0, prevSpeed: 0,
+      prevUx: 0, prevUy: 0, hasDir: false,
+      turnBoost: 0
+    };
+  }
+
+  // 前回状態と入力サンプルから、次状態と擬似筆圧を算出
+  function stepPseudoPressure(prev, sample) {
+    const { x, y, tSec, viewScale, isMouse } = sample;
+    const rawDt = prev.lastT != null ? Math.max(0, tSec - prev.lastT) : 0.016;
+    const dxRaw = prev.lastX != null ? (x - prev.lastX) : 0;
+    const dyRaw = prev.lastY != null ? (y - prev.lastY) : 0;
+    const dist = Math.hypot(dxRaw, dyRaw);
+    const instSpeed = (dist * viewScale) / Math.max(rawDt, 0.008);
+    const speedAlpha = 1 - Math.exp(-rawDt / 0.048);
+    const prevSpeed = prev.smoothSpeed;
+    const smoothSpeed = lerp(prev.smoothSpeed, instSpeed, speedAlpha);
+
+    let turnBoost = prev.turnBoost * Math.exp(-rawDt / 0.11);
+    let prevUx = prev.prevUx;
+    let prevUy = prev.prevUy;
+    let hasDir = prev.hasDir;
+    if (dist * viewScale >= 2.6) {
+      const ux = dxRaw / dist;
+      const uy = dyRaw / dist;
+      if (hasDir) {
+        const dot = clamp(ux * prevUx + uy * prevUy, -1, 1);
+        if (dot < 0.78) {
+          const turnMag = clamp((0.78 - dot) / 0.98, 0, 1);
+          turnBoost = Math.max(turnBoost, turnMag * turnMag * 0.26);
+        }
+      }
+      prevUx = ux;
+      prevUy = uy;
+      hasDir = true;
+    }
+
+    const speedFloor = isMouse ? 90 : 80;
+    const speedCeil = isMouse ? 1400 : 1150;
+    const pHigh = isMouse ? 0.86 : 0.84;
+    const pLow = isMouse ? 0.14 : 0.22;
+    const sLin = clamp((smoothSpeed - speedFloor) / (speedCeil - speedFloor), 0, 1);
+    const sCurve = sLin * sLin * (3 - 2 * sLin);
+    let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.96 : 1.00));
+
+    const accel = (smoothSpeed - prevSpeed) / Math.max(rawDt, 0.012);
+    const accelBias = clamp(-accel / 5200, -0.18, 0.09);
+    targetP = clamp(targetP + accelBias + turnBoost, pLow, pHigh);
+
+    const heldSec = prev.startT != null ? Math.max(0, tSec - prev.startT) : 0;
+    const dwT = clamp((240 - smoothSpeed) / (240 - 70), 0, 1);
+    const dwellGate = dwT * dwT * (3 - 2 * dwT);
+    if (dwellGate > 0 && heldSec > 0.05) {
+      const dwellBoost = clamp((heldSec - 0.05) / 0.26, 0, 1);
+      const dwellTarget = lerp(0.60, isMouse ? 0.86 : 0.80, dwellBoost);
+      targetP = lerp(targetP, Math.max(targetP, dwellTarget), dwellGate);
+    }
+
+    const entryP = isMouse ? 0.50 : 0.58;
+    if (heldSec < 0.085) {
+      const entryEase = heldSec / 0.085;
+      targetP = lerp(entryP, targetP, entryEase * entryEase * (3 - 2 * entryEase));
+    }
+
+    const pTau = targetP < prev.smoothP
+      ? (isMouse ? 0.036 : 0.050)
+      : (isMouse ? 0.080 : 0.105);
+    const alpha = 1 - Math.exp(-rawDt / pTau);
+    const smoothP = lerp(prev.smoothP, targetP, alpha);
+    const pressure = clamp(smoothP, pLow, pHigh);
+
+    return {
+      pressure,
+      next: {
+        lastX: x, lastY: y, lastT: tSec, startT: prev.startT,
+        smoothP, smoothSpeed, prevSpeed, prevUx, prevUy, hasDir, turnBoost
+      }
+    };
+  }
+
+  global.BokusekiPressure = {
+    CURVE_PRESETS,
+    HAIR_PHYSICS,
+    TIP_LENGTHS,
+    sanitizePressureCal,
+    createPseudoState,
+    stepPseudoPressure
+  };
+})(window);

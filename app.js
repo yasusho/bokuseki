@@ -1,27 +1,21 @@
-/* 墨跡（Bokuseki）描画エンジン
- * 構成: 1.状態・オフスクリーンバッファ → 2.用紙/合成キャッシュ → 3.筆圧スプライン/キャリブレーション
- *       4.毛筆スタンプ/滲み/かすれ → 5.純粋関数:擬似筆圧(stepPseudoPressure) → 6.入力/rAF描画
- *       7.ペン補正モーダル → 8.URL共有コーデック → 9.多言語(i18n.js連携)
- */
+// bokuseki 描画エンジン
+// 構成: 1.状態・バッファ / 2.用紙・合成キャッシュ / 3.筆圧スプライン・補正
+//       4.毛筆スタンプ・滲み・かすれ / 5.入力・rAF描画 / 6.ペン補正モーダル
+//       7.URL共有コーデック / 8.多言語連携
 (function () {
   'use strict';
 
-  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const lerpAngle = (a, b, t) => {
-    const diff = Math.atan2(Math.sin(b - a), Math.cos(b - a));
-    return a + diff * t;
-  };
-  const hexLuminance = (hex) => {
-    const h = (hex || '#000000').replace('#', '');
-    const v = h.length === 3
-      ? [h[0] + h[0], h[1] + h[1], h[2] + h[2]]
-      : [h.slice(0, 2), h.slice(2, 4), h.slice(4, 6)];
-    const [r, g, b] = v.map(x => parseInt(x, 16) / 255 || 0);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
+  const { clamp, lerp, lerpAngle, hexLuminance, lerpSpec, OneEuroFilter } = window.BokusekiUtils;
+  const {
+    CURVE_PRESETS,
+    HAIR_PHYSICS,
+    TIP_LENGTHS,
+    sanitizePressureCal,
+    createPseudoState,
+    stepPseudoPressure
+  } = window.BokusekiPressure;
 
-  // Global error guard
+  // グローバルエラー表示
   window.addEventListener('error', (e) => {
     const b = document.getElementById('errorBanner');
     if (b) {
@@ -29,42 +23,6 @@
       b.style.display = 'block';
     }
   });
-
-  class OneEuroFilter {
-    constructor(minCutoff = 1.6, beta = 0.02, dCutoff = 1.0) {
-      this.minCutoff = minCutoff;
-      this.beta = beta;
-      this.dCutoff = dCutoff;
-      this.xPrev = null;
-      this.dxPrev = 0;
-      this.tPrev = null;
-    }
-    reset() {
-      this.xPrev = null;
-      this.dxPrev = 0;
-      this.tPrev = null;
-    }
-    alpha(cutoff, dt) {
-      const r = 2 * Math.PI * cutoff * dt;
-      return r / (r + 1);
-    }
-    filter(x, tSec) {
-      if (this.xPrev === null || this.tPrev === null) {
-        this.xPrev = x;
-        this.tPrev = tSec;
-        return x;
-      }
-      const dt = clamp(tSec - this.tPrev, 0.001, 0.1);
-      const dx = (x - this.xPrev) / dt;
-      const edx = this.dxPrev + this.alpha(this.dCutoff, dt) * (dx - this.dxPrev);
-      const cutoff = this.minCutoff + this.beta * Math.abs(edx);
-      const ex = this.xPrev + this.alpha(cutoff, dt) * (x - this.xPrev);
-      this.xPrev = ex;
-      this.dxPrev = edx;
-      this.tPrev = tSec;
-      return ex;
-    }
-  }
 
   const PRESETS = {
     large:  { size: 68, cap: 1.4, dry: 0.55 },
@@ -1028,42 +986,6 @@
 
 
 
-  // 毛質プリセット（筆圧曲線＋腰の返り・墨含み特性）
-  const CURVE_PRESETS = {
-    langhao: [{ x: 0.48, y: 0.14 }, { x: 0.82, y: 0.64 }], // 狼毫：腰が強く細線から押さえで鋭く太る
-    jianhao: [{ x: 0.30, y: 0.30 }, { x: 0.68, y: 0.72 }], // 兼毫：筆圧に素直な万能バランス
-    yanghao: [{ x: 0.16, y: 0.46 }, { x: 0.56, y: 0.92 }]  // 羊毫：柔らかく軽い筆圧から豊かに膨らむ
-  };
-
-  const HAIR_PHYSICS = {
-    langhao: { snap: 1.85, inkHold: 0.68, minW: 0.08, maxW: 1.10 },
-    jianhao: { snap: 1.00, inkHold: 1.00, minW: 0.14, maxW: 1.48 },
-    yanghao: { snap: 0.38, inkHold: 1.95, minW: 0.24, maxW: 2.05 }
-  };
-
-  // 穂の長さ（短鋒・中鋒・長鋒）の物理特性
-  const TIP_LENGTHS = {
-    short:  { dragScale: 0.38, elongScale: 0.68, inkHold: 0.72, rangeScale: 0.72 },
-    medium: { dragScale: 1.00, elongScale: 1.00, inkHold: 1.00, rangeScale: 1.00 },
-    long:   { dragScale: 2.25, elongScale: 1.68, inkHold: 1.55, rangeScale: 1.42 }
-  };
-
-  function lerpNum(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function lerpSpec(low, mid, high, ratio) {
-    const t = clamp(Number.isFinite(ratio) ? ratio : 0.5, 0, 1);
-    const a = t <= 0.5 ? low : mid;
-    const b = t <= 0.5 ? mid : high;
-    const k = t <= 0.5 ? t * 2 : (t - 0.5) * 2;
-    const out = {};
-    for (const key of Object.keys(mid)) {
-      out[key] = lerpNum(a[key], b[key], k);
-    }
-    return out;
-  }
-
   function getHairSpec() {
     return lerpSpec(HAIR_PHYSICS.langhao, HAIR_PHYSICS.jianhao, HAIR_PHYSICS.yanghao, state.hairSoftness);
   }
@@ -1158,17 +1080,6 @@
   }
 
   const PRESSURE_CAL_KEY = 'bokuseki_pressure_cal_v1';
-  function sanitizePressureCal(obj) {
-    if (!obj || typeof obj !== 'object') return null;
-    const pMin = Number(obj.pMin);
-    const pMid = Number(obj.pMid);
-    const pMax = Number(obj.pMax);
-    if (!Number.isFinite(pMin) || !Number.isFinite(pMid) || !Number.isFinite(pMax)) return null;
-    const lo = clamp(pMin, 0, 0.85);
-    const hi = clamp(pMax, lo + 0.08, 1.0);
-    const mid = clamp(pMid, lo + 0.02, hi - 0.02);
-    return { pMin: lo, pMid: mid, pMax: hi };
-  }
   function savePressureCal() {
     try {
       if (state.pressureCal) localStorage.setItem(PRESSURE_CAL_KEY, JSON.stringify(state.pressureCal));
@@ -3519,91 +3430,6 @@
   let strokeHasRealPressure = false;
   let pseudoFirstHwP = null;
   let pseudoState = null;
-
-  // 純粋関数：擬似筆圧の初期状態を生成
-  function createPseudoState(x, y, tSec, isMouse) {
-    return {
-      lastX: x, lastY: y, lastT: tSec, startT: tSec,
-      smoothP: isMouse ? 0.50 : 0.58,
-      smoothSpeed: 0, prevSpeed: 0,
-      prevUx: 0, prevUy: 0, hasDir: false,
-      turnBoost: 0
-    };
-  }
-
-  // 純粋関数：前回状態と入力サンプルから次状態と擬似筆圧を算出（副作用なし）
-  function stepPseudoPressure(prev, sample) {
-    const { x, y, tSec, viewScale, isMouse } = sample;
-    const rawDt = prev.lastT != null ? Math.max(0, tSec - prev.lastT) : 0.016;
-    const dxRaw = prev.lastX != null ? (x - prev.lastX) : 0;
-    const dyRaw = prev.lastY != null ? (y - prev.lastY) : 0;
-    const dist = Math.hypot(dxRaw, dyRaw);
-    const instSpeed = (dist * viewScale) / Math.max(rawDt, 0.008);
-    const speedAlpha = 1 - Math.exp(-rawDt / 0.048);
-    const prevSpeed = prev.smoothSpeed;
-    const smoothSpeed = lerp(prev.smoothSpeed, instSpeed, speedAlpha);
-
-    let turnBoost = prev.turnBoost * Math.exp(-rawDt / 0.11);
-    let prevUx = prev.prevUx;
-    let prevUy = prev.prevUy;
-    let hasDir = prev.hasDir;
-    if (dist * viewScale >= 2.6) {
-      const ux = dxRaw / dist;
-      const uy = dyRaw / dist;
-      if (hasDir) {
-        const dot = clamp(ux * prevUx + uy * prevUy, -1, 1);
-        if (dot < 0.78) {
-          const turnMag = clamp((0.78 - dot) / 0.98, 0, 1);
-          turnBoost = Math.max(turnBoost, turnMag * turnMag * 0.26);
-        }
-      }
-      prevUx = ux;
-      prevUy = uy;
-      hasDir = true;
-    }
-
-    const speedFloor = isMouse ? 90 : 80;
-    const speedCeil = isMouse ? 1400 : 1150;
-    const pHigh = isMouse ? 0.86 : 0.84;
-    const pLow = isMouse ? 0.14 : 0.22;
-    const sLin = clamp((smoothSpeed - speedFloor) / (speedCeil - speedFloor), 0, 1);
-    const sCurve = sLin * sLin * (3 - 2 * sLin);
-    let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.96 : 1.00));
-
-    const accel = (smoothSpeed - prevSpeed) / Math.max(rawDt, 0.012);
-    const accelBias = clamp(-accel / 5200, -0.18, 0.09);
-    targetP = clamp(targetP + accelBias + turnBoost, pLow, pHigh);
-
-    const heldSec = prev.startT != null ? Math.max(0, tSec - prev.startT) : 0;
-    const dwT = clamp((240 - smoothSpeed) / (240 - 70), 0, 1);
-    const dwellGate = dwT * dwT * (3 - 2 * dwT);
-    if (dwellGate > 0 && heldSec > 0.05) {
-      const dwellBoost = clamp((heldSec - 0.05) / 0.26, 0, 1);
-      const dwellTarget = lerp(0.60, isMouse ? 0.86 : 0.80, dwellBoost);
-      targetP = lerp(targetP, Math.max(targetP, dwellTarget), dwellGate);
-    }
-
-    const entryP = isMouse ? 0.50 : 0.58;
-    if (heldSec < 0.085) {
-      const entryEase = heldSec / 0.085;
-      targetP = lerp(entryP, targetP, entryEase * entryEase * (3 - 2 * entryEase));
-    }
-
-    const pTau = targetP < prev.smoothP
-      ? (isMouse ? 0.036 : 0.050)
-      : (isMouse ? 0.080 : 0.105);
-    const alpha = 1 - Math.exp(-rawDt / pTau);
-    const smoothP = lerp(prev.smoothP, targetP, alpha);
-    const pressure = clamp(smoothP, pLow, pHigh);
-
-    return {
-      pressure,
-      next: {
-        lastX: x, lastY: y, lastT: tSec, startT: prev.startT,
-        smoothP, smoothSpeed, prevSpeed, prevUx, prevUy, hasDir, turnBoost
-      }
-    };
-  }
 
   function sampleToPoint(e, tSec) {
     const coords = getCanvasCoords(e);

@@ -1,4 +1,5 @@
-// 墨跡（Bokuseki）多言語辞書（ja / en / zh-Hant / zh-Hans）
+// bokuseki 多言語辞書
+// 対応言語: ja / en / zh-Hant / zh-Hans
 (function (global) {
   'use strict';
 
