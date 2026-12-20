@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>墨跡</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="assets/icon-512.png" />
+  <meta name="description" content="ブラウザ即起動のデジタル毛筆アプリ「墨跡」。マウス・指でも書ける擬似筆圧、ペン補正、URL共有（筆・紙・補助線）対応。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="墨跡" />
+  <meta property="og:description" content="ブラウザ即起動のデジタル毛筆アプリ「墨跡」。マウス・指でも書ける擬似筆圧、ペン補正、URL共有（筆・紙・補助線）対応。" />
+  <meta property="og:image" content="assets/icon-512.png" />
+  <meta name="theme-color" content="#F7F4EE" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="errorBanner" class="error-banner"></div>
+
+  <div class="app-shell">
+
+    <!-- 上部バー -->
+    <header class="top-bar" aria-label="上部ツールバー">
+      <div class="bar-group">
+        <button id="btnLang" class="icon-btn" title="Language / 言語 / 語言 / 语言" aria-label="Language / 言語">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>
+        </button>
+        <div class="top-sep"></div>
+        <button id="btnUndo" class="icon-btn" disabled title="戻す (Ctrl+Z)" aria-label="戻す">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button id="btnRedo" class="icon-btn" disabled title="進む (Ctrl+Y)" aria-label="進む">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
+        <div class="top-sep" style="margin:0 8px;"></div>
+        <button id="btnClear" class="icon-btn danger" title="現在のレイヤーを消去（2回押しで確認）" aria-label="現在のレイヤーを消去">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+        </button>
+      </div>
+
+      <div class="bar-group">
+        <button id="toolPenOnly" class="icon-btn" title="ペン専用（タッチ無効）" aria-label="ペン専用">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M16.8 3.6 L20.4 7.2 L10.2 17.4 L5.8 18.2 L6.6 13.8 Z"/>
+            <line x1="14.2" y1="6.2" x2="17.8" y2="9.8" stroke-width="1.5"/>
+            <circle cx="17.5" cy="17.5" r="3.4" stroke-width="1.5" stroke-opacity="0.7"/>
+            <line x1="15.2" y1="15.2" x2="19.8" y2="19.8" stroke-width="1.5" stroke-opacity="0.7"/>
+          </svg>
+        </button>
+        <div class="top-sep"></div>
+        <button id="toolPaper" class="icon-btn" title="用紙・サイズ・補助線" aria-label="用紙・補助線">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3h8l4 4v14H6z"/>
+            <polyline points="14 3 14 7 18 7"/>
+            <line x1="12" y1="8.5" x2="12" y2="19.5" stroke-opacity="0.35"/>
+            <line x1="7.5" y1="14" x2="16.5" y2="14" stroke-opacity="0.35"/>
+          </svg>
+        </button>
+        <button id="btnSettings" class="icon-btn" title="設定" aria-label="設定">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.26 1.3.73 1.77.47.47 1.11.73 1.77.73H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <div class="top-sep"></div>
+        <button id="btnExport" class="icon-btn" title="書き出し (PNG / SVG)" aria-label="書き出し">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 左ツールレール -->
+    <aside class="rail">
+      <div class="rail-group-pill">
+        <button id="toolBrush" class="rail-btn active" title="毛筆 (B) / Shift: 直線" aria-label="毛筆">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;">
+            <path d="M19.6 4.4 L12.6 11.4" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M11.3 10.1 L13.9 12.7" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M11.1 10.9 L13.1 12.9 C13.8 14.2 12.6 16.4 10.4 17.8 C8.6 18.9 6.2 19.6 4.0 20.0 C4.4 17.8 5.1 15.4 6.2 13.6 C7.6 11.4 9.8 10.2 11.1 10.9 Z" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <button id="toolWaterBrush" class="rail-btn" title="水筆" aria-label="水筆">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;">
+            <path d="M19.6 4.4 L12.6 11.4" stroke-width="2.3" stroke-linecap="round"/>
+            <path d="M11.3 10.1 L13.9 12.7" stroke-width="1.35" stroke-linecap="round"/>
+            <path d="M11.1 10.9 L13.1 12.9 C13.8 14.2 12.6 16.4 10.4 17.8 C8.6 18.9 6.2 19.6 4.0 20.0 C4.4 17.8 5.1 15.4 6.2 13.6 C7.6 11.4 9.8 10.2 11.1 10.9 Z" fill="#5D9FB5" fill-opacity="0.8" stroke="#46869D" stroke-width="1.1" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button id="toolEraser" class="rail-btn" title="吸い取り紙 (E)" aria-label="吸い取り紙">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14.5 5.2 L19.8 10.5 C20.4 11.1 20.4 12.1 19.8 12.7 L13.2 19.3 H7.5 L4.2 16.0 C3.6 15.4 3.6 14.4 4.2 13.8 L12.3 5.2 C12.9 4.6 13.9 4.6 14.5 5.2 Z"/>
+            <path d="M8.4 9.6 L14.6 15.8" stroke-width="1.6"/>
+            <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.7"/>
+          </svg>
+        </button>
+        <button id="toolSeal" class="rail-btn" title="落款（ハンコ）" aria-label="落款">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4.5" y="4.5" width="15" height="15" rx="2" stroke="#C4362C" stroke-width="1.8"/>
+            <path d="M9.2 9.2 H14.8 M12 9.2 V15.2 M8.8 12.6 H15.2" stroke="#C4362C" stroke-width="1.6"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="rail-sep"></div>
+
+      <button id="inkstoneBtn" class="rail-btn" type="button" title="墨つぎ (R)" aria-label="墨つぎ" style="position:relative;">
+        <span id="inkstoneVal" class="desk-val">墨残量 100%</span>
+        <svg class="ink-ring" viewBox="0 0 40 40">
+          <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(0,0,0,0.09)" stroke-width="3.2"/>
+          <circle id="inkRingArc" cx="20" cy="20" r="17" fill="none" stroke="#0D0C0B" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="0" transform="rotate(-90 20 20)"/>
+        </svg>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;">
+          <rect x="6" y="3.5" width="12" height="17" rx="2.4" stroke-width="1.6" fill="none"/>
+          <line x1="6.4" y1="11.2" x2="17.6" y2="11.2" stroke-width="1.2" stroke-opacity="0.35"/>
+          <ellipse id="inkPoolFill" cx="12" cy="15.4" rx="4.2" ry="2.8" fill="#0D0C0B" stroke="none" opacity="0.92"/>
+        </svg>
+      </button>
+      <button id="btnInkShade" class="rail-param-btn" type="button" title="墨・水量（ホイール: 濃さ / Shift+ホイール: 水量）" aria-label="墨・水量">
+        <svg id="inkShadeSwatch" viewBox="0 0 28 22" width="26" height="20" aria-hidden="true" style="display:block;">
+          <path id="inkWaterHalo" d="M17.5 3.6 C17.5 3.6 12.6 9.4 12.6 12.7 A4.9 4.9 0 0 0 22.4 12.7 C22.4 9.4 17.5 3.6 17.5 3.6 Z" fill="#3A8CA6" fill-opacity="0.28" stroke="#3A8CA6" stroke-width="1.2" stroke-opacity="0.78" stroke-linejoin="round"/>
+          <path id="inkShadeCore" class="shade-tri" d="M10.5 3.6 C10.5 3.6 5.6 9.4 5.6 12.7 A4.9 4.9 0 0 0 15.4 12.7 C15.4 9.4 10.5 3.6 10.5 3.6 Z" fill="#0D0C0B" fill-opacity="0.96" stroke="none" style="mix-blend-mode:multiply;"/>
+        </svg>
+        <span class="iw-split-bar" aria-hidden="true">
+          <span class="iw-track"><span id="inkBarFill" class="iw-fill" style="width:100%;background:#0D0C0B;display:block;"></span></span>
+          <span class="iw-track"><span id="waterBarFill" class="iw-fill" style="width:45%;background:#2C8BA8;display:block;"></span></span>
+        </span>
+      </button>
+
+      <div class="rail-sep"></div>
+
+      <button id="btnBrushSize" class="rail-param-btn" type="button" title="筆の太さ (6〜240・ホイール調整可)" aria-label="筆の太さ">
+        <span class="rail-size-preview" aria-hidden="true"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
+        <span class="iw-track" aria-hidden="true" style="width:28px;height:2.5px;flex:none;">
+          <span id="sizeBarFill" class="iw-fill" style="width:28%;background:#0D0C0B;display:block;"></span>
+        </span>
+      </button>
+      <button id="btnHairTip" class="rail-param-btn" type="button" title="筆プリセット・毛質・穂長 (1-4)" aria-label="筆の硬さ・穂長">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path id="hairIconPath" d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.2"/>
+          <path id="tipMeasurePath" d="M18.5 5.5 V16.5 M17 5.5 H20 M17 16.5 H20" stroke-width="1.4" stroke-opacity="0.6"/>
+          <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.5" stroke-opacity="0.45"/>
+        </svg>
+      </button>
+
+      <div class="rail-bottom-group">
+        <div class="rail-sep" style="margin:2px 0;"></div>
+        <button id="railLayersBtn" class="rail-plate-more" type="button" title="レイヤー管理パネル" aria-label="レイヤー管理パネル" style="position:relative;">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </button>
+        <button id="railAddColorBtn" class="rail-plate-add" type="button" title="色を追加・色版作成" aria-label="色を追加">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <span id="colorDot" class="color-dot" aria-hidden="true" style="display:none;"></span>
+        <div id="railPlateStack" class="rail-plate-stack" aria-label="色版レイヤー（ドラッグで並び替え / 右クリックで表示切替）"></div>
+      </div>
+    </aside>
+
+    <!-- キャンバス領域 -->
+    <main id="stage" class="stage">
+      <div id="canvasFrame" class="canvas-frame">
+        <canvas id="displayCanvas"></canvas>
+      </div>
+      <canvas id="brush3dOverlayCanvas" class="brush3d-overlay" aria-hidden="true"></canvas>
+    </main>
+
+    <!-- 右設定ドロワー -->
+    <aside id="drawer" class="drawer">
+      <div class="drawer-tabs">
+        <button id="tabSettings" class="drawer-tab active" style="cursor:default;">設定</button>
+      </div>
+      <div id="drawerSettings" class="drawer-body" style="display:flex;">
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
+            <div class="card-title" id="ttlBrushFine" style="margin:0;">筆の微調整</div>
+            <button id="btnBrush3D" class="icon-btn active" type="button" style="height:24px;min-width:24px;padding:0 6px;" title="筆先ガイド表示" aria-label="筆先ガイド表示">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;">
+                <circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.5" stroke-width="1.6"/>
+                <path d="M15.8 7.8 C13.0 8.6 10.6 10.6 9.4 13.2 C8.5 15.1 10.2 16.4 11.9 15.4 C14.3 14.0 15.5 10.8 15.8 7.8 Z" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+          </div>
+          <div class="row">
+            <label>墨の持ち</label>
+            <input id="inkCap" type="range" min="30" max="250" value="100" />
+            <span id="inkCapVal" class="slider-val">1.0x</span>
+          </div>
+          <div class="row">
+            <label>掠れ強さ</label>
+            <input id="dryStrength" type="range" min="0" max="100" value="65" />
+            <span id="dryStrengthVal" class="slider-val">65%</span>
+          </div>
+          <div class="row">
+            <label>飛沫・粒子拡散</label>
+            <input id="splatterStrength" type="range" min="0" max="100" value="55" />
+            <span id="splatterStrengthVal" class="slider-val">55%</span>
+          </div>
+          <div class="row">
+            <label>手ぶれ補正</label>
+            <input id="smoothLevel" type="range" min="0" max="100" value="58" />
+            <span id="smoothLevelVal" class="slider-val">58%</span>
+          </div>
+          <div class="row" id="rowTiltSens" hidden>
+            <label>傾き感度</label>
+            <input id="tiltSens" type="range" min="0" max="100" value="70" />
+            <span id="tiltSensVal" class="slider-val">70%</span>
+          </div>
+          <div class="curve-box" id="curveBox">
+            <div class="row">
+              <label>筆圧曲線</label>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <span id="pseudoCurveNote" class="hw-inline-note" hidden>擬似筆圧中</span>
+                <button id="btnCurveReset" class="icon-btn" style="height:22px;min-width:0;padding:0 6px;font-size:11px;">初期化</button>
+              </div>
+            </div>
+            <canvas id="pressureCurveCanvas" class="curve-canvas" width="224" height="104"></canvas>
+            <div class="curve-hint">タップで点追加・ドラッグ調整・ダブルタップで削除</div>
+          </div>
+        </div>
+
+        <div class="hw-bar" id="cardHwStatus">
+          <div class="hw-status-items" aria-label="入力デバイス対応状況">
+            <span id="hwItemPressure" class="hw-item is-on" hidden>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
+              <span>筆圧</span>
+            </span>
+            <span id="hwItemPseudo" class="hw-item is-pseudo">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16c4-8 6 4 10-4s5 2 8-5"/></svg>
+              <span>擬似筆圧</span>
+            </span>
+            <span id="hwItemTilt" class="hw-item is-on" hidden>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16L17 4"/><path d="M11 16a4 4 0 0 0-1.2-2.8"/></svg>
+              <span>傾き</span>
+            </span>
+          </div>
+          <button id="btnOpenPressureCal" class="hw-cal-link" type="button" hidden>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span id="btnOpenPressureCalLabel">補正</span>
+          </button>
+        </div>
+
+        <div class="preset-footer">
+          <button id="btnCopyShareUrl" class="share-primary-btn" type="button">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>共有URLをコピー</span>
+          </button>
+          <div class="preset-grid">
+            <button id="btnExportPreset" class="preset-btn" type="button">JSON保存</button>
+            <button id="btnImportPreset" class="preset-btn" type="button">JSON読込</button>
+            <input id="presetFileInput" type="file" accept="application/json,.json" style="display:none;" />
+          </div>
+        </div>
+        <div class="new-doc-footer">
+          <button id="btnNewDoc" class="preset-link-btn is-danger" type="button">新規キャンバス</button>
+        </div>
+      </div>
+    </aside>
+
+
+  </div>
+
+  <!-- 墨・水量ポップオーバー -->
+  <div id="inkPopover" class="popover" style="width:214px;gap:8px;">
+    <div class="ink-shade-grid">
+      <button class="ink-shade-btn active" type="button" data-density="1.00" title="焦墨 100%" aria-label="焦墨 100%">
+        <span class="ink-shade-dot" style="background:#0D0C0B;opacity:1.00;"></span>
+      </button>
+      <button class="ink-shade-btn" type="button" data-density="0.82" title="濃墨 82%" aria-label="濃墨 82%">
+        <span class="ink-shade-dot" style="background:#0D0C0B;opacity:0.82;"></span>
+      </button>
+      <button class="ink-shade-btn" type="button" data-density="0.62" title="中墨 62%" aria-label="中墨 62%">
+        <span class="ink-shade-dot" style="background:#0D0C0B;opacity:0.62;"></span>
+      </button>
+      <button class="ink-shade-btn" type="button" data-density="0.42" title="薄墨 42%" aria-label="薄墨 42%">
+        <span class="ink-shade-dot" style="background:#0D0C0B;opacity:0.42;"></span>
+      </button>
+      <button class="ink-shade-btn" type="button" data-density="0.24" title="淡墨 24%" aria-label="淡墨 24%">
+        <span class="ink-shade-dot" style="background:#0D0C0B;opacity:0.24;"></span>
+      </button>
+    </div>
+    <div class="row">
+      <input id="inkDensity" type="range" min="20" max="100" value="100" style="flex:1;" aria-label="墨の濃さ" />
+      <span id="inkDensityVal" class="slider-val">100%</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border);">
+      <div class="ink-shade-grid" style="grid-template-columns:repeat(5,1fr);">
+        <button class="water-btn" type="button" data-water="0.10" title="渇 10%" aria-label="渇 10%">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+        </button>
+        <button class="water-btn" type="button" data-water="0.28" title="少 28%" aria-label="少 28%">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.0" fill="#5D9FB5" opacity="0.24"/><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+        </button>
+        <button class="water-btn active" type="button" data-water="0.45" title="並 45%" aria-label="並 45%">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7.8" fill="#5D9FB5" opacity="0.22"/><circle cx="12" cy="12" r="5.5" fill="#5D9FB5" opacity="0.34"/><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+        </button>
+        <button class="water-btn" type="button" data-water="0.85" title="潤 85%" aria-label="潤 85%">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9.6" fill="#5D9FB5" opacity="0.22"/><circle cx="12" cy="12" r="6.8" fill="#5D9FB5" opacity="0.34"/><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+        </button>
+        <button class="water-btn" type="button" data-water="1.40" title="強滲 140%" aria-label="強滲 140%">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11.4" fill="#2C8BA8" opacity="0.20"/><circle cx="12" cy="12" r="8.6" fill="#2C8BA8" opacity="0.32"/><circle cx="12" cy="12" r="5.8" fill="#2C8BA8" opacity="0.45"/><circle cx="12" cy="12" r="3.5" fill="#2C8BA8"/></svg>
+        </button>
+      </div>
+      <div class="row">
+        <input id="waterAmount" type="range" min="0" max="150" value="45" style="flex:1;" aria-label="にじみ量" />
+        <span id="waterAmountVal" class="slider-val">45%</span>
+      </div>
+    </div>
+    <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
+      <label for="infiniteInk" style="display:flex;align-items:center;color:var(--fg-muted);cursor:pointer;" title="常に潤筆（墨切れしない）" aria-label="常に潤筆"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg></label>
+      <input id="infiniteInk" type="checkbox" aria-label="常に潤筆" />
+    </div>
+  </div>
+
+  <!-- 毛質・穂長ポップオーバー -->
+  <div id="hairTipPopover" class="popover" style="top:auto;bottom:24px;width:236px;gap:9px;">
+    <div id="brushRackGrid" class="brush-rack-grid" aria-label="筆プリセット">
+      <button class="brush-rack-btn active" type="button" data-rack="chufude" title="中筆（1）— 兼毫・中鋒・標準 38px">中筆</button>
+      <button class="brush-rack-btn" type="button" data-rack="kofude" title="小筆（2）— 狼毫・短鋒・細字 14px">小筆</button>
+      <button class="brush-rack-btn" type="button" data-rack="kana" title="仮名（3）— 狼毫・長鋒・繊細 18px">仮名</button>
+      <button class="brush-rack-btn" type="button" data-rack="tenrei" title="篆隷（4）— 羊毫・短鋒・均質 44px">篆隷</button>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:4px;margin-top:-3px;">
+      <button id="btnCustomBrushApply" class="icon-btn" type="button" style="height:21px;font-size:10px;padding:0 8px;display:none;" title="保存したマイ筆を呼び出す">マイ筆</button>
+      <button id="btnCustomBrushSave" class="icon-btn" type="button" style="height:21px;font-size:10px;padding:0 7px;opacity:0.82;" title="現在の筆設定をマイ筆として保存">＋保存</button>
+    </div>
+    <div style="height:1px;background:var(--border);opacity:0.7;"></div>
+    <div id="hairPopover" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="choice-grid-3">
+        <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 L 12 18.2" stroke-width="2.2"/><line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.6" stroke-opacity="0.5"/></svg>
+        </button>
+        <button class="choice-card active" type="button" data-curve="jianhao" title="兼毫（中）" aria-label="兼毫">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.2"/><line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.6" stroke-opacity="0.5"/></svg>
+        </button>
+        <button class="choice-card" type="button" data-curve="yanghao" title="羊毫（柔）" aria-label="羊毫">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 Q 7 16.5 18.5 18.2" stroke-width="2.2"/><line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.6" stroke-opacity="0.5"/></svg>
+        </button>
+      </div>
+      <div class="analog-slider-row">
+        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="筆の柔らかさ"/>
+        <span id="hairSoftnessVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
+      </div>
+    </div>
+    <div style="height:1px;background:var(--border);opacity:0.7;"></div>
+    <div id="tipPopover" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="choice-grid-3">
+        <button class="choice-card tip-len-btn" type="button" data-tiplen="short" title="短鋒" aria-label="短鋒">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="6" height="3.5" rx="0.8" fill="currentColor" stroke="none"/><path d="M7.5 6.5 L12.5 6.5 C13.6 9.5 12.8 12 10 14.2 C7.2 12 6.4 9.5 7.5 6.5 Z" fill="currentColor" fill-opacity="0.22" stroke-width="1.6"/><path d="M17.5 6.5 V14 M16 6.5 H19 M16 14 H19" stroke-width="1.4" stroke-opacity="0.65"/></svg>
+        </button>
+        <button class="choice-card tip-len-btn active" type="button" data-tiplen="medium" title="中鋒" aria-label="中鋒">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="6" height="3.5" rx="0.8" fill="currentColor" stroke="none"/><path d="M7.5 6.5 L12.5 6.5 C13.4 10.5 12.6 14.5 10 17.8 C7.4 14.5 6.6 10.5 7.5 6.5 Z" fill="currentColor" fill-opacity="0.22" stroke-width="1.6"/><path d="M17.5 6.5 V17.5 M16 6.5 H19 M16 17.5 H19" stroke-width="1.4" stroke-opacity="0.65"/></svg>
+        </button>
+        <button class="choice-card tip-len-btn" type="button" data-tiplen="long" title="長鋒" aria-label="長鋒">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="6" height="3.5" rx="0.8" fill="currentColor" stroke="none"/><path d="M7.7 6.5 L12.3 6.5 C13.0 12 12.2 17.5 10 21.4 C7.8 17.5 7.0 12 7.7 6.5 Z" fill="currentColor" fill-opacity="0.22" stroke-width="1.6"/><path d="M17.5 6.5 V21 M16 6.5 H19 M16 21 H19" stroke-width="1.4" stroke-opacity="0.65"/></svg>
+        </button>
+      </div>
+      <div class="analog-slider-row">
+        <input id="tipSlider" type="range" min="0" max="100" step="1" value="50" aria-label="穂先の長さ"/>
+        <span id="tipLengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
+      </div>
+    </div>
+    <div style="height:1px;background:var(--border);opacity:0.7;"></div>
+    <div class="analog-slider-row" title="筆割れ（双筆・三つ割れのしやすさ）">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;opacity:0.85;">
+        <path d="M12 3.5 V9.5" stroke-width="2.1"/>
+        <path d="M12 9.5 C9.2 12.2 6.8 15.8 5.8 20" stroke-width="1.9"/>
+        <path d="M12 9.5 C14.8 12.2 17.2 15.8 18.2 20" stroke-width="1.9"/>
+        <path d="M12 10.5 V19.5" stroke-width="1.3" stroke-opacity="0.6"/>
+      </svg>
+      <input id="splitSlider" type="range" min="0" max="100" step="1" value="50" aria-label="筆割れのしやすさ"/>
+      <span id="splitStrengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
+    </div>
+  </div>
+
+  <!-- 筆の太さポップオーバー -->
+  <div id="sizePopover" class="popover" style="width:222px;gap:8px;">
+    <div class="size-preset-grid" style="grid-template-columns:repeat(5,1fr);">
+      <button class="size-preset-btn" type="button" data-size="10" title="10px" aria-label="極細 10px">
+        <span class="size-dot-box"><span class="size-dot-sample" style="width:4px;height:4px;"></span></span>
+      </button>
+      <button class="size-preset-btn" type="button" data-size="22" title="22px" aria-label="小筆 22px">
+        <span class="size-dot-box"><span class="size-dot-sample" style="width:7px;height:7px;"></span></span>
+      </button>
+      <button class="size-preset-btn active" type="button" data-size="38" title="38px" aria-label="中筆 38px">
+        <span class="size-dot-box"><span class="size-dot-sample" style="width:11px;height:11px;"></span></span>
+      </button>
+      <button class="size-preset-btn" type="button" data-size="84" title="84px" aria-label="太筆 84px">
+        <span class="size-dot-box"><span class="size-dot-sample" style="width:16px;height:16px;"></span></span>
+      </button>
+      <button class="size-preset-btn" type="button" data-size="160" title="160px" aria-label="大字 160px">
+        <span class="size-dot-box"><span class="size-dot-sample" style="width:22px;height:22px;"></span></span>
+      </button>
+    </div>
+    <div class="size-live-bar">
+      <input id="brushSize" type="range" min="6" max="240" value="38" style="flex:1;" aria-label="筆の太さ" />
+      <span id="sizePopVal" class="slider-val" style="min-width:38px;text-align:right;font-weight:700;color:var(--fg-main);">38px</span>
+    </div>
+  </div>
+
+  <!-- 用紙・補助線ポップオーバー -->
+  <div id="paperPopover" class="popover" style="width:248px;gap:8px;">
+    <div id="paperGrid" class="paper-grid"></div>
+    <div style="display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px solid var(--border);">
+      <div class="row" style="gap:4px;">
+        <label id="lblPaperBleed" for="paperBleedSlider" style="font-size:11px;color:var(--fg-muted);">滲み</label>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="paperBleedSlider" type="range" min="0" max="3" step="0.05" value="0.90" style="width:110px;" aria-label="紙のにじみやすさ" />
+          <span id="paperBleedVal" style="font-size:10px;min-width:34px;text-align:right;font-variant-numeric:tabular-nums;">90%</span>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
+      <label>サイズ</label>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <button id="btnOrient" class="icon-btn" type="button" style="width:26px;height:26px;min-width:26px;padding:0;" title="用紙の縦横切替" aria-label="縦横切替">
+          <svg id="orientIcon" class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:15px;height:15px;">
+            <rect id="orientRect" x="2.5" y="7" width="15" height="11" rx="1.8"/>
+            <path d="M17.5 4.2a4.5 4.5 0 0 1 3.8 4.2" stroke-width="1.7"/>
+            <polyline points="19.3 7.2 21.3 8.8 22.4 6.5" stroke-width="1.6"/>
+          </svg>
+        </button>
+        <select id="paperSizePreset" style="padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+        <option value="default">標準 (1600×1131)</option>
+        <option value="hanshi">半紙 (1350×1800)</option>
+        <option value="hansetsu">半切 (700×2400)</option>
+        <option value="tanzaku">短冊 (420×2040)</option>
+        <option value="shikishi">色紙 (1440×1620)</option>
+        <option value="square">正方形 (1500×1500)</option>
+        <option value="custom">カスタム</option>
+        </select>
+      </div>
+    </div>
+    <div id="customSheetSizeRow" class="row" style="display:none;gap:4px;">
+      <label style="font-size:11px;color:var(--fg-muted);">幅×高</label>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <input id="customSheetW" type="number" min="200" max="4000" step="10" value="1600" style="width:54px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="用紙の幅" />
+        <span style="font-size:11px;color:var(--fg-muted);">×</span>
+        <input id="customSheetH" type="number" min="200" max="4000" step="10" value="1131" style="width:54px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="用紙の高さ" />
+        <button id="btnApplySheetSize" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;" title="サイズを適用">適用</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--border);">
+      <div class="card-title" id="ttlPaperUnderlay" style="margin:0;font-size:10px;color:var(--fg-muted);">用紙・下絵</div>
+      <div class="row">
+        <label style="font-size:11px;">背景色</label>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="customPaperBg" type="color" value="#F6F1E5" style="width:40px;height:24px;border:1px solid var(--border);border-radius:4px;background:none;padding:1px;cursor:pointer;" />
+          <button id="btnResetPaperBg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;">戻す</button>
+        </div>
+      </div>
+      <div class="row">
+        <label style="font-size:11px;">紙画像</label>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button id="btnLoadPaperTex" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;" title="任意の和紙・紙テクスチャ画像を読み込み、その繊維に沿って墨を滲ませます">読込</button>
+          <button id="btnClearPaperTex" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;display:none;" title="カスタム紙画像を解除">解除</button>
+          <input id="paperTexInput" type="file" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+      <div class="row">
+        <label style="font-size:11px;">罫紙・お手本</label>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button id="btnLoadGuideImg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;" title="罫紙・方眼・お手本画像を紙面上に薄く重ねて読み込みます">読込</button>
+          <button id="btnClearGuideImg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;display:none;" title="罫紙画像を解除">解除</button>
+          <input id="guideImgInput" type="file" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+      <div id="guideImgOpacityRow" class="row" style="display:none;">
+        <label style="font-size:11px;">下絵濃さ</label>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="guideImgOpacity" type="range" min="10" max="100" step="5" value="45" style="width:92px;" aria-label="罫紙画像の濃さ" />
+          <span id="guideImgOpacityVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">45%</span>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
+      <label>補助線</label>
+      <select id="guideMode" style="padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+        <option value="none">なし</option>
+        <option value="keishi-v">罫紙（縦罫）</option>
+        <option value="keishi-h">罫紙（横罫）</option>
+        <option value="mizige">米字格</option>
+        <option value="jiugong">九宮格</option>
+      </select>
+    </div>
+    <div id="guideOptionsBox" style="display:none;flex-direction:column;gap:6px;padding:6px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);">
+      <div id="guideGridRow" class="row" style="gap:4px;">
+        <label style="font-size:11px;color:var(--fg-muted);">列×行</label>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <input id="guideCols" type="number" min="1" max="24" step="1" value="2" style="width:44px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="補助線の列数" />
+          <span style="font-size:11px;color:var(--fg-muted);">×</span>
+          <input id="guideRows" type="number" min="1" max="24" step="1" value="2" style="width:44px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="補助線の行数" />
+        </div>
+      </div>
+      <div class="row" style="gap:4px;">
+        <label style="font-size:11px;color:var(--fg-muted);">余白</label>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="guideMargin" type="range" min="0" max="20" step="1" value="6" style="width:92px;" aria-label="補助線の余白" />
+          <span id="guideMarginVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">6%</span>
+        </div>
+      </div>
+      <div class="row" style="gap:4px;">
+        <label style="font-size:11px;color:var(--fg-muted);">濃さ</label>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="guideOpacity" type="range" min="10" max="100" step="5" value="50" style="width:92px;" aria-label="補助線の濃さ" />
+          <span id="guideOpacityVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">50%</span>
+        </div>
+      </div>
+      <div class="row" style="gap:4px;">
+        <label style="font-size:11px;color:var(--fg-muted);">罫色</label>
+        <select id="guideColorMode" style="padding:2px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+          <option value="auto">自動（標準）</option>
+          <option value="shu">朱（赤）</option>
+          <option value="ai">藍（青）</option>
+          <option value="cha">茶（セピア）</option>
+          <option value="sumi">墨（灰）</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 色ポップオーバー -->
+  <!-- 書き出しポップオーバー（PNG / SVG） -->
+  <div id="exportPopover" class="popover" style="width:138px;padding:6px;gap:4px;">
+    <button id="btnExportPNG" class="choice-card" type="button" style="width:100%;height:34px;flex-direction:row;gap:6px;font-size:12px;font-weight:600;" title="PNG画像として保存" aria-label="PNG保存">
+      <svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px;"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5" fill="currentColor" stroke="none"/><path d="M21 15l-5-5L5 20"/></svg>PNG
+    </button>
+    <button id="btnExportSVG" class="choice-card" type="button" style="width:100%;height:34px;flex-direction:row;gap:6px;font-size:12px;font-weight:600;" title="ベクターSVGとして保存" aria-label="SVG保存">
+      <svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px;"><path d="M4 18 C 8 6, 16 18, 20 6" stroke-width="1.9"/><circle cx="4" cy="18" r="1.6" fill="currentColor" stroke="none"/><circle cx="20" cy="6" r="1.6" fill="currentColor" stroke="none"/></svg>SVG
+    </button>
+    <button id="btnExportSplitSVG" class="choice-card" type="button" style="display:none;width:100%;height:32px;flex-direction:row;gap:5px;font-size:11px;font-weight:600;border-top:1px solid var(--border);margin-top:2px;padding-top:4px;" title="表示中の色版（レイヤー）ごとに個別SVGを書き出します" aria-label="分版SVG書き出し">
+      <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M12 3L3 8l9 5 9-5-9-5z" stroke-width="1.7"/><path d="M3 13l9 5 9-5" stroke-width="1.7"/><path d="M3 17.5l9 4.5 9-4.5" stroke-width="1.5"/></svg>分版SVG
+    </button>
+  </div>
+
+  <!-- 言語切替ポップオーバー -->
+  <div id="langPopover" class="popover" style="width:128px;padding:6px;gap:4px;">
+    <button class="choice-card lang-opt-btn active" type="button" data-lang="ja" style="width:100%;height:30px;font-size:12px;font-weight:600;">日本語</button>
+    <button class="choice-card lang-opt-btn" type="button" data-lang="en" style="width:100%;height:30px;font-size:12px;font-weight:600;">English</button>
+    <button class="choice-card lang-opt-btn" type="button" data-lang="zh-Hant" style="width:100%;height:30px;font-size:12px;font-weight:600;">繁體中文</button>
+    <button class="choice-card lang-opt-btn" type="button" data-lang="zh-Hans" style="width:100%;height:30px;font-size:12px;font-weight:600;">简体中文</button>
+  </div>
+
+  <!-- 落款ポップオーバー -->
+  <div id="sealPopover" class="popover" style="width:236px;gap:8px;">
+    <div class="row">
+      <label>印画像</label>
+      <div style="display:flex;align-items:center;gap:5px;">
+        <button id="btnLoadSealImg" class="icon-btn" type="button" style="height:26px;font-size:11px;padding:0 8px;" title="篆書画像や透過PNGを読み込んで落款として押印します">読込</button>
+        <button id="btnClearSealImg" class="icon-btn" type="button" style="height:26px;font-size:11px;padding:0 7px;display:none;" title="印画像を解除して文字印に戻す">解除</button>
+        <input id="sealImgInput" type="file" accept="image/*" style="display:none;" />
+      </div>
+    </div>
+    <div id="sealTextRow" class="row">
+      <label>印文</label>
+      <input id="sealText" type="text" maxlength="4" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="印文"/>
+    </div>
+    <div id="sealShapeRow" class="row">
+      <label>形</label>
+      <select id="sealShape" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+        <option value="square">角印</option>
+        <option value="circle">丸印</option>
+      </select>
+    </div>
+    <div id="sealStyleRow" class="row">
+      <label>彫り</label>
+      <select id="sealStyle" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+        <option value="hakubun">白文（白抜き）</option>
+        <option value="shubun">朱文（線彫り）</option>
+      </select>
+    </div>
+    <div class="row" title="撃辺（印縁の欠け・風化具合）">
+      <label>撃辺</label>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input id="sealChip" type="range" min="0" max="100" step="5" value="45" style="width:88px;" aria-label="撃辺の強さ"/>
+        <span id="sealChipVal" class="slider-val" style="min-width:30px;text-align:right;font-size:11px;">45%</span>
+      </div>
+    </div>
+    <div class="row">
+      <label>寸法</label>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input id="sealSize" type="range" min="36" max="240" step="4" value="96" style="width:88px;" aria-label="印鑑サイズ"/>
+        <span id="sealSizeVal" class="slider-val" style="min-width:30px;text-align:right;font-size:11px;">96</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 色・レイヤー統合パネル -->
+  <div id="platePopover" class="plate-popover" aria-label="色・色版レイヤー管理">
+    <div id="drawerLayers" class="drawer-body">
+      <div class="unified-color-sec">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+          <div id="swatchGrid" class="swatch-grid" style="flex:1;min-width:0;"></div>
+          <button id="btnPinPlatePop" class="plate-pin-btn" type="button" title="固定" aria-label="固定">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1z"/></svg>
+          </button>
+        </div>
+        <div class="row" style="gap:6px;">
+          <input id="customColor" type="color" value="#141210" style="width:28px;height:22px;flex-shrink:0;border:1px solid rgba(20,18,16,0.14);border-radius:4px;background:none;padding:1px;cursor:pointer;" title="色を変更" aria-label="色を変更" />
+          <button id="btnResetPalette" class="icon-btn" type="button" style="width:24px;height:22px;padding:0;flex-shrink:0;" title="初期色に戻す" aria-label="初期色に戻す">
+            <svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px;"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+          </button>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:12px;height:12px;flex-shrink:0;opacity:0.62;margin-left:2px;">
+            <path d="M12 3 C12.8 8.2 15.8 11.2 21 12 C15.8 12.8 12.8 15.8 12 21 C11.2 15.8 8.2 12.8 3 12 C8.2 11.2 11.2 8.2 12 3 Z" fill="currentColor" stroke="none"/>
+          </svg>
+          <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;min-width:0;" title="光沢" aria-label="光沢"/>
+          <span id="sheenStrengthVal" class="slider-val" style="min-width:26px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;">50%</span>
+        </div>
+      </div>
+      <div class="layer-toolbar" style="justify-content:space-between;">
+        <button id="btnAddLayer" class="icon-btn" type="button" style="flex:1;height:26px;padding:0;" title="追加" aria-label="追加">
+          <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="btnDupLayer" class="icon-btn" type="button" style="flex:1;height:26px;padding:0;" title="複製" aria-label="複製">
+          <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px;"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button id="btnMergeLayer" class="icon-btn" type="button" style="flex:1;height:26px;padding:0;" title="下と結合" aria-label="下と結合">
+          <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px;"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+        </button>
+        <button id="btnDelLayer" class="icon-btn danger" type="button" style="flex:1;height:26px;padding:0;" title="削除" aria-label="削除">
+          <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px;"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        </button>
+      </div>
+      <div id="layerList" style="display:flex;flex-direction:column;gap:3px;flex:1;overflow-y:auto;padding-right:1px;"></div>
+      <div class="layer-inspector" style="padding-top:8px;gap:0;">
+        <div class="row" style="gap:6px;">
+          <input id="layerOpacity" type="range" min="10" max="100" value="100" style="flex:1;min-width:0;" title="不透明度" aria-label="不透明度" />
+          <span id="layerOpacityVal" class="slider-val" style="min-width:30px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;">100%</span>
+          <select id="layerBlend" style="padding:3px 6px;border-radius:5px;border:1px solid rgba(20,18,16,0.14);background:rgba(255,255,255,0.75);color:var(--fg-main);font-size:11px;flex-shrink:0;" title="合成" aria-label="合成">
+            <option value="multiply">乗算</option>
+            <option value="source-over">通常</option>
+            <option value="darken">比較暗</option>
+            <option value="color-burn">焼込</option>
+            <option value="screen">スクリーン</option>
+            <option value="overlay">オーバーレイ</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="zoomPill" class="zoom-pill" aria-label="表示倍率">
+    <button id="btnZoomOut" type="button" title="縮小 (Ctrl+-)" aria-label="縮小">−</button>
+    <button id="btnZoomReset" type="button" title="画面に合わせる (Ctrl+0)" aria-label="表示倍率リセット">100%</button>
+    <button id="btnZoomIn" type="button" title="拡大 (Ctrl++)" aria-label="拡大">＋</button>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  
+  <!-- ペン補正モーダル（筆圧・傾き統合） -->
+  <div id="pressureCalModal" class="cal-modal-backdrop" hidden>
+    <div class="cal-modal" role="dialog" aria-modal="true" aria-labelledby="calModalTitle">
+      <div class="cal-modal-head">
+        <span id="calModalTitle" class="cal-modal-title">ペン補正</span>
+        <button id="btnCalClose" class="icon-btn" type="button" style="height:26px;min-width:26px;padding:0;border:none;background:transparent;" aria-label="閉じる">×</button>
+      </div>
+      <div id="calTabBar" class="cal-tabs" hidden>
+        <button id="calTabPressure" class="cal-tab active" type="button">筆圧</button>
+        <button id="calTabTilt" class="cal-tab" type="button">傾き</button>
+      </div>
+      <div id="calPanePressure" class="cal-pane">
+        <div class="cal-prompt-row">
+          <span id="calInstruction" class="cal-instruction">1/3 軽く引く（0/3本）</span>
+          <div class="cal-dots" aria-hidden="true">
+            <span class="cal-dot active" data-cal-step="0"></span>
+            <span class="cal-dot" data-cal-step="1"></span>
+            <span class="cal-dot" data-cal-step="2"></span>
+          </div>
+        </div>
+        <canvas id="calPadCanvas" class="cal-pad"></canvas>
+        <div class="cal-actions">
+          <div style="display:flex;gap:6px;">
+            <button id="btnCalRetry" class="icon-btn" type="button" style="height:30px;padding:0 10px;font-size:12px;">やり直し</button>
+            <button id="btnCalClear" class="icon-btn" type="button" style="height:30px;padding:0 10px;font-size:12px;" hidden>解除</button>
+          </div>
+          <button id="btnCalApply" class="icon-btn cal-apply-btn" type="button" style="height:30px;padding:0 16px;font-size:12px;" disabled>適用</button>
+        </div>
+      </div>
+      <div id="calPaneTilt" class="cal-pane" hidden>
+        <div class="cal-prompt-row">
+          <span class="cal-instruction">ペンを垂直に立てて記録</span>
+          <span class="badge"><span id="diagTilt">0° / 0°</span>（<span id="diagTiltCal">0° / 0°</span>）</span>
+        </div>
+        <div class="cal-actions">
+          <button id="btnResetTilt" class="icon-btn" type="button" style="height:30px;padding:0 10px;font-size:12px;" title="垂直補正を解除">解除</button>
+          <button id="btnCalTilt" class="icon-btn cal-apply-btn" type="button" style="height:30px;padding:0 14px;font-size:12px;" title="ペンを垂直に立てた状態で押すか、キャンバス上で C キー">現在位置を垂直に (C)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
