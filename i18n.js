@@ -1,7 +1,10 @@
-// 墨跡（Bokuseki）多言語辞書（ja / en / zh-TW / zh-CN）
-window.BOKUSEKI_I18N = {
+// 墨跡（Bokuseki）多言語辞書（ja / en / zh-Hant / zh-Hans）
+(function (global) {
+  'use strict';
+
+  const I18N = {
     ja: {
-      docTitle: '墨跡',
+      docTitle: 'bokuseki',
       undo: '戻す (Ctrl+Z)', redo: '進む (Ctrl+Y)', clear: '現在のレイヤーを消去',
       penOnly: 'ペン専用（タッチ無効）', paperBtn: '用紙・サイズ・補助線',
       orient: '用紙の縦横切替', brush3d: '筆先ガイド表示',
@@ -52,10 +55,30 @@ window.BOKUSEKI_I18N = {
       lblInkCap: '墨の持ち', lblDryStr: '掠れ強さ', lblSplatter: '飛沫・粒子拡散',
       lblSmooth: '手ぶれ補正', lblTiltSens: '傾き感度', lblCurve: '筆圧曲線',
       lblBgColor: '背景色', lblPaperImg: '紙画像', lblGuideImg: '罫紙・お手本',
-      lblUnderlayOp: '下絵濃さ'
+      lblUnderlayOp: '下絵濃さ',
+      toastTiltCalibrated: '垂直を補正しました（X {x}° / Y {y}°）',
+      toastCanvasResized: '用紙サイズ変更 ({w}×{h})',
+      toastSwitchedBrush: '{label}に切り替えました',
+      toastSvgSaved: 'SVGを保存しました（{count}画）',
+      toastSplitSvgSaved: '分版SVGを保存しました（{count}版）',
+      toastCustomBrushSaved: 'マイ筆を保存しました',
+      toastCustomBrushLoaded: 'マイ筆を呼び出しました',
+      btnNewDocConfirm: 'もう一度押して確定',
+      toastNewDocDone: '白紙から新しく始めました',
+      inkInfiniteVal: '常潤 ∞',
+      inkRemainVal: '墨残量 {pct}%',
+      inkEmptyTip: '墨切れ — クリックまたは R で墨つぎ',
+      layerVisibleTip: '表示中（クリックで非表示）',
+      layerHiddenTip: '非表示（クリックで表示）',
+      layerRenameTip: 'ダブルクリックで名前変更',
+      layerDotTip: '{name}（クリックで切替 / 右クリックで表示切替 / ドラッグで並び替え）',
+      hwPressureTip: '実筆圧モード',
+      hwPseudoTip: '速度・転折ベースの擬似筆圧モード',
+      hwTiltTip: '傾きセンサー対応',
+      swatchTip: '{name}（右クリックで色変更）'
     },
     en: {
-      docTitle: 'Bokuseki',
+      docTitle: 'bokuseki',
       undo: 'Undo (Ctrl+Z)', redo: 'Redo (Ctrl+Y)', clear: 'Clear Layer',
       penOnly: 'Pen Only (Ignore Touch)', paperBtn: 'Paper / Size / Guides',
       orient: 'Rotate Orientation', brush3d: '3D Brush Guide',
@@ -106,10 +129,30 @@ window.BOKUSEKI_I18N = {
       lblInkCap: 'Ink Capacity', lblDryStr: 'Dryness', lblSplatter: 'Splatter',
       lblSmooth: 'Stabilizer', lblTiltSens: 'Tilt Sens.', lblCurve: 'Pressure Curve',
       lblBgColor: 'Bg Color', lblPaperImg: 'Paper Img', lblGuideImg: 'Guide Img',
-      lblUnderlayOp: 'Img Opacity'
+      lblUnderlayOp: 'Img Opacity',
+      toastTiltCalibrated: 'Tilt calibrated (X {x}° / Y {y}°)',
+      toastCanvasResized: 'Canvas resized ({w}×{h})',
+      toastSwitchedBrush: 'Switched to {label}',
+      toastSvgSaved: 'SVG saved ({count} strokes)',
+      toastSplitSvgSaved: 'Split SVGs saved ({count} plates)',
+      toastCustomBrushSaved: 'Custom brush saved',
+      toastCustomBrushLoaded: 'Custom brush loaded',
+      btnNewDocConfirm: 'Click again to reset',
+      toastNewDocDone: 'Started a new blank canvas',
+      inkInfiniteVal: 'Inf ∞',
+      inkRemainVal: 'Ink {pct}%',
+      inkEmptyTip: 'Out of ink — Click or press R to refill',
+      layerVisibleTip: 'Visible (click to hide)',
+      layerHiddenTip: 'Hidden (click to show)',
+      layerRenameTip: 'Double-click to rename',
+      layerDotTip: '{name} (Click: select / Right-click: visibility / Drag: reorder)',
+      hwPressureTip: 'Hardware pressure mode',
+      hwPseudoTip: 'Speed-based simulated pressure mode',
+      hwTiltTip: 'Tilt sensor active',
+      swatchTip: '{name} (Right-click to edit color)'
     },
     'zh-Hant': {
-      docTitle: '墨跡',
+      docTitle: 'bokuseki',
       undo: '撤銷 (Ctrl+Z)', redo: '重做 (Ctrl+Y)', clear: '清除圖層',
       penOnly: '僅限觸控筆', paperBtn: '紙張・尺寸・格線',
       orient: '切換橫豎', brush3d: '筆鋒引導',
@@ -160,10 +203,30 @@ window.BOKUSEKI_I18N = {
       lblInkCap: '含墨量', lblDryStr: '飛白強度', lblSplatter: '飛沫擴散',
       lblSmooth: '防抖', lblTiltSens: '傾斜靈敏度', lblCurve: '筆壓曲線',
       lblBgColor: '背景色', lblPaperImg: '紙紋圖片', lblGuideImg: '格線・範本',
-      lblUnderlayOp: '底圖濃度'
+      lblUnderlayOp: '底圖濃度',
+      toastTiltCalibrated: '已校準垂直（X {x}° / Y {y}°）',
+      toastCanvasResized: '紙張尺寸已變更 ({w}×{h})',
+      toastSwitchedBrush: '已切換至{label}',
+      toastSvgSaved: '已保存 SVG（{count} 筆）',
+      toastSplitSvgSaved: '已保存分版 SVG（{count} 版）',
+      toastCustomBrushSaved: '已保存自定義毛筆',
+      toastCustomBrushLoaded: '已載入自定義毛筆',
+      btnNewDocConfirm: '再次點擊確認重置',
+      toastNewDocDone: '已重置為空白畫布',
+      inkInfiniteVal: '常潤 ∞',
+      inkRemainVal: '墨量 {pct}%',
+      inkEmptyTip: '墨已耗盡 — 點擊或按 R 蘸墨',
+      layerVisibleTip: '顯示中（點擊隱藏）',
+      layerHiddenTip: '已隱藏（點擊顯示）',
+      layerRenameTip: '雙擊重新命名',
+      layerDotTip: '{name}（點擊切換 / 右鍵切換顯示 / 拖曳排序）',
+      hwPressureTip: '真實筆壓模式',
+      hwPseudoTip: '速度模擬筆壓模式',
+      hwTiltTip: '支援傾斜感測',
+      swatchTip: '{name}（右鍵改色）'
     },
     'zh-Hans': {
-      docTitle: '墨迹',
+      docTitle: 'bokuseki',
       undo: '撤销 (Ctrl+Z)', redo: '重做 (Ctrl+Y)', clear: '清除图层',
       penOnly: '仅限触控笔', paperBtn: '纸张・尺寸・格线',
       orient: '切换横竖', brush3d: '笔锋引导',
@@ -214,7 +277,27 @@ window.BOKUSEKI_I18N = {
       lblInkCap: '含墨量', lblDryStr: '飞白强度', lblSplatter: '飞沫扩散',
       lblSmooth: '防抖', lblTiltSens: '倾斜灵敏度', lblCurve: '笔压曲线',
       lblBgColor: '背景色', lblPaperImg: '纸纹图片', lblGuideImg: '格线・范本',
-      lblUnderlayOp: '底图浓度'
+      lblUnderlayOp: '底图浓度',
+      toastTiltCalibrated: '已校准垂直（X {x}° / Y {y}°）',
+      toastCanvasResized: '纸张尺寸已变更 ({w}×{h})',
+      toastSwitchedBrush: '已切换至{label}',
+      toastSvgSaved: '已保存 SVG（{count} 笔）',
+      toastSplitSvgSaved: '已保存分版 SVG（{count} 版）',
+      toastCustomBrushSaved: '已保存自定义毛笔',
+      toastCustomBrushLoaded: '已载入自定义毛笔',
+      btnNewDocConfirm: '再次点击确认重置',
+      toastNewDocDone: '已重置为空白画布',
+      inkInfiniteVal: '常润 ∞',
+      inkRemainVal: '墨量 {pct}%',
+      inkEmptyTip: '墨已耗尽 — 点击或按 R 蘸墨',
+      layerVisibleTip: '显示中（点击隐藏）',
+      layerHiddenTip: '已隐藏（点击显示）',
+      layerRenameTip: '双击重命名',
+      layerDotTip: '{name}（点击切换 / 右键切换显示 / 拖动排序）',
+      hwPressureTip: '真实笔压模式',
+      hwPseudoTip: '速度模拟笔压模式',
+      hwTiltTip: '支持倾斜传感',
+      swatchTip: '{name}（右键改色）'
     }
   };
 
@@ -240,16 +323,33 @@ window.BOKUSEKI_I18N = {
     'ペンをキャンバス上にかざしてから押してください': { en: 'Hover pen over canvas first', 'zh-Hant': '請先將筆懸停於畫布上方', 'zh-Hans': '请先将笔悬停于画布上方' },
     'JSONの読み込みに失敗しました': { en: 'Failed to load JSON preset', 'zh-Hant': '載入 JSON 失敗', 'zh-Hans': '载入 JSON 失败' },
     '環境プリセット(JSON)を保存しました': { en: 'Preset JSON saved', 'zh-Hant': '已保存環境預設 JSON', 'zh-Hans': '已保存环境预设 JSON' },
-    '環境プリセット(JSON)を読み込みました': { en: 'Preset JSON loaded', 'zh-Hant': '已載入環境預設 JSON', 'zh-Hans': '已载入环境预设 JSON' }
+    '環境プリセット(JSON)を読み込みました': { en: 'Preset JSON loaded', 'zh-Hant': '已載入環境預設 JSON', 'zh-Hans': '已载入环境预设 JSON' },
+    'もう一度押すと現在レイヤーを消去します': { en: 'Click again to clear current layer', 'zh-Hant': '再次點擊清除目前圖層', 'zh-Hans': '再次点击清除当前图层' },
+    '差が小さすぎます。強弱を変えてやり直してください': { en: 'Range too small. Vary pressure and retry', 'zh-Hant': '差異過小，請改變力道重試', 'zh-Hans': '差异过小，请改变力度重试' },
+    '筆圧キャリブレーションを適用しました': { en: 'Pressure calibration applied', 'zh-Hant': '已套用筆壓校正', 'zh-Hans': '已应用笔压校准' },
+    '筆圧キャリブレーションを解除しました': { en: 'Pressure calibration cleared', 'zh-Hant': '已清除筆壓校正', 'zh-Hans': '已清除笔压校准' },
+    'URLを更新しました（アドレスバーからコピーしてください）': { en: 'URL updated (copy from address bar)', 'zh-Hant': '網址已更新（請從網址列複製）', 'zh-Hans': '网址已更新（请从地址栏复制）' }
   };
 
-  let currentLang = 'ja';
-  const _origShowToast = showToast;
-  showToast = (msg) => {
-    const mapped = TOAST_MAP[msg];
-    if (mapped && currentLang !== 'ja' && mapped[currentLang]) {
-      _origShowToast(mapped[currentLang]);
-    } else {
-      _origShowToast(msg);
+  function t(lang, key, params) {
+    const dict = I18N[lang] || I18N.ja || {};
+    let str = dict[key];
+    if (str == null) str = (I18N.ja && I18N.ja[key]) || '';
+    if (params && typeof str === 'string') {
+      str = str.replace(/\{(\w+)\}/g, (_, k) => (params[k] != null ? String(params[k]) : ''));
     }
-  };
+    return str;
+  }
+
+  function translateToast(lang, msg) {
+    const mapped = TOAST_MAP[msg];
+    if (mapped && lang && lang !== 'ja' && mapped[lang]) {
+      return mapped[lang];
+    }
+    return msg;
+  }
+
+  global.BOKUSEKI_I18N = I18N;
+  global.BOKUSEKI_TOAST_MAP = TOAST_MAP;
+  global.BOKUSEKI_I18N_HELPER = { t, translateToast };
+})(window);

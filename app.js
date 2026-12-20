@@ -324,14 +324,28 @@
   };
 
   const displayCtx = el.displayCanvas.getContext('2d', { desynchronized: true }) || el.displayCanvas.getContext('2d');
+  let currentLang = 'ja';
+  const I18N = window.BOKUSEKI_I18N || {};
+  const I18N_HELPER = window.BOKUSEKI_I18N_HELPER || null;
+  function t(key, params) {
+    if (I18N_HELPER) return I18N_HELPER.t(currentLang, key, params);
+    const dict = I18N[currentLang] || I18N.ja || {};
+    let str = dict[key];
+    if (str == null) str = (I18N.ja && I18N.ja[key]) || '';
+    if (params && typeof str === 'string') {
+      str = str.replace(/\{(\w+)\}/g, (_, k) => (params[k] != null ? String(params[k]) : ''));
+    }
+    return str;
+  }
+
   let toastTimer = null;
 
-  function showToast(msg) {
+  function showToast(msg, duration = 1800) {
     if (!el.toast) return;
-    el.toast.textContent = msg;
+    el.toast.textContent = I18N_HELPER ? I18N_HELPER.translateToast(currentLang, msg) : msg;
     el.toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 1800);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), duration);
   }
 
   function ensureBufferSizes() {
@@ -405,8 +419,7 @@
     if (tp) {
       const pDef = PAPERS.find(p => p.id === state.paperId) || PAPERS[0];
       const pct = Math.round(val * 100);
-      const baseTip = (typeof I18N !== 'undefined' && I18N[currentLang] && I18N[currentLang].paperTip)
-        ? I18N[currentLang].paperTip : '用紙・サイズ・補助線';
+      const baseTip = t('paperBtn') || '用紙・サイズ・補助線';
       tp.title = `${baseTip} (${pDef.name} ${pct}%)`;
     }
   }
@@ -1317,12 +1330,12 @@
     const inkPct = Math.round(clamp(state.bellyInk, 0, 1) * 100);
     const denPct = Math.round(clamp(state.inkDensity, 0, 1) * 100);
     const watPct = Math.round(clamp(state.waterAmount, 0, 1.5) * 100);
-    const _deskKey = `${inkPct}|${denPct}|${watPct}|${state.color}|${state.infiniteInk ? 1 : 0}`;
+    const _deskKey = `${inkPct}|${denPct}|${watPct}|${state.color}|${state.infiniteInk ? 1 : 0}|${currentLang}`;
     if (_deskKey === _lastDeskUiKey) return;
     _lastDeskUiKey = _deskKey;
 
     if (el.inkstoneVal) {
-      el.inkstoneVal.textContent = state.infiniteInk ? '常潤 ∞' : `墨残量 ${inkPct}%`;
+      el.inkstoneVal.textContent = state.infiniteInk ? t('inkInfiniteVal') : t('inkRemainVal', { pct: inkPct });
     }
 
     if (el.inkPoolFill) {
@@ -1338,7 +1351,7 @@
     if (el.inkstoneBtn) {
       el.inkstoneBtn.classList.toggle('ink-low', isLowInk);
       el.inkstoneBtn.classList.toggle('ink-empty', isEmptyInk);
-      el.inkstoneBtn.title = isEmptyInk ? '墨切れ — クリックまたは R で墨つぎ' : '墨つぎ (R)';
+      el.inkstoneBtn.title = isEmptyInk ? t('inkEmptyTip') : t('inkstone');
     }
     if (el.inkRingArc) {
       el.inkRingArc.setAttribute('stroke', isEmptyInk ? '#C4362C' : (isLowInk ? '#B87333' : state.color));
@@ -1642,7 +1655,7 @@
       const eyeBtn = document.createElement('button');
       eyeBtn.type = 'button';
       eyeBtn.className = 'layer-eye-btn';
-      eyeBtn.title = l.visible ? '表示中（クリックで非表示）' : '非表示（クリックで表示）';
+      eyeBtn.title = l.visible ? t('layerVisibleTip') : t('layerHiddenTip');
       eyeBtn.setAttribute('aria-label', eyeBtn.title);
       eyeBtn.innerHTML = l.visible
         ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>'
@@ -1670,7 +1683,7 @@
       const name = document.createElement('span');
       name.className = 'layer-name';
       name.textContent = l.name;
-      name.title = 'ダブルクリックで名前変更';
+      name.title = t('layerRenameTip');
       name.ondblclick = (e) => {
         e.stopPropagation();
         const inp = document.createElement('input');
@@ -1747,7 +1760,7 @@
         + (l.id === state.activeLayerId ? ' active' : '')
         + (!l.visible ? ' is-hidden' : '');
       btn.style.background = hex;
-      btn.title = `${l.name}（クリックで切替 / 右クリックで表示切替 / ドラッグで並び替え）`;
+      btn.title = t('layerDotTip', { name: l.name });
       btn.setAttribute('aria-label', l.name);
       btn.dataset.layerId = l.id;
       btn.onpointerdown = (e) => {
@@ -3237,12 +3250,7 @@
     brush3dState.targetTiltY = 0;
     triggerBrush3DUpdate();
     const _tx = Math.round(state.tiltOffsetX), _ty = Math.round(state.tiltOffsetY);
-    showToast(
-      currentLang === 'en' ? `Tilt calibrated (X ${_tx}° / Y ${_ty}°)`
-      : currentLang === 'zh-Hant' ? `已校準垂直（X ${_tx}° / Y ${_ty}°）`
-      : currentLang === 'zh-Hans' ? `已校准垂直（X ${_tx}° / Y ${_ty}°）`
-      : `垂直を補正しました（X ${_tx}° / Y ${_ty}°）`
-    );
+    showToast(t('toastTiltCalibrated', { x: _tx, y: _ty }));
   }
 
   function resetTiltCal() {
@@ -3480,17 +3488,17 @@
     if (elP) {
       elP.hidden = !hasP;
       elP.classList.toggle('is-on', hasP);
-      elP.title = '実筆圧モード';
+      elP.title = t('hwPressureTip');
     }
     if (elPs) {
       elPs.hidden = hasP;
       elPs.classList.toggle('is-pseudo', !hasP);
-      elPs.title = '速度・転折ベースの擬似筆圧モード';
+      elPs.title = t('hwPseudoTip');
     }
     if (elT) {
       elT.hidden = !hasT;
       elT.classList.toggle('is-on', hasT);
-      elT.title = '傾きセンサー対応';
+      elT.title = t('hwTiltTip');
     }
     if (btnCal) {
       const canCal = hwCaps.pressure === true || hwCaps.tilt === true;
@@ -4401,7 +4409,7 @@
       const btn = document.createElement('button');
       btn.className = 'swatch' + (idx === state.activePaletteIdx ? ' active' : '');
       btn.style.background = c.hex;
-      btn.title = c.name + '（右クリックで色変更）';
+      btn.title = t('swatchTip', { name: c.name });
       btn.setAttribute('aria-label', c.name);
       btn.dataset.hex = c.hex;
       btn.dataset.idx = String(idx);
@@ -4882,12 +4890,7 @@
       fitCanvas();
       renderLayerList();
       compositeDisplay(false);
-      showToast(
-        currentLang === 'en' ? `Canvas resized (${state.sheetW}×${state.sheetH})`
-        : currentLang === 'zh-Hant' ? `紙張尺寸已變更 (${state.sheetW}×${state.sheetH})`
-        : currentLang === 'zh-Hans' ? `纸张尺寸已变更 (${state.sheetW}×${state.sheetH})`
-        : `用紙サイズ変更 (${state.sheetW}×${state.sheetH})`
-      );
+      showToast(t('toastCanvasResized', { w: state.sheetW, h: state.sheetH }));
     };
     const syncCustomSizeRow = () => {
       if (!el.customSheetSizeRow) return;
@@ -5454,13 +5457,8 @@
       renderBrush3D();
       setRackActive(rackId);
       if (notify) {
-        const _lbl = (I18N[currentLang] && I18N[currentLang]['rack_' + rackId]) || p.label;
-        showToast(
-          currentLang === 'en' ? `Switched to ${_lbl}`
-          : currentLang === 'zh-Hant' ? `已切換至${_lbl}`
-          : currentLang === 'zh-Hans' ? `已切换至${_lbl}`
-          : `${_lbl}に切り替えました`
-        );
+        const _lbl = t('rack_' + rackId) || p.label;
+        showToast(t('toastSwitchedBrush', { label: _lbl }));
       }
     };
     document.querySelectorAll('.brush-rack-btn').forEach(btn => {
@@ -5825,12 +5823,7 @@
       a.href = url;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(
-        currentLang === 'en' ? `SVG saved (${totalPaths} strokes)`
-        : currentLang === 'zh-Hant' ? `已保存 SVG（${totalPaths} 筆）`
-        : currentLang === 'zh-Hans' ? `已保存 SVG（${totalPaths} 笔）`
-        : `SVGを保存しました（${totalPaths}画）`
-      );
+      showToast(t('toastSvgSaved', { count: totalPaths }));
     };
 
     el.btnExport.onclick = (e) => {
@@ -5884,12 +5877,7 @@
         showToast('書き出すストロークのある表示レイヤーがありません');
         return;
       }
-      showToast(
-        currentLang === 'en' ? `Split SVGs saved (${fileCount} plates)`
-        : currentLang === 'zh-Hant' ? `已保存分版 SVG（${fileCount} 版）`
-        : currentLang === 'zh-Hans' ? `已保存分版 SVG（${fileCount} 版）`
-        : `分版SVGを保存しました（${fileCount}版）`
-      );
+      showToast(t('toastSplitSvgSaved', { count: fileCount }));
     };
     if (el.btnExportSVG) {
       el.btnExportSVG.onclick = () => {
@@ -5973,7 +5961,6 @@
   }
 
   // 4-Language i18n (ja / en / zh-Hant / zh-Hans)
-  const I18N = window.BOKUSEKI_I18N || {};;
 
   function applyLanguage(lang) {
     currentLang = I18N[lang] ? lang : 'ja';
@@ -6119,6 +6106,15 @@
     document.querySelectorAll('.lang-opt-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.lang === currentLang);
     });
+    document.querySelectorAll('.swatch').forEach(btn => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      if (!isNaN(idx) && COLORS[idx]) {
+        btn.title = t('swatchTip', { name: COLORS[idx].name });
+      }
+    });
+    if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
+    if (typeof renderLayerList === 'function') renderLayerList();
+    if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI();
     try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) {}
   }
 
@@ -6181,12 +6177,7 @@
       try {
         localStorage.setItem(CUSTOM_BRUSH_KEY, JSON.stringify(data));
         syncCustomBrushUI();
-        showToast(
-          currentLang === 'en' ? 'Custom brush saved'
-          : currentLang === 'zh-Hant' ? '已保存自定義毛筆'
-          : currentLang === 'zh-Hans' ? '已保存自定义毛笔'
-          : 'マイ筆を保存しました'
-        );
+        showToast(t('toastCustomBrushSaved'));
       } catch (_) {}
     };
   }
@@ -6223,12 +6214,7 @@
         document.querySelectorAll('.brush-rack-btn').forEach(b => b.classList.remove('active'));
         updateDeskToolsUI();
         renderBrush3D();
-        showToast(
-          currentLang === 'en' ? 'Custom brush loaded'
-          : currentLang === 'zh-Hant' ? '已載入自定義毛筆'
-          : currentLang === 'zh-Hans' ? '已载入自定义毛笔'
-          : 'マイ筆を呼び出しました'
-        );
+        showToast(t('toastCustomBrushLoaded'));
       } catch (_) {}
     };
   }
@@ -6416,11 +6402,7 @@
       if (!newDocArmed) {
         newDocArmed = true;
         btnNewDocEl.classList.add('armed');
-        btnNewDocEl.textContent =
-          currentLang === 'en' ? 'Click again to reset'
-          : currentLang === 'zh-Hant' ? '再次點擊確認重置'
-          : currentLang === 'zh-Hans' ? '再次点击确认重置'
-          : 'もう一度押して確定';
+        btnNewDocEl.textContent = t('btnNewDocConfirm');
         if (newDocArmTimer) clearTimeout(newDocArmTimer);
         newDocArmTimer = setTimeout(disarmNewDoc, 3500);
         return;
@@ -6439,12 +6421,7 @@
       renderPaper();
       renderLayerList();
       compositeDisplay(false);
-      showToast(
-        currentLang === 'en' ? 'Started a new blank canvas'
-        : currentLang === 'zh-Hant' ? '已重置為空白畫布'
-        : currentLang === 'zh-Hans' ? '已重置为空白画布'
-        : '白紙から新しく始めました'
-      );
+      showToast(t('toastNewDocDone'));
     };
   }
 
@@ -6846,7 +6823,7 @@
           document.execCommand('copy');
           document.body.removeChild(ta);
         }
-        showToast((typeof I18N !== 'undefined' && I18N[currentLang] && I18N[currentLang].toastShareCopied) || '共有URLをコピーしました');
+        showToast(t('toastShareCopied') || '共有URLをコピーしました');
       } catch (_) {
         showToast('URLを更新しました（アドレスバーからコピーしてください）');
       }
@@ -6858,7 +6835,7 @@
       try {
         const parsed = decodeShareHash(location.hash);
         if (parsed && applySharePayload(parsed)) {
-          showToast((typeof I18N !== 'undefined' && I18N[currentLang] && I18N[currentLang].toastShareLoaded) || '共有URLの設定を読み込みました');
+          showToast(t('toastShareLoaded') || '共有URLの設定を読み込みました');
         }
       } catch (_) {}
     }
