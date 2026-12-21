@@ -2142,23 +2142,30 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
     });
 
-    // Pointer events on canvas
+    // Pointer events on canvas (move/up/cancel on window so lost pointer capture never drops a stroke)
     el.displayCanvas.addEventListener('pointerdown', (e) => {
       updateBrush3DCursorFromEvent(e);
       onPointerDown(e);
     }, { passive: false });
+    el.displayCanvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
     el.displayCanvas.addEventListener('pointermove', (e) => {
-      updateBrush3DCursorFromEvent(e);
-      onPointerMove(e);
-    }, { passive: false });
+      if (!isDrawing()) updateBrush3DCursorFromEvent(e);
+    }, { passive: true });
     el.displayCanvas.addEventListener('pointerleave', () => {
       if (!isDrawing()) {
         brush3dState.visible = false;
         renderBrush3D();
       }
     });
-    el.displayCanvas.addEventListener('pointerup', finishStroke, { passive: false });
-    el.displayCanvas.addEventListener('pointercancel', finishStroke, { passive: false });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDrawing()) return;
+      updateBrush3DCursorFromEvent(e);
+      onPointerMove(e);
+    }, { passive: false });
+    window.addEventListener('pointerup', finishStroke, { passive: false });
+    window.addEventListener('pointercancel', finishStroke, { passive: false });
 
     window.addEventListener('resize', () => {
       fitCanvas();

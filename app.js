@@ -1696,6 +1696,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const pid = activePointerId;
     drawing = false;
     activePointerId = null;
+    activePointerType = null;
     rawPoints = [];
     lastPoint = null;
     lastErased = null;
@@ -2493,6 +2494,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   // Pointer & stroke state
   let drawing = false;
   let activePointerId = null;
+  let activePointerType = null;
   let rawPoints = [];
   let lastPoint = null;
   let lastErased = null;
@@ -2899,8 +2901,16 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
     if (rowTilt) rowTilt.hidden = hwCaps.tilt !== true;
     if (rowTwist) rowTwist.hidden = hwCaps.twist !== true;
-    if (curveBox) curveBox.classList.toggle('is-pseudo', hwCaps.pressure === false);
-    if (pseudoNote) pseudoNote.hidden = hwCaps.pressure !== false;
+    const isPseudo = hwCaps.pressure === false;
+    if (curveBox) curveBox.classList.toggle('is-pseudo', isPseudo);
+    if (pseudoNote) pseudoNote.hidden = !isPseudo;
+    if (el.toolPenOnly) {
+      el.toolPenOnly.hidden = isPseudo;
+      if (isPseudo && state.penOnly) {
+        state.penOnly = false;
+        el.toolPenOnly.classList.remove('active');
+      }
+    }
   }
   let strokeHasRealPressure = false;
   let pseudoState = null;
@@ -3182,6 +3192,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (isSpaceDown || isPanning || isPinching) return;
     if (state.penOnly && e.pointerType !== 'pen') return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (drawing) {
+      if (activePointerType === 'pen' && e.pointerType !== 'pen' && e.pointerId !== activePointerId) {
+        return;
+      }
+      finishStroke();
+    }
     e.preventDefault();
 
     if (typeof closeAllPopovers === 'function') {
@@ -3192,6 +3208,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     drawing = true;
     activePointerId = e.pointerId;
+    activePointerType = e.pointerType || null;
     try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) {}
 
     const tSec = (typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : performance.now()) / 1000;
@@ -3260,6 +3277,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       sealLayer.hasInk = true;
       drawing = false;
       activePointerId = null;
+      activePointerType = null;
       // 押印後も落款ツールのまま維持して連続押印できるようにする（別ツール切替時にsetToolで色・レイヤーを復元）
       renderLayerList();
       compositeDisplay(false);
@@ -3485,9 +3503,13 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function finishStroke(e) {
     if (!drawing || (e && e.pointerId !== activePointerId)) return;
+    const pid = activePointerId;
     drawing = false;
     activePointerId = null;
-    try { if (e) el.displayCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    activePointerType = null;
+    if (pid != null) {
+      try { el.displayCanvas.releasePointerCapture(pid); } catch (_) {}
+    }
 
     if (state.tool === 'eraser' || state.tool === 'waterBrush') {
       lastErased = null;
@@ -4397,6 +4419,14 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     el.stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
+        if (drawing && activePointerType === 'pen') {
+          return;
+        }
+        if (e.isPrimary) {
+          activeTouches.clear();
+          isPinching = false;
+          pinchStartDist = 0;
+        }
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activeTouches.size >= 2) {
           cancelActiveStroke();
@@ -4406,6 +4436,14 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           e.stopPropagation();
         }
         return;
+      }
+      if (isPinching) {
+        activeTouches.clear();
+        isPinching = false;
+        pinchStartDist = 0;
+      }
+      if (isPanning && e.pointerId !== panPointerId) {
+        endMousePan();
       }
       if (e.button === 1 || (isSpaceDown && e.button === 0)) {
         startMousePan(e);
@@ -4441,6 +4479,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         return;
       }
       if (isPanning && e.pointerId === panPointerId) {
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          endMousePan(e);
+          return;
+        }
         e.preventDefault();
         state.panX = panOriginX + (e.clientX - panStartX);
         state.panY = panOriginY + (e.clientY - panStartY);
@@ -4470,10 +4512,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       endTouch(e);
       endMousePan(e);
     }, true);
-    window.addEventListener('blur', () => {
+    const resetTouchAndStrokeState = () => {
       activeTouches.clear();
       isPinching = false;
       pinchStartDist = 0;
+      if (drawing) finishStroke();
+    };
+    window.addEventListener('blur', resetTouchAndStrokeState);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) resetTouchAndStrokeState();
     });
     el.stage.addEventListener('auxclick', (e) => {
       if (e.button === 1) e.preventDefault();
