@@ -1379,10 +1379,10 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (el.sheenSlider) el.sheenSlider.value = String(Math.round(p.sheen * 100));
       if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(p.sheen * 100) + '%';
       document.querySelectorAll('.ink-shade-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - p.density) < 0.06);
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - p.density) < 0.005);
       });
       document.querySelectorAll('.water-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - p.water) < 0.08);
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - p.water) < 0.005);
       });
       updateHairTipRailUI();
       drawPressureCurve();

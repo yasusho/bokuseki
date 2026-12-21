@@ -899,23 +899,23 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     updateBrushSizeDot();
     document.querySelectorAll('.ink-shade-btn[data-density]').forEach(btn => {
       const d = Number(btn.dataset.density);
-      btn.classList.toggle('active', Math.abs(d - state.inkDensity) < 0.08);
+      btn.classList.toggle('active', Math.abs(d - state.inkDensity) < 0.005);
       const dot = btn.querySelector('.ink-shade-dot');
       if (dot) dot.style.background = state.color;
     });
     document.querySelectorAll('.water-btn[data-water]').forEach(btn => {
       const w = Number(btn.dataset.water);
-      btn.classList.toggle('active', Math.abs(w - state.waterAmount) < 0.06);
+      btn.classList.toggle('active', Math.abs(w - state.waterAmount) < 0.005);
     });
     document.querySelectorAll('.q-shade-btn[data-density]').forEach(btn => {
       const d = Number(btn.dataset.density);
-      btn.classList.toggle('active', Math.abs(d - state.inkDensity) < 0.08);
+      btn.classList.toggle('active', Math.abs(d - state.inkDensity) < 0.005);
       const dot = btn.querySelector('.q-dot');
       if (dot) dot.style.background = state.color;
     });
     document.querySelectorAll('.q-water-btn[data-water]').forEach(btn => {
       const w = Number(btn.dataset.water);
-      btn.classList.toggle('active', Math.abs(w - state.waterAmount) < 0.06);
+      btn.classList.toggle('active', Math.abs(w - state.waterAmount) < 0.005);
     });
   }
 
@@ -4005,10 +4005,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
 
     document.querySelectorAll('.ink-shade-btn').forEach(b => {
-      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.06);
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.005);
     });
     document.querySelectorAll('.water-btn').forEach(b => {
-      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - state.waterAmount) < 0.08);
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - state.waterAmount) < 0.005);
     });
     document.querySelectorAll('[data-curve]').forEach(btn => {
       const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
@@ -4837,10 +4837,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (el.twistSensVal) el.twistSensVal.textContent = Math.round(state.twistSens * 100) + '%';
 
       document.querySelectorAll('.ink-shade-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.06);
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.005);
       });
       document.querySelectorAll('.water-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - state.waterAmount) < 0.08);
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - state.waterAmount) < 0.005);
       });
       document.querySelectorAll('[data-curve]').forEach(btn => {
         const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;

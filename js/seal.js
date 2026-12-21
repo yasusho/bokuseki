@@ -80,7 +80,7 @@ import { clamp, lerp } from './utils.js';
       ox.textAlign = 'center';
       ox.textBaseline = 'alphabetic';
       const fontFam = "'Yuji Syuku','DFTensho-W3','Hiragino Kaku Gothic ProN','Yu Gothic',serif";
-      const drawCenteredChar = (ch, tx, ty) => {
+      const drawCenteredChar = (ch, tx, ty, sx = 1, sy = 1) => {
         const m = ox.measureText(ch);
         const dx = (Number.isFinite(m.actualBoundingBoxLeft) && Number.isFinite(m.actualBoundingBoxRight))
           ? (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) * 0.5
@@ -88,7 +88,11 @@ import { clamp, lerp } from './utils.js';
         const dy = (Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent))
           ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * 0.5
           : 0;
-        ox.fillText(ch, tx + dx, ty + dy);
+        ox.save();
+        ox.translate(tx, ty);
+        if (sx !== 1 || sy !== 1) ox.scale(sx, sy);
+        ox.fillText(ch, dx, dy);
+        ox.restore();
       };
 
       const chars = Array.from(text);
@@ -96,14 +100,20 @@ import { clamp, lerp } from './utils.js';
         ox.font = `400 ${Math.round(size * 0.78)}px ${fontFam}`;
         drawCenteredChar(chars[0], oxC, oyC);
       } else if (chars.length === 2) {
-        ox.font = `400 ${Math.round(size * 0.44)}px ${fontFam}`;
-        drawCenteredChar(chars[0], oxC, oyC - size * 0.215);
-        drawCenteredChar(chars[1], oxC, oyC + size * 0.215);
+        // 2文字：右横書き（右→左）＋縦方向に引き伸ばして印面いっぱいへ埋める
+        const vScale = shape === 'circle' ? 1.48 : 1.85;
+        const hScale = shape === 'circle' ? 0.90 : 0.96;
+        ox.font = `400 ${Math.round(size * 0.43)}px ${fontFam}`;
+        drawCenteredChar(chars[0], oxC + size * 0.21, oyC, hScale, vScale);
+        drawCenteredChar(chars[1], oxC - size * 0.21, oyC, hScale, vScale);
       } else if (chars.length === 3) {
+        // 3文字：右列2文字（上→下）・左列1文字を縦方向に引き伸ばして印面いっぱいへ埋める
+        const vScale = shape === 'circle' ? 1.50 : 1.92;
+        const hScale = shape === 'circle' ? 0.92 : 0.98;
         ox.font = `400 ${Math.round(size * 0.40)}px ${fontFam}`;
-        drawCenteredChar(chars[0], oxC + size * 0.21, oyC - size * 0.21);
-        drawCenteredChar(chars[1], oxC + size * 0.21, oyC + size * 0.21);
-        drawCenteredChar(chars[2], oxC - size * 0.21, oyC);
+        drawCenteredChar(chars[0], oxC + size * 0.21, oyC - size * 0.205);
+        drawCenteredChar(chars[1], oxC + size * 0.21, oyC + size * 0.205);
+        drawCenteredChar(chars[2], oxC - size * 0.21, oyC, hScale, vScale);
       } else {
         ox.font = `400 ${Math.round(size * 0.39)}px ${fontFam}`;
         drawCenteredChar(chars[0], oxC + size * 0.205, oyC - size * 0.205);

@@ -276,7 +276,7 @@
       </button>
     </div>
     <div class="row">
-      <input id="inkDensity" type="range" min="20" max="100" value="100" style="flex:1;" aria-label="墨の濃さ" />
+      <input id="inkDensity" type="range" min="20" max="100" value="100" style="flex:1;direction:rtl;" aria-label="墨の濃さ" />
       <span id="inkDensityVal" class="slider-val">100%</span>
     </div>
     <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border);">
@@ -303,8 +303,8 @@
       </div>
     </div>
     <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
-      <label for="infiniteInk" style="display:flex;align-items:center;color:var(--fg-muted);cursor:pointer;" title="常に潤筆（墨切れしない）" aria-label="常に潤筆"><span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/infinite-ink.svg');"></span></label>
-      <input id="infiniteInk" type="checkbox" aria-label="常に潤筆" />
+      <label for="infiniteInk" style="display:flex;align-items:center;gap:6px;color:var(--fg-muted);cursor:pointer;font-size:11px;white-space:nowrap;" title="墨切れなし" aria-label="墨切れなし"><span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/infinite-ink.svg');"></span><span data-i18n="infInkTip">墨切れなし</span></label>
+      <input id="infiniteInk" type="checkbox" aria-label="墨切れなし" />
     </div>
   </div>
 
