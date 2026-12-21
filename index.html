@@ -7,11 +7,11 @@
   <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png" />
   <link rel="apple-touch-icon" sizes="512x512" href="assets/icon-512.png" />
   <meta name="description" content="ブラウザ即起動のデジタル毛筆アプリ「bokuseki」。マウス・指でも書ける擬似筆圧、ペン補正、URL共有（筆・紙・補助線）対応。" />
-  <meta name="theme-color" content="#F7F4EE" />
+  <meta property="og:type" content="website" />
   <meta property="og:title" content="bokuseki" />
-  <meta property="og:description" content="ブラウザ即起動のデジタル毛筆アプリ「bokuseki」。" />
-  <meta property="og:image" content="https://yasusho.github.io/bokuseki/assets/icon-512.png" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:description" content="ブラウザ即起動のデジタル毛筆アプリ「bokuseki」。マウス・指でも書ける擬似筆圧、ペン補正、URL共有（筆・紙・補助線）対応。" />
+  <meta property="og:image" content="assets/icon-512.png" />
+  <meta name="theme-color" content="#F7F4EE" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet" />
@@ -26,45 +26,35 @@
     <header class="top-bar" aria-label="上部ツールバー">
       <div class="bar-group">
         <button id="btnLang" class="icon-btn" title="Language / 言語 / 語言 / 语言" aria-label="Language / 言語">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/lang.svg');"></span>
         </button>
         <div class="top-sep"></div>
         <button id="btnUndo" class="icon-btn" disabled title="戻す (Ctrl+Z)" aria-label="戻す">
-          <svg class="ico" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+          <span class="ico ico-mask" style="--ico-url:url('assets/icons/undo.svg');"></span>
         </button>
         <button id="btnRedo" class="icon-btn" disabled title="進む (Ctrl+Y)" aria-label="進む">
-          <svg class="ico" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+          <span class="ico ico-mask" style="--ico-url:url('assets/icons/redo.svg');"></span>
         </button>
         <div class="top-sep" style="margin:0 8px;"></div>
         <button id="btnClear" class="icon-btn danger" title="現在のレイヤーを消去（2回押しで確認）" aria-label="現在のレイヤーを消去">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/clear.svg');"></span>
         </button>
       </div>
 
       <div class="bar-group">
         <button id="toolPenOnly" class="icon-btn" title="ペン専用（タッチ無効）" aria-label="ペン専用">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M16.8 3.6 L20.4 7.2 L10.2 17.4 L5.8 18.2 L6.6 13.8 Z"/>
-            <line x1="14.2" y1="6.2" x2="17.8" y2="9.8" stroke-width="1.5"/>
-            <circle cx="17.5" cy="17.5" r="3.4" stroke-width="1.5" stroke-opacity="0.7"/>
-            <line x1="15.2" y1="15.2" x2="19.8" y2="19.8" stroke-width="1.5" stroke-opacity="0.7"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/pen-only.svg');"></span>
         </button>
         <div class="top-sep"></div>
         <button id="toolPaper" class="icon-btn" title="用紙・サイズ・補助線" aria-label="用紙・補助線">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 3h8l4 4v14H6z"/>
-            <polyline points="14 3 14 7 18 7"/>
-            <line x1="12" y1="8.5" x2="12" y2="19.5" stroke-opacity="0.35"/>
-            <line x1="7.5" y1="14" x2="16.5" y2="14" stroke-opacity="0.35"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/paper.svg');"></span>
         </button>
         <button id="btnSettings" class="icon-btn" title="設定" aria-label="設定">
-          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.26 1.3.73 1.77.47.47 1.11.73 1.77.73H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="ico ico-mask" style="--ico-url:url('assets/icons/settings.svg');"></span>
         </button>
         <div class="top-sep"></div>
         <button id="btnExport" class="icon-btn" title="書き出し (PNG / SVG)" aria-label="書き出し">
-          <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="ico ico-mask" style="--ico-url:url('assets/icons/export.svg');"></span>
         </button>
       </div>
     </header>
@@ -73,31 +63,16 @@
     <aside class="rail">
       <div class="rail-group-pill">
         <button id="toolBrush" class="rail-btn active" title="毛筆 (B) / Shift: 直線" aria-label="毛筆">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;">
-            <path d="M19.6 4.4 L12.6 11.4" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M11.3 10.1 L13.9 12.7" stroke-width="1.4" stroke-linecap="round"/>
-            <path d="M11.1 10.9 L13.1 12.9 C13.8 14.2 12.6 16.4 10.4 17.8 C8.6 18.9 6.2 19.6 4.0 20.0 C4.4 17.8 5.1 15.4 6.2 13.6 C7.6 11.4 9.8 10.2 11.1 10.9 Z" fill="currentColor" stroke="none"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="width:20px;height:20px;--ico-url:url('assets/icons/brush.svg');"></span>
         </button>
         <button id="toolWaterBrush" class="rail-btn" title="水筆" aria-label="水筆">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;">
-            <path d="M19.6 4.4 L12.6 11.4" stroke-width="2.3" stroke-linecap="round"/>
-            <path d="M11.3 10.1 L13.9 12.7" stroke-width="1.35" stroke-linecap="round"/>
-            <path d="M11.1 10.9 L13.1 12.9 C13.8 14.2 12.6 16.4 10.4 17.8 C8.6 18.9 6.2 19.6 4.0 20.0 C4.4 17.8 5.1 15.4 6.2 13.6 C7.6 11.4 9.8 10.2 11.1 10.9 Z" fill="#5D9FB5" fill-opacity="0.8" stroke="#46869D" stroke-width="1.1" stroke-linejoin="round"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="width:20px;height:20px;--ico-url:url('assets/icons/water-brush.svg');"></span>
         </button>
         <button id="toolEraser" class="rail-btn" title="吸い取り紙 (E)" aria-label="吸い取り紙">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14.5 5.2 L19.8 10.5 C20.4 11.1 20.4 12.1 19.8 12.7 L13.2 19.3 H7.5 L4.2 16.0 C3.6 15.4 3.6 14.4 4.2 13.8 L12.3 5.2 C12.9 4.6 13.9 4.6 14.5 5.2 Z"/>
-            <path d="M8.4 9.6 L14.6 15.8" stroke-width="1.6"/>
-            <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.7"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/eraser.svg');"></span>
         </button>
         <button id="toolSeal" class="rail-btn" title="落款（ハンコ）" aria-label="落款">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="4.5" y="4.5" width="15" height="15" rx="2" stroke="#C4362C" stroke-width="1.8"/>
-            <path d="M9.2 9.2 H14.8 M12 9.2 V15.2 M8.8 12.6 H15.2" stroke="#C4362C" stroke-width="1.6"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/seal.svg');"></span>
         </button>
       </div>
 
@@ -145,10 +120,10 @@
       <div class="rail-bottom-group">
         <div class="rail-sep" style="margin:2px 0;"></div>
         <button id="railLayersBtn" class="rail-plate-more" type="button" title="レイヤー管理パネル" aria-label="レイヤー管理パネル" style="position:relative;">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/layers.svg');"></span>
         </button>
         <button id="railAddColorBtn" class="rail-plate-add" type="button" title="色を追加・色版作成" aria-label="色を追加">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/add.svg');"></span>
         </button>
         <span id="colorDot" class="color-dot" aria-hidden="true" style="display:none;"></span>
         <div id="railPlateStack" class="rail-plate-stack" aria-label="色版レイヤー（ドラッグで並び替え / 右クリックで表示切替）"></div>
@@ -173,10 +148,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
             <div class="card-title" id="ttlBrushFine" style="margin:0;">筆の微調整</div>
             <button id="btnBrush3D" class="icon-btn active" type="button" style="height:24px;min-width:24px;padding:0 6px;" title="筆先ガイド表示" aria-label="筆先ガイド表示">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;">
-                <circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.5" stroke-width="1.6"/>
-                <path d="M15.8 7.8 C13.0 8.6 10.6 10.6 9.4 13.2 C8.5 15.1 10.2 16.4 11.9 15.4 C14.3 14.0 15.5 10.8 15.8 7.8 Z" fill="currentColor" stroke="none"/>
-              </svg>
+              <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;--ico-url:url('assets/icons/brush-3d.svg');"></span>
             </button>
           </div>
           <div class="row">
@@ -220,27 +192,27 @@
         <div class="hw-bar" id="cardHwStatus">
           <div class="hw-status-items" aria-label="入力デバイス対応状況">
             <span id="hwItemPressure" class="hw-item is-on" hidden>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
+              <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hw-pressure.svg');"></span>
               <span>筆圧</span>
             </span>
             <span id="hwItemPseudo" class="hw-item is-pseudo">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16c4-8 6 4 10-4s5 2 8-5"/></svg>
+              <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hw-pseudo.svg');"></span>
               <span>擬似筆圧</span>
             </span>
             <span id="hwItemTilt" class="hw-item is-on" hidden>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16L17 4"/><path d="M11 16a4 4 0 0 0-1.2-2.8"/></svg>
+              <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hw-tilt.svg');"></span>
               <span>傾き</span>
             </span>
           </div>
           <button id="btnOpenPressureCal" class="hw-cal-link" type="button" hidden>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/pressure-cal.svg');"></span>
             <span id="btnOpenPressureCalLabel">補正</span>
           </button>
         </div>
 
         <div class="preset-footer">
           <button id="btnCopyShareUrl" class="share-primary-btn" type="button">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/share-url.svg');"></span>
             <span>共有URLをコピー</span>
           </button>
           <div class="preset-grid">
@@ -284,19 +256,19 @@
     <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border);">
       <div class="ink-shade-grid" style="grid-template-columns:repeat(5,1fr);">
         <button class="water-btn" type="button" data-water="0.10" title="渇 10%" aria-label="渇 10%">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/water-dry.svg');"></span>
         </button>
         <button class="water-btn" type="button" data-water="0.28" title="少 28%" aria-label="少 28%">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.0" fill="#5D9FB5" opacity="0.24"/><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/water-low.svg');"></span>
         </button>
         <button class="water-btn active" type="button" data-water="0.45" title="並 45%" aria-label="並 45%">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7.8" fill="#5D9FB5" opacity="0.22"/><circle cx="12" cy="12" r="5.5" fill="#5D9FB5" opacity="0.34"/><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/water-mid.svg');"></span>
         </button>
         <button class="water-btn" type="button" data-water="0.85" title="潤 85%" aria-label="潤 85%">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9.6" fill="#5D9FB5" opacity="0.22"/><circle cx="12" cy="12" r="6.8" fill="#5D9FB5" opacity="0.34"/><circle cx="12" cy="12" r="3.8" fill="#5D9FB5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/water-wet.svg');"></span>
         </button>
         <button class="water-btn" type="button" data-water="1.40" title="強滲 140%" aria-label="強滲 140%">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11.4" fill="#2C8BA8" opacity="0.20"/><circle cx="12" cy="12" r="8.6" fill="#2C8BA8" opacity="0.32"/><circle cx="12" cy="12" r="5.8" fill="#2C8BA8" opacity="0.45"/><circle cx="12" cy="12" r="3.5" fill="#2C8BA8"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/water-bleed.svg');"></span>
         </button>
       </div>
       <div class="row">
@@ -305,7 +277,7 @@
       </div>
     </div>
     <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
-      <label for="infiniteInk" style="display:flex;align-items:center;color:var(--fg-muted);cursor:pointer;" title="常に潤筆（墨切れしない）" aria-label="常に潤筆"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg></label>
+      <label for="infiniteInk" style="display:flex;align-items:center;color:var(--fg-muted);cursor:pointer;" title="常に潤筆（墨切れしない）" aria-label="常に潤筆"><span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/infinite-ink.svg');"></span></label>
       <input id="infiniteInk" type="checkbox" aria-label="常に潤筆" />
     </div>
   </div>
@@ -326,13 +298,13 @@
     <div id="hairPopover" style="display:flex;flex-direction:column;gap:8px;">
       <div class="choice-grid-3">
         <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 L 12 18.2" stroke-width="2.2"/><line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.6" stroke-opacity="0.5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
         </button>
         <button class="choice-card active" type="button" data-curve="jianhao" title="兼毫（中）" aria-label="兼毫">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.2"/><line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.6" stroke-opacity="0.5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-jianhao.svg');"></span>
         </button>
         <button class="choice-card" type="button" data-curve="yanghao" title="羊毫（柔）" aria-label="羊毫">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 Q 7 16.5 18.5 18.2" stroke-width="2.2"/><line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.6" stroke-opacity="0.5"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-yanghao.svg');"></span>
         </button>
       </div>
       <div class="analog-slider-row">
@@ -344,13 +316,13 @@
     <div id="tipPopover" style="display:flex;flex-direction:column;gap:8px;">
       <div class="choice-grid-3">
         <button class="choice-card tip-len-btn" type="button" data-tiplen="short" title="短鋒" aria-label="短鋒">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="6" height="3.5" rx="0.8" fill="currentColor" stroke="none"/><path d="M7.5 6.5 L12.5 6.5 C13.6 9.5 12.8 12 10 14.2 C7.2 12 6.4 9.5 7.5 6.5 Z" fill="currentColor" fill-opacity="0.22" stroke-width="1.6"/><path d="M17.5 6.5 V14 M16 6.5 H19 M16 14 H19" stroke-width="1.4" stroke-opacity="0.65"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/tip-short.svg');"></span>
         </button>
         <button class="choice-card tip-len-btn active" type="button" data-tiplen="medium" title="中鋒" aria-label="中鋒">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="6" height="3.5" rx="0.8" fill="currentColor" stroke="none"/><path d="M7.5 6.5 L12.5 6.5 C13.4 10.5 12.6 14.5 10 17.8 C7.4 14.5 6.6 10.5 7.5 6.5 Z" fill="currentColor" fill-opacity="0.22" stroke-width="1.6"/><path d="M17.5 6.5 V17.5 M16 6.5 H19 M16 17.5 H19" stroke-width="1.4" stroke-opacity="0.65"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/tip-medium.svg');"></span>
         </button>
         <button class="choice-card tip-len-btn" type="button" data-tiplen="long" title="長鋒" aria-label="長鋒">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="6" height="3.5" rx="0.8" fill="currentColor" stroke="none"/><path d="M7.7 6.5 L12.3 6.5 C13.0 12 12.2 17.5 10 21.4 C7.8 17.5 7.0 12 7.7 6.5 Z" fill="currentColor" fill-opacity="0.22" stroke-width="1.6"/><path d="M17.5 6.5 V21 M16 6.5 H19 M16 21 H19" stroke-width="1.4" stroke-opacity="0.65"/></svg>
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/tip-long.svg');"></span>
         </button>
       </div>
       <div class="analog-slider-row">
@@ -360,12 +332,7 @@
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
     <div class="analog-slider-row" title="筆割れ（双筆・三つ割れのしやすさ）">
-      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;opacity:0.85;">
-        <path d="M12 3.5 V9.5" stroke-width="2.1"/>
-        <path d="M12 9.5 C9.2 12.2 6.8 15.8 5.8 20" stroke-width="1.9"/>
-        <path d="M12 9.5 C14.8 12.2 17.2 15.8 18.2 20" stroke-width="1.9"/>
-        <path d="M12 10.5 V19.5" stroke-width="1.3" stroke-opacity="0.6"/>
-      </svg>
+      <span class="ico ico-mask" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;opacity:0.85;--ico-url:url('assets/icons/split-hair.svg');"></span>
       <input id="splitSlider" type="range" min="0" max="100" step="1" value="50" aria-label="筆割れのしやすさ"/>
       <span id="splitStrengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
     </div>
@@ -521,13 +488,13 @@
   <!-- 書き出しポップオーバー（PNG / SVG） -->
   <div id="exportPopover" class="popover" style="width:138px;padding:6px;gap:4px;">
     <button id="btnExportPNG" class="choice-card" type="button" style="width:100%;height:34px;flex-direction:row;gap:6px;font-size:12px;font-weight:600;" title="PNG画像として保存" aria-label="PNG保存">
-      <svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px;"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5" fill="currentColor" stroke="none"/><path d="M21 15l-5-5L5 20"/></svg>PNG
+      <span class="ico ico-mask" style="width:15px;height:15px;--ico-url:url('assets/icons/export-png.svg');"></span>PNG
     </button>
     <button id="btnExportSVG" class="choice-card" type="button" style="width:100%;height:34px;flex-direction:row;gap:6px;font-size:12px;font-weight:600;" title="ベクターSVGとして保存" aria-label="SVG保存">
-      <svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px;"><path d="M4 18 C 8 6, 16 18, 20 6" stroke-width="1.9"/><circle cx="4" cy="18" r="1.6" fill="currentColor" stroke="none"/><circle cx="20" cy="6" r="1.6" fill="currentColor" stroke="none"/></svg>SVG
+      <span class="ico ico-mask" style="width:15px;height:15px;--ico-url:url('assets/icons/export-svg.svg');"></span>SVG
     </button>
     <button id="btnExportSplitSVG" class="choice-card" type="button" style="display:none;width:100%;height:32px;flex-direction:row;gap:5px;font-size:11px;font-weight:600;border-top:1px solid var(--border);margin-top:2px;padding-top:4px;" title="表示中の色版（レイヤー）ごとに個別SVGを書き出します" aria-label="分版SVG書き出し">
-      <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M12 3L3 8l9 5 9-5-9-5z" stroke-width="1.7"/><path d="M3 13l9 5 9-5" stroke-width="1.7"/><path d="M3 17.5l9 4.5 9-4.5" stroke-width="1.5"/></svg>分版SVG
+      <span class="ico ico-mask" style="width:14px;height:14px;--ico-url:url('assets/icons/export-split-svg.svg');"></span>分版SVG
     </button>
   </div>
 
@@ -590,33 +557,31 @@
         <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
           <div id="swatchGrid" class="swatch-grid" style="flex:1;min-width:0;"></div>
           <button id="btnPinPlatePop" class="plate-pin-btn" type="button" title="固定" aria-label="固定">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1z"/></svg>
+            <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/pin.svg');"></span>
           </button>
         </div>
         <div class="row" style="gap:6px;">
           <input id="customColor" type="color" value="#141210" style="width:28px;height:22px;flex-shrink:0;border:1px solid rgba(20,18,16,0.14);border-radius:4px;background:none;padding:1px;cursor:pointer;" title="色を変更" aria-label="色を変更" />
           <button id="btnResetPalette" class="icon-btn" type="button" style="width:24px;height:22px;padding:0;flex-shrink:0;" title="初期色に戻す" aria-label="初期色に戻す">
-            <svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px;"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+            <span class="ico ico-mask" style="width:12px;height:12px;--ico-url:url('assets/icons/reset-palette.svg');"></span>
           </button>
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:12px;height:12px;flex-shrink:0;opacity:0.62;margin-left:2px;">
-            <path d="M12 3 C12.8 8.2 15.8 11.2 21 12 C15.8 12.8 12.8 15.8 12 21 C11.2 15.8 8.2 12.8 3 12 C8.2 11.2 11.2 8.2 12 3 Z" fill="currentColor" stroke="none"/>
-          </svg>
+          <span class="ico ico-mask" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0;opacity:0.78;margin-left:2px;--ico-url:url('assets/icons/sheen.svg');"></span>
           <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;min-width:0;" title="光沢" aria-label="光沢"/>
           <span id="sheenStrengthVal" class="slider-val" style="min-width:26px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;">50%</span>
         </div>
       </div>
       <div class="layer-toolbar" style="justify-content:space-between;">
         <button id="btnAddLayer" class="icon-btn" type="button" style="flex:1;height:26px;padding:0;" title="追加" aria-label="追加">
-          <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="ico ico-mask" style="width:14px;height:14px;--ico-url:url('assets/icons/add.svg');"></span>
         </button>
         <button id="btnDupLayer" class="icon-btn" type="button" style="flex:1;height:26px;padding:0;" title="複製" aria-label="複製">
-          <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px;"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span class="ico ico-mask" style="width:13px;height:13px;--ico-url:url('assets/icons/layer-duplicate.svg');"></span>
         </button>
         <button id="btnMergeLayer" class="icon-btn" type="button" style="flex:1;height:26px;padding:0;" title="下と結合" aria-label="下と結合">
-          <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px;"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+          <span class="ico ico-mask" style="width:13px;height:13px;--ico-url:url('assets/icons/layer-merge.svg');"></span>
         </button>
         <button id="btnDelLayer" class="icon-btn danger" type="button" style="flex:1;height:26px;padding:0;" title="削除" aria-label="削除">
-          <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px;"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          <span class="ico ico-mask" style="width:13px;height:13px;--ico-url:url('assets/icons/layer-delete.svg');"></span>
         </button>
       </div>
       <div id="layerList" style="display:flex;flex-direction:column;gap:3px;flex:1;overflow-y:auto;padding-right:1px;"></div>
@@ -687,8 +652,15 @@
   </div>
 
   <script src="js/utils.js"></script>
+  <script src="js/spline.js"></script>
   <script src="js/pressure.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/seal.js"></script>
+  <script src="js/brush-tip.js"></script>
+  <script src="js/paper.js"></script>
+  <script src="js/diffusion.js"></script>
   <script src="i18n.js"></script>
+  <script src="js/controls.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

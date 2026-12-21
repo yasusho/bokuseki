@@ -5,7 +5,10 @@
 (function () {
   'use strict';
 
-  const { clamp, lerp, lerpAngle, hexLuminance, lerpSpec, OneEuroFilter } = window.BokusekiUtils;
+  const { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus } = window.BokusekiUtils;
+  const { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline: _smoothResampleSpline } = window.BokusekiSpline;
+  const { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeShareHash, decodeShareHash } = window.BokusekiStorage;
+  const smoothResampleSpline = (points, stepPx = 2.0) => _smoothResampleSpline(points, stepPx, strokeStartInk, state.bellyInk);
   const {
     CURVE_PRESETS,
     HAIR_PHYSICS,
@@ -17,7 +20,7 @@
 
   // グローバルエラー表示
   window.addEventListener('error', (e) => {
-    const b = document.getElementById('errorBanner');
+    const b = el.errorBanner;
     if (b) {
       b.textContent = 'エラー: ' + (e.message || '描画の初期化に失敗しました');
       b.style.display = 'block';
@@ -25,10 +28,10 @@
   });
 
   const PRESETS = {
-    large: { size: 68, cap: 1.4, dry: 0.55 },
+    large:  { size: 68, cap: 1.4, dry: 0.55 },
     medium: { size: 38, cap: 1.0, dry: 0.65 },
-    small: { size: 18, cap: 1.15, dry: 0.45 },
-    dry: { size: 46, cap: 0.42, dry: 0.92 }
+    small:  { size: 18, cap: 1.15, dry: 0.45 },
+    dry:    { size: 46, cap: 0.42, dry: 0.92 }
   };
 
   const DEFAULT_COLORS = [
@@ -36,7 +39,7 @@
     { name: '青墨', hex: '#1D2C3A' },
     { name: '朱墨', hex: '#C63B2D' },
     { name: '黄土', hex: '#C9953B' },
-    { name: '藍', hex: '#21466E' },
+    { name: '藍',   hex: '#21466E' },
     { name: '緑青', hex: '#2D6E59' },
     { name: '代赭', hex: '#8A452C' },
     { name: '胡粉', hex: '#F4EFE4' }
@@ -45,18 +48,18 @@
 
   const PAPERS = [
     { id: 'hanshi', name: '半紙', bg: '#F6F1E5', grain: '#E2D8C3', dark: false, absorb: 0.90 },
-    { id: 'xuan', name: '生宣', bg: '#FBF8F0', grain: '#E8E0CE', dark: false, absorb: 1.45 },
-    { id: 'gasen', name: '画仙紙', bg: '#F1E9D8', grain: '#D7CBB2', dark: false, absorb: 1.22 },
+    { id: 'xuan',   name: '生宣', bg: '#FBF8F0', grain: '#E8E0CE', dark: false, absorb: 1.45 },
+    { id: 'gasen',  name: '画仙紙', bg: '#F1E9D8', grain: '#D7CBB2', dark: false, absorb: 1.22 },
     { id: 'torinoko', name: '鳥の子', bg: '#EFE6CE', grain: '#D5C6A3', dark: false, absorb: 0.25 },
     { id: 'indigo', name: '藍紙', bg: '#1D2939', grain: '#28384D', dark: true, absorb: 0.78 },
-    { id: 'sumi', name: '墨紙', bg: '#1A1918', grain: '#282624', dark: true, absorb: 0.78 }
+    { id: 'sumi',   name: '墨紙', bg: '#1A1918', grain: '#282624', dark: true, absorb: 0.78 }
   ];
 
   const BUILTIN_PAPER_DATA = {
-    washi: "assets/papers/washi.jpg",
-    torinoko: "assets/papers/torinoko.jpg",
-    dark: "assets/papers/dark.jpg"
-  };
+  washi: "assets/papers/washi.jpg",
+  torinoko: "assets/papers/torinoko.jpg",
+  dark: "assets/papers/dark.jpg"
+};
   const BUILTIN_PAPER_IMGS = {};
   Object.keys(BUILTIN_PAPER_DATA).forEach((key) => {
     const img = new Image();
@@ -166,120 +169,14 @@
   const wetPatchCanvas = document.createElement('canvas');
   const wetPatchCtx = wetPatchCanvas.getContext('2d');
 
-  const el = {
-    stage: document.getElementById('stage'),
-    frame: document.getElementById('canvasFrame'),
-    displayCanvas: document.getElementById('displayCanvas'),
-    btnOrient: document.getElementById('btnOrient'),
-    orientRect: document.getElementById('orientRect'),
-    btnUndo: document.getElementById('btnUndo'),
-    btnRedo: document.getElementById('btnRedo'),
-    btnClear: document.getElementById('btnClear'),
-    btnSettings: document.getElementById('btnSettings'),
-    btnExport: document.getElementById('btnExport'),
-    exportPopover: document.getElementById('exportPopover'),
-    btnExportPNG: document.getElementById('btnExportPNG'),
-    btnExportSVG: document.getElementById('btnExportSVG'),
-    btnExportSplitSVG: document.getElementById('btnExportSplitSVG'),
-    drawer: document.getElementById('drawer'),
-    tabSettings: document.getElementById('tabSettings'),
-    drawerLayers: document.getElementById('drawerLayers'),
-    drawerSettings: document.getElementById('drawerSettings'),
-    btnAddLayer: document.getElementById('btnAddLayer'),
-    btnDupLayer: document.getElementById('btnDupLayer'),
-    btnMergeLayer: document.getElementById('btnMergeLayer'),
-    btnDelLayer: document.getElementById('btnDelLayer'),
-    layerList: document.getElementById('layerList'),
-    layerOpacity: document.getElementById('layerOpacity'),
-    layerOpacityVal: document.getElementById('layerOpacityVal'),
-    layerBlend: document.getElementById('layerBlend'),
-    toolBrush: document.getElementById('toolBrush'),
-    toolEraser: document.getElementById('toolEraser'),
-    toolWaterBrush: document.getElementById('toolWaterBrush'),
-    colorDot: document.getElementById('colorDot'),
-    inkRingArc: document.getElementById('inkRingArc'),
-    toolPaper: document.getElementById('toolPaper'),
-    paperPopover: document.getElementById('paperPopover'),
-    toolPenOnly: document.getElementById('toolPenOnly'),
-    swatchGrid: document.getElementById('swatchGrid'),
-    customColor: document.getElementById('customColor'),
-    brushSize: document.getElementById('brushSize'),
-    btnBrushSize: document.getElementById('btnBrushSize'),
-    sizePopover: document.getElementById('sizePopover'),
-    brushSizeDot: document.getElementById('brushSizeDot'),
-    sizePopVal: document.getElementById('sizePopVal'),
-    inkDensity: document.getElementById('inkDensity'),
-    inkDensityVal: document.getElementById('inkDensityVal'),
-    inkCap: document.getElementById('inkCap'),
-    inkCapVal: document.getElementById('inkCapVal'),
-    infiniteInk: document.getElementById('infiniteInk'),
-    btnBrush3D: document.getElementById('btnBrush3D'),
-    brush3dCanvas: document.getElementById('brush3dOverlayCanvas'),
-    waterAmount: document.getElementById('waterAmount'),
-    waterAmountVal: document.getElementById('waterAmountVal'),
-    inkstoneBtn: document.getElementById('inkstoneBtn'),
-    inkstoneVal: document.getElementById('inkstoneVal'),
-    inkPoolFill: document.getElementById('inkPoolFill'),
-    btnInkShade: document.getElementById('btnInkShade'),
-    inkShadeSwatch: document.getElementById('inkShadeSwatch'),
-    inkPopover: document.getElementById('inkPopover'),
-    btnHairTip: document.getElementById('btnHairTip'),
-    hairTipPopover: document.getElementById('hairTipPopover'),
-    hairPopover: document.getElementById('hairPopover'),
-    hairIconPath: document.getElementById('hairIconPath'),
-    tipPopover: document.getElementById('tipPopover'),
-    dryStrength: document.getElementById('dryStrength'),
-    dryStrengthVal: document.getElementById('dryStrengthVal'),
-    splatterStrength: document.getElementById('splatterStrength'),
-    splatterStrengthVal: document.getElementById('splatterStrengthVal'),
-    smoothLevel: document.getElementById('smoothLevel'),
-    smoothLevelVal: document.getElementById('smoothLevelVal'),
-    tiltSens: document.getElementById('tiltSens'),
-    tiltSensVal: document.getElementById('tiltSensVal'),
-    pressureCurveCanvas: document.getElementById('pressureCurveCanvas'),
-    btnCurveReset: document.getElementById('btnCurveReset'),
-    paperGrid: document.getElementById('paperGrid'),
-    paperSizePreset: document.getElementById('paperSizePreset'),
-    customSheetSizeRow: document.getElementById('customSheetSizeRow'),
-    customSheetW: document.getElementById('customSheetW'),
-    customSheetH: document.getElementById('customSheetH'),
-    btnApplySheetSize: document.getElementById('btnApplySheetSize'),
-    guideMode: document.getElementById('guideMode'),
-    guideOptionsBox: document.getElementById('guideOptionsBox'),
-    guideGridRow: document.getElementById('guideGridRow'),
-    guideCols: document.getElementById('guideCols'),
-    guideRows: document.getElementById('guideRows'),
-    guideMargin: document.getElementById('guideMargin'),
-    guideMarginVal: document.getElementById('guideMarginVal'),
-    guideOpacity: document.getElementById('guideOpacity'),
-    guideOpacityVal: document.getElementById('guideOpacityVal'),
-    guideColorMode: document.getElementById('guideColorMode'),
-    btnLoadGuideImg: document.getElementById('btnLoadGuideImg'),
-    btnClearGuideImg: document.getElementById('btnClearGuideImg'),
-    guideImgInput: document.getElementById('guideImgInput'),
-    guideImgOpacityRow: document.getElementById('guideImgOpacityRow'),
-    guideImgOpacity: document.getElementById('guideImgOpacity'),
-    guideImgOpacityVal: document.getElementById('guideImgOpacityVal'),
-    customPaperBg: document.getElementById('customPaperBg'),
-    btnResetPaperBg: document.getElementById('btnResetPaperBg'),
-    btnLoadPaperTex: document.getElementById('btnLoadPaperTex'),
-    btnClearPaperTex: document.getElementById('btnClearPaperTex'),
-    paperTexInput: document.getElementById('paperTexInput'),
-    diagTilt: document.getElementById('diagTilt'),
-    diagTiltCal: document.getElementById('diagTiltCal'),
-    btnCalTilt: document.getElementById('btnCalTilt'),
-    btnResetTilt: document.getElementById('btnResetTilt'),
-    toast: document.getElementById('toast'),
-    sizeBarFill: document.getElementById('sizeBarFill'),
-    inkShadeCore: document.getElementById('inkShadeCore'),
-    inkWaterHalo: document.getElementById('inkWaterHalo'),
-    inkBarFill: document.getElementById('inkBarFill'),
-    waterBarFill: document.getElementById('waterBarFill'),
-    paperBleedSlider: document.getElementById('paperBleedSlider'),
-    paperBleedVal: document.getElementById('paperBleedVal'),
-    btnZoomReset: document.getElementById('btnZoomReset'),
-    zoomPill: document.getElementById('zoomPill')
-  };
+  // DOM要素は初回アクセス時に自動キャッシュ（id名そのまま el.<id> で参照可能）
+  const el = new Proxy({ frame: document.getElementById('canvasFrame'), brush3dCanvas: document.getElementById('brush3dOverlayCanvas') }, {
+    get(cache, prop) {
+      if (typeof prop !== 'string') return undefined;
+      if (!(prop in cache)) cache[prop] = document.getElementById(prop);
+      return cache[prop];
+    }
+  });
 
   const displayCtx = el.displayCanvas.getContext('2d', { desynchronized: true }) || el.displayCanvas.getContext('2d');
   let currentLang = 'ja';
@@ -507,482 +404,24 @@
     displayCtx.globalAlpha = 1.0;
   }
 
-  function renderPaper() {
-    paperCanvas.width = state.sheetW;
-    paperCanvas.height = state.sheetH;
-    ensureBufferSizes();
+  const paperEngine = window.BokusekiPaper.createPaperEngine({
+    paperCanvas,
+    paperCtx,
+    state,
+    el,
+    BUILTIN_PAPER_IMGS,
+    ensureBufferSizes: () => ensureBufferSizes(),
+    getCurrentPaper: () => getCurrentPaper(),
+    drawPaperGuides: (paper) => drawPaperGuides(paper),
+  });
+  const renderPaper = () => paperEngine.renderPaper();
 
-    const paper = getCurrentPaper();
-    el.frame.style.background = paper.bg;
+  const getGuideStrokeColor = (paper, mode) => window.BokusekiGuides.getGuideStrokeColor(paper, mode);
+  const drawPaperGuides = (paper) => window.BokusekiGuides.drawPaperGuides(paper, paperCtx, state);
 
-    paperCtx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in paperCtx) paperCtx.imageSmoothingQuality = 'high';
-    paperCtx.fillStyle = paper.bg;
-    paperCtx.fillRect(0, 0, state.sheetW, state.sheetH);
-
-    if (state.customPaperImg) {
-      const img = state.customPaperImg;
-      const sw = state.sheetW;
-      const sh = state.sheetH;
-      const scale = Math.max(sw / Math.max(1, img.width), sh / Math.max(1, img.height));
-      const dw = img.width * scale;
-      const dh = img.height * scale;
-      const dx = (sw - dw) * 0.5;
-      const dy = (sh - dh) * 0.5;
-      paperCtx.drawImage(img, dx, dy, dw, dh);
-      if (state.customBg) {
-        paperCtx.save();
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.65;
-        paperCtx.fillStyle = state.customBg;
-        paperCtx.fillRect(0, 0, sw, sh);
-        paperCtx.restore();
-      }
-      buildPaperHeightMapFromCanvas(paperCanvas);
-      drawPaperGuides(paper);
-      return;
-    }
-
-    const texKey = (paper.id === 'indigo' || paper.id === 'sumi')
-      ? 'dark'
-      : (paper.id === 'torinoko' ? 'torinoko' : 'washi');
-    const builtinImg = BUILTIN_PAPER_IMGS[texKey];
-    if (builtinImg && builtinImg.complete && builtinImg.naturalWidth > 0) {
-      const sw = state.sheetW;
-      const sh = state.sheetH;
-      const scale = Math.max(sw / builtinImg.naturalWidth, sh / builtinImg.naturalHeight);
-      const dw = builtinImg.naturalWidth * scale;
-      const dh = builtinImg.naturalHeight * scale;
-      const dx = (sw - dw) * 0.5;
-      const dy = (sh - dh) * 0.5;
-      paperCtx.drawImage(builtinImg, dx, dy, dw, dh);
-
-      paperCtx.save();
-      if (state.customBg) {
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.65;
-        paperCtx.fillStyle = state.customBg;
-        paperCtx.fillRect(0, 0, sw, sh);
-      } else if (paper.id === 'xuan') {
-        paperCtx.globalCompositeOperation = 'screen';
-        paperCtx.globalAlpha = 0.24;
-        paperCtx.fillStyle = '#FFFFFF';
-        paperCtx.fillRect(0, 0, sw, sh);
-      } else if (paper.id === 'hanshi') {
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.28;
-        paperCtx.fillStyle = '#F6F1E5';
-        paperCtx.fillRect(0, 0, sw, sh);
-      } else if (paper.id === 'gasen') {
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.45;
-        paperCtx.fillStyle = '#E8DCC4';
-        paperCtx.fillRect(0, 0, sw, sh);
-      } else if (paper.id === 'torinoko') {
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.32;
-        paperCtx.fillStyle = '#EFE6CE';
-        paperCtx.fillRect(0, 0, sw, sh);
-      } else if (paper.id === 'indigo') {
-        paperCtx.globalCompositeOperation = 'color';
-        paperCtx.globalAlpha = 0.85;
-        paperCtx.fillStyle = '#1D2939';
-        paperCtx.fillRect(0, 0, sw, sh);
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.38;
-        paperCtx.fillStyle = '#1D2939';
-        paperCtx.fillRect(0, 0, sw, sh);
-      } else if (paper.id === 'sumi') {
-        paperCtx.globalCompositeOperation = 'multiply';
-        paperCtx.globalAlpha = 0.35;
-        paperCtx.fillStyle = '#1A1918';
-        paperCtx.fillRect(0, 0, sw, sh);
-      }
-      paperCtx.restore();
-
-      buildPaperHeightMapFromCanvas(paperCanvas);
-      drawPaperGuides(paper);
-      return;
-    }
-
-    // Deterministic PRNG fallback while embedded texture decodes on first frame
-    let seed = 1337;
-    const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-
-    // 1) 和紙のわずかな漉きムラ（静かで品のある陰影）
-    for (let m = 0; m < 24; m++) {
-      const mx = rnd() * state.sheetW;
-      const my = rnd() * state.sheetH;
-      const mr = 110 + rnd() * 240;
-      const isLight = rnd() > 0.5;
-      const g = paperCtx.createRadialGradient(mx, my, 0, mx, my, mr);
-      if (paper.dark) {
-        g.addColorStop(0, isLight ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.032)');
-      } else {
-        g.addColorStop(0, isLight ? 'rgba(255,252,245,0.12)' : 'rgba(130,112,86,0.022)');
-      }
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      paperCtx.fillStyle = g;
-      paperCtx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
-    }
-
-    // 2) 簀の目（控えめな横細線＋極薄の縦編み糸）
-    paperCtx.strokeStyle = paper.grain;
-    paperCtx.globalAlpha = paper.dark ? 0.16 : 0.20;
-    paperCtx.lineWidth = 1;
-    for (let y = 0; y < state.sheetH; y += 7) {
-      paperCtx.beginPath();
-      paperCtx.moveTo(0, y + 0.5);
-      paperCtx.lineTo(state.sheetW, y + 0.5);
-      paperCtx.stroke();
-    }
-    paperCtx.globalAlpha = paper.dark ? 0.06 : 0.08;
-    for (let x = 32; x < state.sheetW; x += 64) {
-      paperCtx.beginPath();
-      paperCtx.moveTo(x + 0.5, 0);
-      paperCtx.lineTo(x + 0.5, state.sheetH);
-      paperCtx.stroke();
-    }
-
-    // 3) 控えめな湾曲和紙繊維
-    paperCtx.lineCap = 'round';
-    for (let i = 0; i < 380; i++) {
-      const x = rnd() * state.sheetW;
-      const y = rnd() * state.sheetH;
-      const len = 7 + Math.pow(rnd(), 1.5) * 26;
-      const ang = rnd() * Math.PI * 2;
-      const bend = (rnd() - 0.5) * len * 0.32;
-      const ex = x + Math.cos(ang) * len;
-      const ey = y + Math.sin(ang) * len;
-      const cx = (x + ex) * 0.5 - Math.sin(ang) * bend;
-      const cy = (y + ey) * 0.5 + Math.cos(ang) * bend;
-      const isHighlight = rnd() > 0.65;
-      paperCtx.strokeStyle = isHighlight
-        ? (paper.dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,253,247,0.38)')
-        : paper.grain;
-      paperCtx.lineWidth = 0.5 + rnd() * 0.7;
-      paperCtx.globalAlpha = 0.08 + rnd() * 0.14;
-      paperCtx.beginPath();
-      paperCtx.moveTo(x, y);
-      paperCtx.quadraticCurveTo(cx, cy, ex, ey);
-      paperCtx.stroke();
-    }
-    paperCtx.globalAlpha = 1.0;
-
-    buildPaperHeightMap();
-    drawPaperGuides(paper);
-  }
-
-  function getGuideStrokeColor(paper, mode) {
-    const cm = state.guideColorMode || 'auto';
-    const op = clamp(state.guideOpacity != null ? state.guideOpacity : 0.50, 0.08, 1.0);
-    if (cm === 'shu' || (cm === 'auto' && (mode === 'keishi-v' || mode === 'keishi-h'))) {
-      return paper.dark ? `rgba(218, 118, 102, ${op.toFixed(2)})` : `rgba(182, 70, 54, ${op.toFixed(2)})`;
-    }
-    if (cm === 'ai') {
-      return paper.dark ? `rgba(130, 170, 212, ${op.toFixed(2)})` : `rgba(48, 92, 138, ${op.toFixed(2)})`;
-    }
-    if (cm === 'sumi') {
-      return paper.dark ? `rgba(195, 200, 206, ${op.toFixed(2)})` : `rgba(92, 92, 90, ${op.toFixed(2)})`;
-    }
-    // 'cha' or default auto
-    return paper.dark ? `rgba(155, 170, 185, ${op.toFixed(2)})` : `rgba(168, 146, 114, ${op.toFixed(2)})`;
-  }
-
-  function drawPaperGuides(paper) {
-    const w = state.sheetW, h = state.sheetH;
-    // カスタム罫紙・お手本画像の重ね描画（毛細管マップには影響させない）
-    if (state.guideImg) {
-      paperCtx.save();
-      paperCtx.globalCompositeOperation = paper.dark ? 'screen' : 'multiply';
-      paperCtx.globalAlpha = clamp(state.guideImgOpacity != null ? state.guideImgOpacity : 0.45, 0.05, 1.0);
-      const iw = state.guideImg.naturalWidth || state.guideImg.width;
-      const ih = state.guideImg.naturalHeight || state.guideImg.height;
-      if (iw > 0 && ih > 0) {
-        const scale = Math.min(w / iw, h / ih);
-        const dw = iw * scale;
-        const dh = ih * scale;
-        const dx = (w - dw) * 0.5;
-        const dy = (h - dh) * 0.5;
-        paperCtx.drawImage(state.guideImg, dx, dy, dw, dh);
-      }
-      paperCtx.restore();
-    }
-    const mode = state.guideMode || 'none';
-    if (mode === 'none') return;
-
-    const marginRatio = clamp(state.guideMargin != null ? state.guideMargin : 0.06, 0, 0.22);
-    const pad = Math.round(Math.min(w, h) * marginRatio);
-    const rx = pad, ry = pad;
-    const rw = Math.max(40, w - pad * 2);
-    const rh = Math.max(40, h - pad * 2);
-    const cols = clamp(Math.round(state.guideCols || 2), 1, 24);
-    const rows = clamp(Math.round(state.guideRows || 2), 1, 24);
-    const strokeMain = getGuideStrokeColor(paper, mode);
-
-    paperCtx.save();
-    paperCtx.strokeStyle = strokeMain;
-
-    if (mode === 'keishi-v' || mode === 'keishi-h') {
-      paperCtx.setLineDash([]);
-      // 外枠（二重罫）
-      paperCtx.lineWidth = 3;
-      paperCtx.strokeRect(rx, ry, rw, rh);
-      paperCtx.lineWidth = 1.2;
-      paperCtx.strokeRect(rx + 6, ry + 6, Math.max(10, rw - 12), Math.max(10, rh - 12));
-      // 内罫
-      paperCtx.lineWidth = 1.2;
-      paperCtx.beginPath();
-      if (mode === 'keishi-v') {
-        for (let i = 1; i < cols; i++) {
-          const gx = rx + (rw * i) / cols;
-          paperCtx.moveTo(gx, ry + 6);
-          paperCtx.lineTo(gx, ry + rh - 6);
-        }
-      } else {
-        for (let i = 1; i < rows; i++) {
-          const gy = ry + (rh * i) / rows;
-          paperCtx.moveTo(rx + 6, gy);
-          paperCtx.lineTo(rx + rw - 6, gy);
-        }
-      }
-      paperCtx.stroke();
-    } else if (mode === 'mizige' || mode === 'jiugong') {
-      // 正方形マスを保って中央配置（書道用練習格）
-      const cellSize = Math.min(rw / cols, rh / rows);
-      const gridW = cellSize * cols;
-      const gridH = cellSize * rows;
-      const ox = rx + (rw - gridW) * 0.5;
-      const oy = ry + (rh - gridH) * 0.5;
-
-      // 外枠＆マス境界（実線）
-      paperCtx.setLineDash([]);
-      paperCtx.lineWidth = 2.0;
-      paperCtx.strokeRect(ox, oy, gridW, gridH);
-      paperCtx.lineWidth = 1.3;
-      paperCtx.beginPath();
-      for (let c = 1; c < cols; c++) {
-        const x = ox + cellSize * c;
-        paperCtx.moveTo(x, oy);
-        paperCtx.lineTo(x, oy + gridH);
-      }
-      for (let r = 1; r < rows; r++) {
-        const y = oy + cellSize * r;
-        paperCtx.moveTo(ox, y);
-        paperCtx.lineTo(ox + gridW, y);
-      }
-      paperCtx.stroke();
-
-      // マス内部の補助線（破線）
-      paperCtx.save();
-      paperCtx.globalAlpha = 0.72;
-      paperCtx.lineWidth = 1.1;
-      const dashLen = clamp(Math.round(cellSize * 0.045), 4, 12);
-      paperCtx.setLineDash([dashLen, Math.max(3, Math.round(dashLen * 0.75))]);
-      paperCtx.beginPath();
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const cx = ox + cellSize * c;
-          const cy = oy + cellSize * r;
-          if (mode === 'mizige') {
-            // 十字＋斜め対角線
-            paperCtx.moveTo(cx + cellSize * 0.5, cy);
-            paperCtx.lineTo(cx + cellSize * 0.5, cy + cellSize);
-            paperCtx.moveTo(cx, cy + cellSize * 0.5);
-            paperCtx.lineTo(cx + cellSize, cy + cellSize * 0.5);
-            paperCtx.moveTo(cx, cy);
-            paperCtx.lineTo(cx + cellSize, cy + cellSize);
-            paperCtx.moveTo(cx + cellSize, cy);
-            paperCtx.lineTo(cx, cy + cellSize);
-          } else if (mode === 'jiugong') {
-            for (let k = 1; k <= 2; k++) {
-              const sub = (cellSize * k) / 3;
-              paperCtx.moveTo(cx + sub, cy);
-              paperCtx.lineTo(cx + sub, cy + cellSize);
-              paperCtx.moveTo(cx, cy + sub);
-              paperCtx.lineTo(cx + cellSize, cy + sub);
-            }
-          }
-        }
-      }
-      paperCtx.stroke();
-      paperCtx.restore();
-    }
-    paperCtx.restore();
-  }
-
-  // 2分の1解像度の和紙凹凸マップ＋毛細管繊維ネットワーク（かすれ＆本物の有機的滲み用）
-  let paperHeightW = 0;
-  let paperHeightH = 0;
-  let paperHeightData = null;
-  let paperCapData = null;
-
-  function hexToRgbTuple(hex) {
-    const h = (hex || '#0D0C0B').replace('#', '');
-    const v = h.length === 3
-      ? [h[0] + h[0], h[1] + h[1], h[2] + h[2]]
-      : [h.slice(0, 2), h.slice(2, 4), h.slice(4, 6)];
-    return [
-      parseInt(v[0], 16) || 0,
-      parseInt(v[1], 16) || 0,
-      parseInt(v[2], 16) || 0
-    ];
-  }
-
-  // アップロードされた実写和紙画像の輝度から直接、凹凸マップ(paperHeightData)と毛細管透過率マップ(paperCapData)を抽出
-  function buildPaperHeightMapFromCanvas(srcCanvas) {
-    const w = Math.max(1, Math.ceil(state.sheetW * 0.5));
-    const h = Math.max(1, Math.ceil(state.sheetH * 0.5));
-    paperHeightW = w;
-    paperHeightH = h;
-    const data = new Uint8Array(w * h);
-    const cap = new Float32Array(w * h);
-
-    const tmp = document.createElement('canvas');
-    tmp.width = w;
-    tmp.height = h;
-    const tCtx = tmp.getContext('2d', { willReadFrequently: true });
-    tCtx.drawImage(srcCanvas, 0, 0, srcCanvas.width, srcCanvas.height, 0, 0, w, h);
-    let px;
-    try {
-      px = tCtx.getImageData(0, 0, w, h).data;
-    } catch (_) {
-      buildPaperHeightMap();
-      return;
-    }
-
-    let sum = 0;
-    const lum = new Float32Array(w * h);
-    for (let i = 0; i < w * h; i++) {
-      const p4 = i * 4;
-      const l = (px[p4] * 0.2126 + px[p4 + 1] * 0.7152 + px[p4 + 2] * 0.0722) / 255;
-      lum[i] = l;
-      sum += l;
-    }
-    const mean = sum / Math.max(1, w * h);
-    let varSum = 0;
-    for (let i = 0; i < w * h; i++) {
-      const d = lum[i] - mean;
-      varSum += d * d;
-    }
-    const std = Math.max(0.035, Math.sqrt(varSum / Math.max(1, w * h)));
-
-    if (!state.customBg) {
-    }
-
-    const roughness = state.paperId === 'gasen' ? 1.15
-      : state.paperId === 'xuan' ? 1.08
-        : state.paperId === 'torinoko' ? 0.65
-          : 0.92;
-
-    for (let i = 0; i < w * h; i++) {
-      const norm = clamp((lum[i] - mean) / (std * 2.6), -1, 1);
-      const hVal = clamp(0.5 + norm * 0.42 * roughness, 0, 1);
-      data[i] = (hVal * 255) | 0;
-      cap[i] = clamp(0.52 + (-norm * 0.46) * roughness, 0.08, 1.0);
-    }
-    paperHeightData = data;
-    paperCapData = cap;
-  }
-
-  function buildPaperHeightMap() {
-    const w = Math.max(1, Math.ceil(state.sheetW * 0.5));
-    const h = Math.max(1, Math.ceil(state.sheetH * 0.5));
-    paperHeightW = w;
-    paperHeightH = h;
-    const data = new Uint8Array(w * h);
-    const cap = new Float32Array(w * h);
-
-    // 紙の粗さ（生宣・画仙紙は繊維差が強く、鳥の子は滑らか）
-    const roughness = state.paperId === 'gasen' ? 1.15
-      : state.paperId === 'xuan' ? 1.08
-        : state.paperId === 'torinoko' ? 0.65
-          : 0.92;
-
-    // 連続バリューノイズ格子（64×64の周期格子を3オクターブfBm補間し、雲状の和紙密度ムラを生成）
-    const G = 64;
-    const grid = new Float32Array(G * G);
-    let seed = 4219;
-    const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-    for (let i = 0; i < grid.length; i++) grid[i] = rnd();
-
-    const sampleSmooth = (fx, fy) => {
-      const x0 = Math.floor(fx);
-      const y0 = Math.floor(fy);
-      const tx = fx - x0;
-      const ty = fy - y0;
-      const ux = tx * tx * (3 - 2 * tx);
-      const uy = ty * ty * (3 - 2 * ty);
-      const ix0 = ((x0 % G) + G) % G;
-      const iy0 = ((y0 % G) + G) % G;
-      const ix1 = (ix0 + 1) % G;
-      const iy1 = (iy0 + 1) % G;
-      const a = grid[iy0 * G + ix0];
-      const b = grid[iy0 * G + ix1];
-      const c = grid[iy1 * G + ix0];
-      const d = grid[iy1 * G + ix1];
-      return (a + (b - a) * ux) * (1 - uy) + (c + (d - c) * ux) * uy;
-    };
-
-    for (let y = 0; y < h; y++) {
-      const laid = Math.sin(y * 0.44 + Math.sin(y * 0.08) * 0.5) * 0.14;
-      const row = y * w;
-      for (let x = 0; x < w; x++) {
-        const f1 = sampleSmooth(x * 0.032, y * 0.032);
-        const f2 = sampleSmooth(x * 0.085 + 13.7, y * 0.085 + 7.3);
-        const f3 = sampleSmooth(x * 0.21 + 29.1, y * 0.21 + 19.4);
-        const fbm = (f1 * 0.52 + f2 * 0.31 + f3 * 0.17) - 0.5;
-        const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-        const grain = ((hash - Math.floor(hash)) - 0.5) * 0.16;
-
-        const hVal = 0.5 + (laid + fbm * 0.82 + grain) * roughness;
-        data[row + x] = hVal <= 0 ? 0 : hVal >= 1 ? 255 : (hVal * 255) | 0;
-
-        // 毛細管透過率：繊維の疎密（fBm）を強く反映し、滲みの輪郭が自然な雲状・繊維状になるように
-        const cVal = clamp(0.50 + (-fbm * 1.35 + laid * 0.45) * roughness, 0.08, 1.0);
-        cap[row + x] = cVal;
-      }
-    }
-
-    // 和紙繊維の通り道（毛細管チャネル）をマップに焼き込み、滲みが繊維沿いにわずかに走るようにする
-    const fiberChannels = Math.min(1800, Math.round((w * h) / 220));
-    for (let f = 0; f < fiberChannels; f++) {
-      let fx = rnd() * w;
-      let fy = rnd() * h;
-      const ang = rnd() * Math.PI * 2;
-      const len = 6 + rnd() * 22;
-      const dx = Math.cos(ang);
-      const dy = Math.sin(ang);
-      const isChannel = rnd() > 0.35; // 65%は毛細管通り道、35%は密な繊維壁
-      const delta = isChannel ? 0.22 : -0.20;
-      for (let s = 0; s < len; s++) {
-        const ix = fx | 0;
-        const iy = fy | 0;
-        if (ix >= 0 && ix < w && iy >= 0 && iy < h) {
-          const idx = iy * w + ix;
-          cap[idx] = clamp(cap[idx] + delta, 0.05, 1.0);
-        }
-        fx += dx;
-        fy += dy;
-      }
-    }
-
-    paperHeightData = data;
-    paperCapData = cap;
-  }
-
-  function samplePaperHeight(x, y) {
-    if (!paperHeightData || paperHeightW === 0 || paperHeightH === 0) return 0.5;
-    const hx = Math.max(0, Math.min(paperHeightW - 1, (x * 0.5) | 0));
-    const hy = Math.max(0, Math.min(paperHeightH - 1, (y * 0.5) | 0));
-    return paperHeightData[hy * paperHeightW + hx] / 255;
-  }
+  const buildPaperHeightMapFromCanvas = (srcCanvas) => paperEngine.buildPaperHeightMapFromCanvas(srcCanvas);
+  const buildPaperHeightMap = () => paperEngine.buildPaperHeightMap();
+  const samplePaperHeight = (x, y) => paperEngine.samplePaperHeight(x, y);
 
 
 
@@ -992,11 +431,6 @@
 
   function getTipSpec() {
     return lerpSpec(TIP_LENGTHS.short, TIP_LENGTHS.medium, TIP_LENGTHS.long, state.tipLengthRatio);
-  }
-
-  function cubicBezier1D(p0, p1, p2, p3, t) {
-    const u = 1 - t;
-    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
   }
 
   // 旧2点ベジェ形式・新マルチポイント形式の両方を正規化して単調3次スプラインで補間
@@ -1025,72 +459,18 @@
     return state.pressureCurve;
   }
 
-  function buildMonotoneTangents(pts) {
-    const n = pts.length;
-    const d = new Array(n - 1);
-    const m = new Array(n).fill(0);
-    for (let k = 0; k < n - 1; k++) {
-      const dx = Math.max(1e-5, pts[k + 1].x - pts[k].x);
-      d[k] = (pts[k + 1].y - pts[k].y) / dx;
-    }
-    m[0] = d[0];
-    m[n - 1] = d[n - 2];
-    for (let k = 1; k < n - 1; k++) {
-      if (d[k - 1] * d[k] <= 0) {
-        m[k] = 0;
-      } else {
-        m[k] = (d[k - 1] + d[k]) * 0.5;
-      }
-    }
-    for (let k = 0; k < n - 1; k++) {
-      if (Math.abs(d[k]) < 1e-6) {
-        m[k] = 0;
-        m[k + 1] = 0;
-      } else {
-        const a = m[k] / d[k];
-        const b = m[k + 1] / d[k];
-        const s = a * a + b * b;
-        if (s > 9) {
-          const t = 3 / Math.sqrt(s);
-          m[k] = t * a * d[k];
-          m[k + 1] = t * b * d[k];
-        }
-      }
-    }
-    return m;
-  }
-
-  function evalMonotoneSpline(pts, tangents, x) {
-    const n = pts.length;
-    if (x <= pts[0].x) return pts[0].y;
-    if (x >= pts[n - 1].x) return pts[n - 1].y;
-    let k = 0;
-    for (let j = 0; j < n - 1; j++) {
-      if (x <= pts[j + 1].x) { k = j; break; }
-    }
-    const h = Math.max(1e-5, pts[k + 1].x - pts[k].x);
-    const t = clamp((x - pts[k].x) / h, 0, 1);
-    const t2 = t * t;
-    const t3 = t2 * t;
-    const h00 = 2 * t3 - 3 * t2 + 1;
-    const h10 = t3 - 2 * t2 + t;
-    const h01 = -2 * t3 + 3 * t2;
-    const h11 = t3 - t2;
-    return clamp(h00 * pts[k].y + h10 * h * tangents[k] + h01 * pts[k + 1].y + h11 * h * tangents[k + 1], 0, 1);
-  }
-
   const PRESSURE_CAL_KEY = 'bokuseki_pressure_cal_v1';
   function savePressureCal() {
     try {
       if (state.pressureCal) localStorage.setItem(PRESSURE_CAL_KEY, JSON.stringify(state.pressureCal));
       else localStorage.removeItem(PRESSURE_CAL_KEY);
-    } catch (_) { }
+    } catch (_) {}
   }
   function loadPressureCal() {
     try {
       const raw = localStorage.getItem(PRESSURE_CAL_KEY);
       if (raw) state.pressureCal = sanitizePressureCal(JSON.parse(raw));
-    } catch (_) { }
+    } catch (_) {}
   }
   function applyPressureCalibration(rawP) {
     const x = clamp(rawP, 0, 1);
@@ -1109,9 +489,6 @@
     return clamp(evalMonotoneSpline(pts, tangents, calX), 0.05, 1.0);
   }
 
-  let draggingCurveIdx = -1;
-  let lastCurveTapTime = 0;
-  let lastCurveTapIdx = -1;
 
   function drawPressureCurve() {
     const canvas = el.pressureCurveCanvas;
@@ -1292,9 +669,9 @@
     if (el.inkShadeBars) {
       const level = state.inkDensity >= 0.90 ? 5
         : state.inkDensity >= 0.72 ? 4
-          : state.inkDensity >= 0.52 ? 3
-            : state.inkDensity >= 0.33 ? 2
-              : 1;
+        : state.inkDensity >= 0.52 ? 3
+        : state.inkDensity >= 0.33 ? 2
+        : 1;
       const segs = el.inkShadeBars.querySelectorAll('.rail-seg');
       segs.forEach((seg, idx) => {
         if (idx < level) {
@@ -1309,10 +686,10 @@
     if (el.waterJarBars) {
       const wLevel = state.waterAmount < 0.04 ? 0
         : state.waterAmount < 0.20 ? 1
-          : state.waterAmount < 0.38 ? 2
-            : state.waterAmount < 0.58 ? 3
-              : state.waterAmount < 0.78 ? 4
-                : 5;
+        : state.waterAmount < 0.38 ? 2
+        : state.waterAmount < 0.58 ? 3
+        : state.waterAmount < 0.78 ? 4
+        : 5;
       const segs = el.waterJarBars.querySelectorAll('.rail-seg');
       segs.forEach((seg, idx) => {
         seg.style.background = idx < wLevel ? '#2C8BA8' : 'rgba(20,18,16,0.14)';
@@ -1431,7 +808,7 @@
       };
     });
     buildBrushTipAtlas(state.color);
-    renderPaper();
+  renderPaper();
     fitCanvas();
     renderLayerList();
     compositeDisplay(false);
@@ -1468,18 +845,6 @@
   }
 
   let draggedLayerId = null;
-
-  function moveLayerBy(layerId, delta) {
-    const idx = state.layers.findIndex(l => l.id === layerId);
-    const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= state.layers.length) return;
-    pushHistory(true);
-    const [moved] = state.layers.splice(idx, 1);
-    state.layers.splice(target, 0, moved);
-    renderLayerList();
-    compositeDisplay(false);
-    if (typeof scheduleAutosave === 'function') scheduleAutosave();
-  }
 
   function renderLayerList() {
     if (!el.layerList) return;
@@ -1581,12 +946,24 @@
 
       const thumb = document.createElement('canvas');
       thumb.className = 'layer-thumb';
-      thumb.width = 40;
-      thumb.height = 28;
+      const tw = 44, th = 30;
+      thumb.width = tw;
+      thumb.height = th;
       const tctx = thumb.getContext('2d');
+      tctx.clearRect(0, 0, tw, th);
+      const sw = Math.max(1, l.canvas.width || state.sheetW);
+      const sh = Math.max(1, l.canvas.height || state.sheetH);
+      const scale = Math.min((tw - 2) / sw, (th - 2) / sh);
+      const dw = Math.max(1, sw * scale);
+      const dh = Math.max(1, sh * scale);
+      const dx = (tw - dw) / 2;
+      const dy = (th - dh) / 2;
       tctx.fillStyle = paper.bg;
-      tctx.fillRect(0, 0, 40, 28);
-      tctx.drawImage(l.canvas, 0, 0, 40, 28);
+      tctx.fillRect(dx, dy, dw, dh);
+      tctx.strokeStyle = 'rgba(20, 18, 16, 0.14)';
+      tctx.lineWidth = 1;
+      tctx.strokeRect(dx + 0.5, dy + 0.5, Math.max(0, dw - 1), Math.max(0, dh - 1));
+      tctx.drawImage(l.canvas, dx, dy, dw, dh);
 
       const textCol = document.createElement('div');
       textCol.className = 'layer-text-col';
@@ -1656,7 +1033,7 @@
   }
 
   function renderPlateBar() {
-    const stack = document.getElementById('railPlateStack');
+    const stack = el.railPlateStack;
     if (!stack) return;
     stack.innerHTML = '';
     // 上のレイヤーが上に来るように逆順表示（ドラッグ＆ドロップで即並び替え）
@@ -1717,11 +1094,11 @@
             }
           } else if (!dragged) {
             if (state.activeLayerId === l.id) {
-              const pop = document.getElementById('platePopover');
+              const pop = el.platePopover;
               if (pop) {
                 const next = !pop.classList.contains('open');
                 pop.classList.toggle('open', next);
-                const lb = document.getElementById('railLayersBtn');
+                const lb = el.railLayersBtn;
                 if (lb) lb.classList.toggle('active', next);
               }
             } else {
@@ -1863,170 +1240,8 @@
   //    → 起筆の45°打ち込み、転折の「肩の張り・筆の返り」、払いの抜きをリアルタイム再現
   // 3) 和紙凹凸マップ連動の飛白（かすれ）＆繊維滲み
   // =========================================================================
-  const TIP_TEX_SIZE = 160;
-  let brushTipAtlas = { color: null, stages: [] };
-
-  // 4段階（0:潤筆 1:中潤 2:渇筆 3:極渇飛白）のティアドロップ毛束チップを事前生成
-  function buildBrushTipAtlas(color) {
-    if (brushTipAtlas.color === color && brushTipAtlas.stages.length === 4) {
-      return brushTipAtlas.stages;
-    }
-    const stages = [];
-    const dryLevels = [0.0, 0.34, 0.70, 0.94];
-
-    for (let st = 0; st < 4; st++) {
-      const dry = dryLevels[st];
-      const c = document.createElement('canvas');
-      c.width = TIP_TEX_SIZE;
-      c.height = TIP_TEX_SIZE;
-      const ctx = c.getContext('2d');
-      const cx = TIP_TEX_SIZE * 0.54; // 筆腹の中心（やや前方）
-      const cy = TIP_TEX_SIZE * 0.50;
-      const baseR = TIP_TEX_SIZE * 0.36;
-
-      const rnd = (n) => {
-        const s = Math.sin(n * 127.1 + st * 31.7 + 19.3) * 43758.5453;
-        return s - Math.floor(s);
-      };
-
-      ctx.fillStyle = color;
-
-      // A) 潤筆〜中潤のコア（水滴型：+X側が丸い筆腹、-X側が尖った穂先・内部に濃淡を残す）
-      if (dry < 0.75) {
-        ctx.save();
-        ctx.globalAlpha = clamp(0.76 - dry * 0.88, 0.10, 0.78);
-        ctx.beginPath();
-        const steps = 48;
-        for (let i = 0; i <= steps; i++) {
-          const a = (i / steps) * Math.PI * 2;
-          const ca = Math.cos(a);
-          const sa = Math.sin(a);
-          // +X（筆腹）はふっくら丸く、-X（穂先）は滑らかに細く尖る本物の毛筆ティアドロップ
-          const tailStretch = ca < 0 ? (1.0 + Math.pow(-ca, 1.25) * 0.72) : 0.90;
-          const sideTaper = ca < 0 ? (1.0 - Math.pow(-ca, 1.12) * 0.50) : (1.0 - Math.pow(Math.abs(sa), 2.2) * 0.04);
-          const edgeNoise = 1.0 + (rnd(i * 4.3 + 1.1) - 0.5) * (0.06 + dry * 0.13);
-          const px = cx + ca * baseR * tailStretch * edgeNoise;
-          const py = cy + sa * baseR * sideTaper * edgeNoise;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // B) 独立した毛束の塊（96本の毛束粒子がティアドロップ内に分布し、乾くほど束に割れる）
-      const clusterCount = 7;
-      const clusterCenters = [];
-      for (let cl = 0; cl < clusterCount; cl++) {
-        const u = ((cl + 0.5) / clusterCount) * 2 - 1;
-        clusterCenters.push(u + (rnd(cl * 9.1) - 0.5) * 0.14);
-      }
-
-      const hairCount = dry < 0.4 ? 120 : dry < 0.8 ? 88 : 54;
-      for (let h = 0; h < hairCount; h++) {
-        const r1 = rnd(h * 2.7 + 3.1);
-        const r2 = rnd(h * 5.9 + 7.3);
-        const r3 = rnd(h * 11.3 + 2.9);
-
-        // 横位置：乾くほどクラスタ（毛束）に凝集させ、間に白い飛白の谷を作る
-        const clIdx = Math.floor(r1 * clusterCount);
-        const clU = clusterCenters[clIdx];
-        const spread = lerp(0.28, 0.065, dry);
-        const u = clamp(clU + (r2 - 0.5) * 2 * spread, -0.96, 0.96);
-        const absU = Math.abs(u);
-
-        // 極渇時は外側の毛束から抜け落ちる
-        if (dry > 0.55 && (absU * 0.55 + r3 * 0.65) > (1.32 - dry * 0.55)) {
-          continue;
-        }
-
-        // 縦（前後）位置：中央ほど後ろの穂先まで長く伸びる
-        const maxBack = (1.0 - Math.pow(absU, 1.45) * 0.52) * baseR * 1.48;
-        const maxFront = Math.sqrt(Math.max(0.05, 1.0 - absU * absU)) * baseR * 0.90;
-        const xLocal = lerp(-maxBack, maxFront, Math.pow(r3, 0.85));
-        const widthAtX = xLocal < 0
-          ? clamp(1.0 - (-xLocal / (baseR * 1.55)) * 0.68, 0.18, 1.0)
-          : Math.sqrt(Math.max(0.08, 1.0 - Math.pow(xLocal / (baseR * 0.96), 2)));
-
-        const px = cx + xLocal;
-        const py = cy + u * baseR * 0.94 * widthAtX;
-
-        const rx = lerp(baseR * 0.16, baseR * 0.08, dry) * (0.65 + r2 * 0.85);
-        const ry = lerp(baseR * 0.11, baseR * 0.042, dry) * (0.65 + r1 * 0.75);
-
-        ctx.globalAlpha = clamp((0.55 + (1 - absU) * 0.40) * (1.0 - dry * 0.22), 0.28, 0.98);
-        ctx.beginPath();
-        ctx.ellipse(px, py, rx, ry, (r2 - 0.5) * 0.18, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // B2) 穂先のまとまりと微細なほつれ（筆腹の輪郭に自然な毛並みを与える）
-      if (dry < 0.72) {
-        ctx.save();
-        ctx.globalAlpha = clamp(0.32 - dry * 0.24, 0.08, 0.32);
-        const tipHairs = 22;
-        for (let th = 0; th < tipHairs; th++) {
-          const frac = (th / (tipHairs - 1)) * 2 - 1;
-          const yOff = frac * baseR * 0.62;
-          const xBack = baseR * (1.28 + (1 - Math.abs(frac)) * 0.42 + (rnd(th * 5.3) - 0.5) * 0.14);
-          const len = baseR * (0.45 + (1 - Math.abs(frac)) * 0.48);
-          ctx.lineWidth = Math.max(1.1, baseR * (0.032 + rnd(th * 3.1) * 0.025));
-          ctx.lineCap = 'round';
-          ctx.strokeStyle = color;
-          ctx.beginPath();
-          ctx.moveTo(cx - xBack, cy + yOff * 0.32);
-          ctx.quadraticCurveTo(cx - xBack + len * 0.55, cy + yOff * 0.68, cx - xBack + len, cy + yOff * 0.90);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // C) 乾いた段階では不均一な幅・湾曲の飛白スリットを刻み、櫛状の人工感をなくして自然な毛割れを作る
-      if (dry > 0.22) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'destination-out';
-        const gapCount = dry > 0.8 ? 11 : 7;
-        for (let g = 0; g < gapCount; g++) {
-          const gu = ((g + 0.5) / gapCount) * 2 - 1 + (rnd(g * 17.3) - 0.5) * 0.22;
-          const gy = cy + gu * baseR * 0.86;
-          const gw = baseR * (0.028 + dry * 0.088) * (0.45 + Math.pow(rnd(g * 6.1), 1.3) * 1.15);
-          const startX = cx - baseR * (1.58 - rnd(g * 4.7) * 0.35);
-          const endX = cx + baseR * (0.98 - rnd(g * 8.3) * 0.45);
-          const midY = gy + (rnd(g * 13.1) - 0.5) * baseR * 0.16;
-          ctx.globalAlpha = clamp(0.32 + dry * 0.64, 0.32, 0.96);
-          ctx.lineWidth = gw;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(startX, gy);
-          ctx.quadraticCurveTo((startX + endX) * 0.5, midY, endX, gy + (rnd(g * 3.7) - 0.5) * 5);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // D) 墨の微細粒子（煤の粒状感：輪郭や毛隙に細かな粒子を散らしベタ塗り感を消す）
-      ctx.save();
-      ctx.fillStyle = color;
-      const grainCount = 46;
-      for (let gr = 0; gr < grainCount; gr++) {
-        const ga = rnd(gr * 9.7 + 2.3) * Math.PI * 2;
-        const grDist = baseR * (0.52 + Math.pow(rnd(gr * 4.1 + 6.7), 0.75) * 0.64);
-        const gx = cx + Math.cos(ga) * grDist * (Math.cos(ga) < 0 ? 1.38 : 0.96);
-        const gy = cy + Math.sin(ga) * grDist * 0.92;
-        const gSize = 0.8 + rnd(gr * 15.3 + 1.9) * 1.8;
-        ctx.globalAlpha = clamp((0.18 + rnd(gr * 7.1) * 0.42) * (1.0 - dry * 0.25), 0.08, 0.56);
-        ctx.beginPath();
-        ctx.arc(gx, gy, gSize, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      stages.push(c);
-    }
-
-    brushTipAtlas = { color, stages };
-    return stages;
-  }
+  const TIP_TEX_SIZE = window.BokusekiBrushTip.TIP_TEX_SIZE;
+  const buildBrushTipAtlas = (color) => window.BokusekiBrushTip.buildBrushTipAtlas(color);
 
   // 穂先の物理状態（筆軸に対して穂先が後ろに引きずられる）
   let bristleTailX = null;
@@ -2124,26 +1339,6 @@
 
   // 1フットプリント（水滴毛束スタンプ＋和紙凹凸変調＋毛細管滲み）を描画
   const dwellPoolRingCache = new Map();
-  function getDwellPoolRing(color) {
-    let c = dwellPoolRingCache.get(color);
-    if (c) return c;
-    if (dwellPoolRingCache.size > 16) dwellPoolRingCache.clear();
-    const sz = 64;
-    c = document.createElement('canvas');
-    c.width = sz;
-    c.height = sz;
-    const g = c.getContext('2d');
-    const half = sz * 0.5;
-    const grad = g.createRadialGradient(half, half, half * 0.35, half, half, half);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.72, color);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, sz, sz);
-    dwellPoolRingCache.set(color, c);
-    return c;
-  }
-
   function stampFootprint(sCtx, bCtx, x, y, w, angle, inkVal, speed, press, distFromStart, distToEnd, exitSpeed, isFastExit, tiltXDeg, tiltYDeg) {
     const stages = buildBrushTipAtlas(state.color);
     const radius = Math.max(1.1, w * 0.5);
@@ -2544,49 +1739,6 @@
     }
   }
 
-  function catmullRom1D(p0, p1, p2, p3, t) {
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return 0.5 * (
-      (2 * p1) +
-      (-p0 + p2) * t +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * t3
-    );
-  }
-
-  function smoothResampleSpline(points, stepPx = 2.0) {
-    if (!points || points.length <= 2) return points ? points.slice() : [];
-    const dense = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = points[Math.max(0, i - 1)];
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const p3 = points[Math.min(points.length - 1, i + 2)];
-      const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const steps = Math.max(1, Math.min(28, Math.ceil(segLen / stepPx)));
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        dense.push({
-          x: catmullRom1D(p0.x, p1.x, p2.x, p3.x, t),
-          y: catmullRom1D(p0.y, p1.y, p2.y, p3.y, t),
-          p: clamp(lerp(p1.p, p2.p, t), 0.02, 1.0),
-          tx: lerp(p1.tx || 0, p2.tx || 0, t),
-          ty: lerp(p1.ty || 0, p2.ty || 0, t),
-          speed: lerp(p1.speed || 0, p2.speed || 0, t),
-          inkStart: lerp(p1.inkStart != null ? p1.inkStart : strokeStartInk, p2.inkStart != null ? p2.inkStart : strokeStartInk, t),
-          inkEnd: lerp(p1.inkEnd != null ? p1.inkEnd : state.bellyInk, p2.inkEnd != null ? p2.inkEnd : state.bellyInk, t),
-          dist: 0
-        });
-      }
-    }
-    dense.push({ ...points[points.length - 1], dist: 0 });
-    for (let i = 1; i < dense.length; i++) {
-      dense[i].dist = dense[i - 1].dist + Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y);
-    }
-    return dense;
-  }
-
   // 確定時の整筆：描画中と全く同じティアドロップ・チップエンジンでリプレイし、
   // 終筆の「払い」テーパーと曲線だけを自然に整える（見た目のギャップゼロ）
   function replayStrokeWithExitShaping(points) {
@@ -2622,8 +1774,8 @@
 
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-    strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-    strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+      strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     resetStrokeGeometry();
 
     drawEntryDab(strokeCtx, bleedCtx, pts[0], widths[0], pts[0].inkStart != null ? pts[0].inkStart : strokeStartInk);
@@ -2649,400 +1801,21 @@
   let tipLagX = null;
   let tipLagY = null;
   let rafPending = false;
-  const activeWetJobs = [];
-  let wetRafId = null;
-
-  function stopAllWetDiffusion() {
-    activeWetJobs.length = 0;
-    if (wetRafId != null) {
-      cancelAnimationFrame(wetRafId);
-      wetRafId = null;
-    }
-  }
-
-  // 真・和紙毛細管セルラー拡散エンジン（2Dピクセル空間での水分・顔料の異方性浸透＋自然乾燥）
-  // ストロークのバウンディング領域だけを1/2スケールで切り出し、paperCapData(和紙繊維透過率)に沿って
-  // 連続的な有機輪郭の「本物の滲み」をリアルタイム生成する（主線内部はcoreMaskで完全保護）
-  function enqueueWetDiffusion(layer, points, opts) {
-    if (!layer || !points || points.length === 0 || !paperCapData) return;
-    const water = clamp(opts.water, 0, 1.5);
-    if (water <= 0.12) return;
-    const paperAbsorb = Number.isFinite(opts.paperBleed) ? clamp(opts.paperBleed, 0, 3) : getPaperAbsorb(opts.paperId);
-    if (paperAbsorb < 0.12) return;
-
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i];
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-    }
-    const pad = Math.min(260, Math.round(state.brushSize * 1.15 + 34 + water * 78 * paperAbsorb));
-    const sx = Math.max(0, Math.floor(minX - pad));
-    const sy = Math.max(0, Math.floor(minY - pad));
-    const ex = Math.min(state.sheetW, Math.ceil(maxX + pad));
-    const ey = Math.min(state.sheetH, Math.ceil(maxY + pad));
-    const bw = ex - sx;
-    const bh = ey - sy;
-    if (bw < 6 || bh < 6) return;
-
-    // 単色高速化＋有効矩形トラッキングにより、高精細440px（scale上限0.5）でも軽量に滑らかな滲みを生成
-    const maxDim = Math.max(bw, bh);
-    const scale = Math.min(0.5, 440 / Math.max(1, maxDim));
-    const gw = Math.max(6, Math.ceil(bw * scale));
-    const gh = Math.max(6, Math.ceil(bh * scale));
-    const n = gw * gh;
-
-    if (!window._wetTmpC) {
-      window._wetTmpC = document.createElement('canvas');
-      window._wetTmpCtx = window._wetTmpC.getContext('2d', { willReadFrequently: true });
-    }
-    const tmpC = window._wetTmpC;
-    if (tmpC.width !== gw || tmpC.height !== gh) {
-      tmpC.width = gw;
-      tmpC.height = gh;
-    }
-    const tmpCtx = window._wetTmpCtx;
-    tmpCtx.clearRect(0, 0, gw, gh);
-    tmpCtx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in tmpCtx) tmpCtx.imageSmoothingQuality = 'high';
-    tmpCtx.drawImage(strokeCanvas, sx, sy, bw, bh, 0, 0, gw, gh);
-    const strokePix = tmpCtx.getImageData(0, 0, gw, gh).data;
-
-    // 既存レイヤー＋他の表示中レイヤーの墨色を取得（一色一レイヤーでも色同士が境界で自然に混ざる）
-    tmpCtx.clearRect(0, 0, gw, gh);
-    if (state.layers.length > 1) {
-      for (const ol of state.layers) {
-        if (!ol.visible) continue;
-        tmpCtx.drawImage(ol.canvas, sx, sy, bw, bh, 0, 0, gw, gh);
-      }
-    } else {
-      tmpCtx.drawImage(layer.canvas, sx, sy, bw, bh, 0, 0, gw, gh);
-    }
-    const bgPix = tmpCtx.getImageData(0, 0, gw, gh).data;
-
-    const [cr, cg, cb] = hexToRgbTuple(opts.color);
-    const W = new Float32Array(n);
-    const I = new Float32Array(n);
-    const core = new Float32Array(n);
-    const rendered = new Float32Array(n);
-    const capLocal = new Float32Array(n);
-    const waterGain = clamp((water - 0.08) / 0.82, 0, 1.65);
-    const initWaterScale = 1.15 + waterGain * 3.15 * clamp(paperAbsorb, 0.4, 2.2);
-
-    let anyInk = false;
-    let hasBgMix = false;
-    let ax0 = gw - 2, ay0 = gh - 2, ax1 = 1, ay1 = 1;
-    for (let gy = 0; gy < gh; gy++) {
-      const wy = sy + (gy + 0.5) / scale;
-      const hy = clamp((wy * 0.5) | 0, 0, paperHeightH - 1);
-      const hRow = hy * paperHeightW;
-      const gRow = gy * gw;
-      for (let gx = 0; gx < gw; gx++) {
-        const idx = gRow + gx;
-        const p4 = idx * 4;
-        const a = strokePix[p4 + 3] / 255;
-        core[idx] = a;
-
-        if (a > 0.04) {
-          anyInk = true;
-          if (gx < ax0) ax0 = gx;
-          if (gx > ax1) ax1 = gx;
-          if (gy < ay0) ay0 = gy;
-          if (gy > ay1) ay1 = gy;
-          I[idx] = a;
-          W[idx] = a * initWaterScale;
-          rendered[idx] = a; // 既に描かれている主線分は増分描画対象外
-          if (!hasBgMix && bgPix[p4 + 3] > 20) {
-            if (Math.abs(bgPix[p4] - cr) > 10 || Math.abs(bgPix[p4 + 1] - cg) > 10 || Math.abs(bgPix[p4 + 2] - cb) > 10) {
-              hasBgMix = true;
-            }
-          }
-        }
-        const wx = sx + (gx + 0.5) / scale;
-        const hx = clamp((wx * 0.5) | 0, 0, paperHeightW - 1);
-        capLocal[idx] = paperCapData[hRow + hx];
-      }
-    }
-    if (!anyInk) return;
-
-    let R = null, G = null, B = null, R2 = null, G2 = null, B2 = null;
-    if (hasBgMix) {
-      R = new Float32Array(n);
-      G = new Float32Array(n);
-      B = new Float32Array(n);
-      R2 = new Float32Array(n);
-      G2 = new Float32Array(n);
-      B2 = new Float32Array(n);
-      // 減法混色（幾何平均ベース）で青×黄→緑、朱×藍→紫など濁りの少ない水彩・墨彩の混色を実現
-      for (let idx = 0; idx < n; idx++) {
-        const a = I[idx];
-        if (a <= 0) continue;
-        const p4 = idx * 4;
-        const bgA = bgPix[p4 + 3] / 255;
-        if (bgA > 0.06) {
-          const t = clamp(bgA * (0.42 + waterGain * 0.24), 0, 0.62);
-          const inv = 1 - t;
-          const sr = Math.max(1, cr) / 255, dr = Math.max(1, bgPix[p4]) / 255;
-          const sg = Math.max(1, cg) / 255, dg = Math.max(1, bgPix[p4 + 1]) / 255;
-          const sb = Math.max(1, cb) / 255, db = Math.max(1, bgPix[p4 + 2]) / 255;
-          R[idx] = a * (Math.pow(sr, inv) * Math.pow(dr, t) * 255);
-          G[idx] = a * (Math.pow(sg, inv) * Math.pow(dg, t) * 255);
-          B[idx] = a * (Math.pow(sb, inv) * Math.pow(db, t) * 255);
-        } else {
-          R[idx] = a * cr;
-          G[idx] = a * cg;
-          B[idx] = a * cb;
-        }
-      }
-    }
-
-    const outC = document.createElement('canvas');
-    outC.width = gw;
-    outC.height = gh;
-    const outCtx = outC.getContext('2d');
-    const outImg = outCtx.createImageData(gw, gh);
-    const totalSteps = Math.min(96, Math.round((24 + waterGain * 48) * clamp(paperAbsorb, 0.55, 2.0)));
-
-    activeWetJobs.push({
-      layer,
-      sx, sy, bw, bh, gw, gh,
-      ax0: Math.max(1, ax0 - 1),
-      ay0: Math.max(1, ay0 - 1),
-      ax1: Math.min(gw - 2, ax1 + 1),
-      ay1: Math.min(gh - 2, ay1 + 1),
-      hasBgMix,
-      W, I, R, G, B,
-      W2: new Float32Array(n),
-      I2: new Float32Array(n),
-      R2, G2, B2,
-      core,
-      rendered,
-      capLocal,
-      outC, outCtx, outImg,
-      cr, cg, cb,
-      waterGain,
-      density: opts.density,
-      paperAbsorb,
-      paperId: getCurrentPaper().id,
-      useLight: opts.useLight,
-      step: 0,
-      totalSteps
-    });
-    if (activeWetJobs.length > 2) activeWetJobs.shift();
-    if (wetRafId == null) {
-      wetRafId = requestAnimationFrame(stepWetDiffusion);
-    }
-  }
-
-  function stepWetDiffusion() {
-    wetRafId = null;
-    if (activeWetJobs.length === 0) return;
-
-    let anyDrawn = false;
-    for (let j = activeWetJobs.length - 1; j >= 0; j--) {
-      const job = activeWetJobs[j];
-      const { gw, gh, capLocal, core, rendered, outImg, hasBgMix } = job;
-      let { W, I, R, G, B, W2, I2, R2, G2, B2 } = job;
-
-      // 1フレームあたり2ステップの毛細管セルラー拡散（単色時はW/Iのみ計算して大幅高速化）
-      const sub = 2;
-      const evap = lerp(0.015, 0.0038, clamp(job.waterGain, 0, 1.5) / 1.5) / Math.max(0.55, job.paperAbsorb);
-      const flowRate = (0.29 + job.waterGain * 0.22) * clamp(job.paperAbsorb, 0.65, 1.75);
-      const pigmentMob = 0.86;
-
-      const richGlue = clamp((job.density - 0.55) / 0.45, 0, 1);
-      const glueMob = lerp(1.0, 0.58, richGlue * (1.0 - clamp((job.waterGain - 0.9) / 0.75, 0, 0.55)));
-      const laidX = (job.paperId === 'torinoko') ? 1.0 : 1.12;
-      const laidY = (job.paperId === 'torinoko') ? 1.0 : 0.90;
-      const flowBase = flowRate * 0.22;
-      const nOff0 = -1, nOff1 = 1, nOff2 = -gw, nOff3 = gw;
-      const nOff4 = -gw - 1, nOff5 = -gw + 1, nOff6 = gw - 1, nOff7 = gw + 1;
-      const invTotalSteps = 1 / Math.max(1, job.totalSteps);
-
-      for (let s = 0; s < sub && job.step < job.totalSteps; s++) {
-        job.step++;
-        // 有効矩形を1pxずつ広げ、空白マージンの無駄スキャンを回避
-        const xMin = job.ax0, xMax = job.ax1, yMin = job.ay0, yMax = job.ay1;
-        const lwSlow = 1.0 / Math.sqrt(1.0 + (job.step * invTotalSteps) * 3.8);
-        const mobNow = pigmentMob * lwSlow * glueMob;
-        W2.set(W);
-        I2.set(I);
-        if (hasBgMix) {
-          R2.set(R); G2.set(G); B2.set(B);
-          for (let y = yMin; y <= yMax; y++) {
-            const row = y * gw;
-            for (let x = xMin; x <= xMax; x++) {
-              const idx = row + x;
-              const w0 = W[idx];
-              if (w0 <= 0.012) continue;
-              const i0 = I[idx];
-              if (i0 <= 1e-4) continue;
-              const concMob = (i0 / (w0 + 1e-4)) * mobNow;
-              const r0 = R[idx] / i0;
-              const g0 = G[idx] / i0;
-              const b0 = B[idx] / i0;
-              let totalOutW = 0, totalOutI = 0, ni, diff, fW, fI;
-
-              ni = idx + nOff0; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff1; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff2; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff3; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff4; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff5; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff6; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff7; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-
-              const nextW = W2[idx] - totalOutW - evap;
-              W2[idx] = nextW > 0 ? nextW : 0;
-              const remI = I2[idx] - totalOutI;
-              if (remI > 0) {
-                I2[idx] = remI; R2[idx] = remI * r0; G2[idx] = remI * g0; B2[idx] = remI * b0;
-              } else {
-                I2[idx] = 0; R2[idx] = 0; G2[idx] = 0; B2[idx] = 0;
-              }
-            }
-          }
-          let t;
-          t = R; R = R2; R2 = t;
-          t = G; G = G2; G2 = t;
-          t = B; B = B2; B2 = t;
-        } else {
-          for (let y = yMin; y <= yMax; y++) {
-            const row = y * gw;
-            for (let x = xMin; x <= xMax; x++) {
-              const idx = row + x;
-              const w0 = W[idx];
-              if (w0 <= 0.012) continue;
-              const i0 = I[idx];
-              if (i0 <= 1e-4) continue;
-              const concMob = (i0 / (w0 + 1e-4)) * mobNow;
-              let totalOutW = 0, totalOutI = 0, ni, diff, fW, fI;
-
-              ni = idx + nOff0; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff1; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff2; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff3; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff4; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff5; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff6; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff7; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-
-              const nextW = W2[idx] - totalOutW - evap;
-              W2[idx] = nextW > 0 ? nextW : 0;
-              const remI = I2[idx] - totalOutI;
-              I2[idx] = remI > 0 ? remI : 0;
-            }
-          }
-        }
-        let t;
-        t = W; W = W2; W2 = t;
-        t = I; I = I2; I2 = t;
-        if (job.ax0 > 1) job.ax0--;
-        if (job.ay0 > 1) job.ay0--;
-        if (job.ax1 < gw - 2) job.ax1++;
-        if (job.ay1 < gh - 2) job.ay1++;
-      }
-      job.W = W; job.I = I; job.R = R; job.G = G; job.B = B;
-      job.W2 = W2; job.I2 = I2; job.R2 = R2; job.G2 = G2; job.B2 = B2;
-
-      // 主線マスク外の「新しく染み出した増分」のみを量子化ムラなしでレイヤーへ合成
-      const pix = outImg.data;
-      let dirty = false;
-      const densityScale = clamp(0.22 + job.density * 0.46, 0.22, 0.68) * (0.72 + job.waterGain * 0.95);
-      const isBaseDark = (job.cr * 0.2126 + job.cg * 0.7152 + job.cb * 0.0722) < 95;
-      const outY0 = job.ay0, outY1 = job.ay1, outX0 = job.ax0, outX1 = job.ax1;
-
-      for (let y = outY0; y <= outY1; y++) {
-        const row = y * gw;
-        for (let x = outX0; x <= outX1; x++) {
-          const i = row + x;
-          const p4 = i * 4;
-          const outside = clamp(1.0 - core[i] * 0.92, 0, 1);
-          if (outside <= 0.01) {
-            pix[p4 + 3] = 0;
-            continue;
-          }
-          const curI = I[i];
-          const delta = curI - rendered[i];
-          if (delta <= 0.002) {
-            pix[p4 + 3] = 0;
-            continue;
-          }
-          const curW = W[i];
-          const wetFade = clamp(curW / 0.16, 0, 1);
-          const pinDist = Math.abs(curW - 0.11) / 0.09;
-          const pinBand = pinDist < 1.0 ? (1.0 - pinDist * pinDist) : 0.0;
-          const pinMul = 1.0 + pinBand * 0.12 * (0.65 + capLocal[i] * 0.55);
-          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul, 0, 0.40);
-          const a255 = (alpha * 255) | 0;
-          if (a255 >= 1) {
-            rendered[i] = curI;
-            const mr = hasBgMix ? (curI > 1e-4 ? R[i] / curI : job.cr) : job.cr;
-            const mg = hasBgMix ? (curI > 1e-4 ? G[i] / curI : job.cg) : job.cg;
-            const mb = hasBgMix ? (curI > 1e-4 ? B[i] / curI : job.cb) : job.cb;
-            const isDarkMix = hasBgMix ? ((mr * 0.2126 + mg * 0.7152 + mb * 0.0722) < 95) : isBaseDark;
-            if (isDarkMix && !job.useLight) {
-              const conc = clamp(curI / (curW + 0.05), 0, 1);
-              const haloShift = clamp((1.0 - conc) * job.waterGain, 0, 1.0);
-              pix[p4] = clamp(Math.round(mr + haloShift * 26), 0, 255);
-              pix[p4 + 1] = clamp(Math.round(mg + haloShift * 30), 0, 255);
-              pix[p4 + 2] = clamp(Math.round(mb + haloShift * 42), 0, 255);
-            } else {
-              pix[p4] = mr | 0;
-              pix[p4 + 1] = mg | 0;
-              pix[p4 + 2] = mb | 0;
-            }
-            pix[p4 + 3] = a255;
-            dirty = true;
-          } else {
-            pix[p4 + 3] = 0;
-          }
-        }
-      }
-
-      if (dirty) {
-        job.outCtx.putImageData(outImg, 0, 0);
-        const lCtx = job.layer.ctx;
-        lCtx.save();
-        lCtx.imageSmoothingEnabled = true;
-        if ('imageSmoothingQuality' in lCtx) lCtx.imageSmoothingQuality = 'high';
-        lCtx.globalCompositeOperation = job.useLight ? 'source-over' : 'multiply';
-        lCtx.globalAlpha = 1.0;
-        lCtx.drawImage(job.outC, 0, 0, gw, gh, job.sx, job.sy, job.bw, job.bh);
-        lCtx.restore();
-        anyDrawn = true;
-      }
-
-      if (job.step >= job.totalSteps) {
-        activeWetJobs.splice(j, 1);
-      }
-    }
-
-    if (anyDrawn) {
-      compositeDisplay(drawing && state.tool === 'brush');
-    }
-    if (activeWetJobs.length > 0) {
-      wetRafId = requestAnimationFrame(stepWetDiffusion);
-    }
-  }
+  const wetDiffusionEngine = window.BokusekiDiffusion.createWetDiffusionEngine({
+    state,
+    getPaperCapData: () => paperEngine.getCapData(),
+    getPaperHeightW: () => paperEngine.getHeightW(),
+    getPaperHeightH: () => paperEngine.getHeightH(),
+    getPaperAbsorb,
+    getCurrentPaper,
+    compositeDisplay,
+    strokeCanvas,
+    strokeCtx,
+    isDrawing: () => drawing,
+  });
+  const stopAllWetDiffusion = () => wetDiffusionEngine.stopAllWetDiffusion();
+  const enqueueWetDiffusion = (layer, points, opts) => wetDiffusionEngine.enqueueWetDiffusion(layer, points, opts);
+  const stepWetDiffusion = () => wetDiffusionEngine.stepWetDiffusion();
 
   function scheduleDisplay(includeActiveStroke) {
     if (rafPending) return;
@@ -3077,19 +1850,6 @@
     jianhao: [112, 94, 72],   // 兼毫：混毛
     yanghao: [232, 224, 206]  // 羊毫：白〜生成り
   };
-
-  function hexToRgbTuple(hex) {
-    const h = (hex || '#0D0C0B').replace('#', '');
-    const v = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
-    const n = parseInt(v, 16);
-    if (Number.isNaN(n)) return [13, 12, 11];
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-
-  function mixRgb(a, b, t) {
-    const k = clamp(t, 0, 1);
-    return `rgb(${Math.round(lerp(a[0], b[0], k))},${Math.round(lerp(a[1], b[1], k))},${Math.round(lerp(a[2], b[2], k))})`;
-  }
 
   function resizeBrush3DOverlay() {
     const c = el.brush3dCanvas;
@@ -3130,7 +1890,7 @@
         x: state.tiltOffsetX,
         y: state.tiltOffsetY
       }));
-    } catch (_) { }
+    } catch (_) {}
   }
 
   function loadTiltCal() {
@@ -3142,7 +1902,7 @@
         state.tiltOffsetX = clamp(obj.x, -45, 45);
         state.tiltOffsetY = clamp(obj.y, -45, 45);
       }
-    } catch (_) { }
+    } catch (_) {}
     updateTiltCalUI();
   }
 
@@ -3386,13 +2146,13 @@
     }
   }
   function updateHardwareAdaptiveUI() {
-    const elP = document.getElementById('hwItemPressure');
-    const elT = document.getElementById('hwItemTilt');
-    const elPs = document.getElementById('hwItemPseudo');
-    const btnCal = document.getElementById('btnOpenPressureCal');
-    const rowTilt = document.getElementById('rowTiltSens');
-    const curveBox = document.getElementById('curveBox');
-    const pseudoNote = document.getElementById('pseudoCurveNote');
+    const elP = el.hwItemPressure;
+    const elT = el.hwItemTilt;
+    const elPs = el.hwItemPseudo;
+    const btnCal = el.btnOpenPressureCal;
+    const rowTilt = el.rowTiltSens;
+    const curveBox = el.curveBox;
+    const pseudoNote = el.pseudoCurveNote;
 
     const hasP = hwCaps.pressure === true;
     const hasT = hwCaps.tilt === true;
@@ -3415,7 +2175,7 @@
       const canCal = hwCaps.pressure === true || hwCaps.tilt === true;
       const hasTiltCal = Math.abs(state.tiltOffsetX || 0) > 0.5 || Math.abs(state.tiltOffsetY || 0) > 0.5;
       btnCal.hidden = !canCal;
-      const calLbl = document.getElementById('btnOpenPressureCalLabel');
+      const calLbl = el.btnOpenPressureCalLabel;
       if (calLbl) {
         const dd = (typeof I18N !== 'undefined' && I18N[currentLang]) ? I18N[currentLang] : null;
         calLbl.textContent = (state.pressureCal || hasTiltCal)
@@ -3428,7 +2188,6 @@
     if (pseudoNote) pseudoNote.hidden = hwCaps.pressure !== false;
   }
   let strokeHasRealPressure = false;
-  let pseudoFirstHwP = null;
   let pseudoState = null;
 
   function sampleToPoint(e, tSec) {
@@ -3449,17 +2208,11 @@
         hwCaps.tilt = false;
       }
       updateHardwareAdaptiveUI();
-      pseudoFirstHwP = hwP;
       pseudoState = createPseudoState(coords.x, coords.y, tSec, isMouse);
-    } else if (!isMouse && hwP > 0) {
-      if (isPen && Math.abs(hwP - 0.5) > 0.015) {
-        strokeHasRealPressure = true;
-        if (hwCaps.pressure !== true) { hwCaps.pressure = true; updateHardwareAdaptiveUI(); }
-      } else if (isPen && hwP > 0 && Math.abs(hwP - 0.5) > 0.015) {
-        // Android Chromeのタッチ面積由来e.pressure変動を誤認しないよう、実筆圧への切替はペン入力のみに限定
-        strokeHasRealPressure = true;
-        if (hwCaps.pressure !== true) { hwCaps.pressure = true; updateHardwareAdaptiveUI(); }
-      }
+    } else if (isPen && hwP > 0 && Math.abs(hwP - 0.5) > 0.015) {
+      // Android Chromeのタッチ面積由来e.pressure変動を誤認しないよう、実筆圧への切替はペン入力のみに限定
+      strokeHasRealPressure = true;
+      if (hwCaps.pressure !== true) { hwCaps.pressure = true; updateHardwareAdaptiveUI(); }
     }
     let rawP;
     if (strokeHasRealPressure) {
@@ -3670,162 +2423,7 @@
     layer.ctx.putImageData(imgData, sx, sy);
   }
 
-  function stampRakkanSeal(layer, cx, cy) {
-    if (!layer) return;
-    const size = clamp(Number(state.sealSize) || 96, 36, 240);
-    const chip = clamp(state.sealChip != null ? state.sealChip : 0.45, 0, 1);
-    const pad = 6;
-    const off = document.createElement('canvas');
-    off.width = size + pad * 2;
-    off.height = size + pad * 2;
-    const ox = off.getContext('2d');
-    const half = size * 0.5;
-    const oxC = half + pad;
-    const oyC = half + pad;
-    const col = state.color || '#C4362C';
-
-    if (state.sealImg) {
-      // カスタム印画像：透過PNGはそのまま、白背景画像は明度からインク部分だけ抜いて現在色で着色
-      const iw = state.sealImg.naturalWidth || state.sealImg.width;
-      const ih = state.sealImg.naturalHeight || state.sealImg.height;
-      if (iw > 0 && ih > 0) {
-        const sc = Math.min(size / iw, size / ih);
-        const dw = iw * sc;
-        const dh = ih * sc;
-        const dx = oxC - dw * 0.5;
-        const dy = oyC - dh * 0.5;
-        ox.drawImage(state.sealImg, dx, dy, dw, dh);
-        const idata = ox.getImageData(0, 0, off.width, off.height);
-        const d = idata.data;
-        let hasTransparent = false;
-        for (let i = 3; i < d.length; i += 16) {
-          if (d[i] < 240) { hasTransparent = true; break; }
-        }
-        if (!hasTransparent) {
-          for (let i = 0; i < d.length; i += 4) {
-            const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
-            d[i + 3] = Math.round(clamp((0.92 - lum) / 0.55, 0, 1) * d[i + 3]);
-          }
-          ox.putImageData(idata, 0, 0);
-        }
-        ox.globalCompositeOperation = 'source-in';
-        ox.fillStyle = col;
-        ox.fillRect(0, 0, off.width, off.height);
-        ox.globalCompositeOperation = 'source-over';
-      }
-    } else {
-      const text = (String(state.sealText || '墨').trim() || '墨').slice(0, 4);
-      const shape = state.sealShape === 'circle' ? 'circle' : 'square';
-      const style = state.sealStyle === 'shubun' ? 'shubun' : 'hakubun';
-
-      ox.save();
-      if (style === 'hakubun') {
-        ox.fillStyle = col;
-        ox.beginPath();
-        if (shape === 'circle') {
-          ox.arc(oxC, oyC, half * 0.95, 0, Math.PI * 2);
-        } else {
-          const rr = Math.max(3, size * 0.05);
-          ox.roundRect(pad + 1, pad + 1, size - 2, size - 2, rr);
-        }
-        ox.fill();
-        ox.globalCompositeOperation = 'destination-out';
-        ox.fillStyle = '#000';
-      } else {
-        ox.strokeStyle = col;
-        ox.lineWidth = Math.max(3.5, size * 0.075);
-        ox.beginPath();
-        if (shape === 'circle') {
-          ox.arc(oxC, oyC, half * 0.90, 0, Math.PI * 2);
-        } else {
-          const rr = Math.max(3, size * 0.05);
-          ox.roundRect(pad + size * 0.035, pad + size * 0.035, size * 0.93, size * 0.93, rr);
-        }
-        ox.stroke();
-        ox.fillStyle = col;
-      }
-
-      // 篆書風フォント優先（端末にあれば使用、無ければ等幅太字系で明朝体を回避）
-      ox.textAlign = 'center';
-      ox.textBaseline = 'middle';
-      const fontFam = "'Yuji Syuku','DFTensho-W3','Hiragino Kaku Gothic ProN','Yu Gothic',serif";
-      const chars = Array.from(text);
-      if (chars.length === 1) {
-        ox.font = `400 ${Math.round(size * 0.84)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC, oyC + size * 0.03);
-      } else if (chars.length === 2) {
-        ox.font = `400 ${Math.round(size * 0.50)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC, oyC - size * 0.215);
-        ox.fillText(chars[1], oxC, oyC + size * 0.235);
-      } else if (chars.length === 3) {
-        ox.font = `400 ${Math.round(size * 0.44)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC + size * 0.22, oyC - size * 0.215);
-        ox.fillText(chars[1], oxC + size * 0.22, oyC + size * 0.225);
-        ox.fillText(chars[2], oxC - size * 0.22, oyC + size * 0.01);
-      } else {
-        ox.font = `400 ${Math.round(size * 0.43)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC + size * 0.215, oyC - size * 0.21);
-        ox.fillText(chars[1], oxC + size * 0.215, oyC + size * 0.225);
-        ox.fillText(chars[2], oxC - size * 0.215, oyC - size * 0.21);
-        ox.fillText(chars[3], oxC - size * 0.215, oyC + size * 0.225);
-      }
-      ox.restore();
-    }
-
-    // 撃辺（げきへん）：外周縁の石彫り欠け・辺欄のゆらぎを不規則に彫り込む
-    if (chip > 0.02) {
-      ox.save();
-      ox.globalCompositeOperation = 'destination-out';
-      ox.fillStyle = '#000';
-      const chipCount = Math.round((14 + chip * 44) * Math.max(0.7, size / 96));
-      const isCircle = !state.sealImg && state.sealShape === 'circle';
-      for (let i = 0; i < chipCount; i++) {
-        let ex, ey;
-        if (isCircle) {
-          const ang = Math.random() * Math.PI * 2;
-          const rr = half * (0.87 + Math.random() * 0.12);
-          ex = oxC + Math.cos(ang) * rr;
-          ey = oyC + Math.sin(ang) * rr;
-        } else {
-          const side = Math.floor(Math.random() * 4);
-          const t = Math.random();
-          const edgeJitter = (Math.random() - 0.35) * size * 0.045;
-          if (side === 0) { ex = pad + t * size; ey = pad + 2 + edgeJitter; }
-          else if (side === 1) { ex = pad + size - 2 - edgeJitter; ey = pad + t * size; }
-          else if (side === 2) { ex = pad + t * size; ey = pad + size - 2 - edgeJitter; }
-          else { ex = pad + 2 + edgeJitter; ey = pad + t * size; }
-        }
-        const rw = (1.2 + Math.random() * (2.6 + chip * 5.2)) * Math.max(0.65, size / 96);
-        const rh = (0.9 + Math.random() * (1.8 + chip * 3.4)) * Math.max(0.65, size / 96);
-        ox.globalAlpha = 0.72 + Math.random() * 0.28;
-        ox.beginPath();
-        ox.ellipse(ex, ey, rw, rh, Math.random() * Math.PI, 0, Math.PI * 2);
-        ox.fill();
-      }
-      ox.restore();
-    }
-
-    // 印泥と和紙の凹凸による微細な掠れ抜け
-    ox.save();
-    ox.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < Math.round(size * 1.3); i++) {
-      const rx = pad + Math.random() * size;
-      const ry = pad + Math.random() * size;
-      const h = samplePaperHeight(cx - half + rx - pad, cy - half + ry - pad);
-      if (h < 0.34) {
-        ox.globalAlpha = lerp(0.16, 0.50, (0.34 - h) / 0.34);
-        ox.beginPath();
-        ox.arc(rx, ry, 0.5 + Math.random() * 1.3, 0, Math.PI * 2);
-        ox.fill();
-      }
-    }
-    ox.restore();
-
-    layer.ctx.save();
-    layer.ctx.globalCompositeOperation = 'source-over';
-    layer.ctx.drawImage(off, cx - oxC, cy - oyC);
-    layer.ctx.restore();
-  }
+  const stampRakkanSeal = (layer, cx, cy) => window.BokusekiSeal.stampRakkanSeal(layer, cx, cy, state, samplePaperHeight);
 
   function onPointerDown(e) {
     if (state.penOnly && e.pointerType !== 'pen') return;
@@ -3835,12 +2433,12 @@
     if (typeof closeAllPopovers === 'function') {
       closeAllPopovers();
     } else {
-      if (!window._platePopPinned) { const _pp = document.getElementById('platePopover'); if (_pp) _pp.classList.remove('open'); }
+      if (!window._platePopPinned) { const _pp = el.platePopover; if (_pp) _pp.classList.remove('open'); }
     }
 
     drawing = true;
     activePointerId = e.pointerId;
-    try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) { }
+    try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) {}
 
     const tSec = (typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : performance.now()) / 1000;
     fX.reset(); fY.reset(); fP.reset(); fTX.reset(); fTY.reset();
@@ -3853,8 +2451,8 @@
     ensureBufferSizes();
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-    strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-    strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+      strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     strokeHasCross = false;
     baseCompDirty = true;
 
@@ -4008,7 +2606,7 @@
     if (!drawing || (e && e.pointerId !== activePointerId)) return;
     drawing = false;
     activePointerId = null;
-    try { if (e) el.displayCanvas.releasePointerCapture(e.pointerId); } catch (_) { }
+    try { if (e) el.displayCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
 
     if (state.tool === 'eraser' || state.tool === 'waterBrush') {
       lastErased = null;
@@ -4085,7 +2683,7 @@
     el.toolBrush.classList.toggle('active', tool === 'brush');
     el.toolEraser.classList.toggle('active', tool === 'eraser');
     if (el.toolWaterBrush) el.toolWaterBrush.classList.toggle('active', tool === 'waterBrush');
-    const tsEl = document.getElementById('toolSeal');
+    const tsEl = el.toolSeal;
     if (tsEl) tsEl.classList.toggle('active', tool === 'seal');
     el.displayCanvas.style.cursor = tool === 'eraser' ? 'cell' : (tool === 'waterBrush' ? 'grab' : (tool === 'seal' ? 'pointer' : 'crosshair'));
   }
@@ -4158,11 +2756,11 @@
       el.colorDot.style.background = newHex;
       el.customColor.value = newHex;
       updateColorHeader(newHex, COLORS[idx].name);
-      updateDeskToolsUI();
-      renderBrush3D();
+      bus.emit('brush:changed');
     }
     compositeDisplay(false);
     renderLayerList();
+    if (typeof scheduleAutosave === 'function') scheduleAutosave();
   }
 
   function selectPaletteSlot(idx, fromUser = true) {
@@ -4208,1744 +2806,77 @@
       } else {
         const active = getActiveLayer();
         if (active) {
+          pushHistory(true);
           active.paletteIdx = idx;
           recolorLayerCanvas(active, hex);
           compositeDisplay(false);
           renderLayerList();
+          if (typeof scheduleAutosave === 'function') scheduleAutosave();
         }
       }
     }
-    updateDeskToolsUI();
-    renderBrush3D();
+    bus.emit('brush:changed');
   }
 
-  function setColor(hex, fromUser = true) {
-    const lower = String(hex || '').toLowerCase();
-    const matchIdx = COLORS.findIndex(c => c.hex.toLowerCase() === lower);
-    if (matchIdx !== -1 && fromUser) {
-      selectPaletteSlot(matchIdx, true);
-      return;
-    }
-    applyPaletteSlotColor(state.activePaletteIdx, hex);
-  }
+  const bus = createEventBus();
+  bus.on('layers:changed', (opts = {}) => {
+    renderLayerList();
+    if (opts.composite) compositeDisplay(false);
+    if (opts.save) scheduleAutosave();
+  });
+  bus.on('brush:changed', () => {
+    bus.emit('brush:changed');
+  });
+  bus.on('paper:changed', (opts = {}) => {
+    renderPaper();
+    syncPaperBleedUI();
+    if (opts.composite) compositeDisplay(false);
+    if (opts.save) scheduleAutosave();
+  });
 
-  function initControls() {
-    // Curated 8-Color Swatches
-    COLORS.forEach((c, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'swatch' + (idx === state.activePaletteIdx ? ' active' : '');
-      btn.style.background = c.hex;
-      btn.title = t('swatchTip', { name: c.name });
-      btn.setAttribute('aria-label', c.name);
-      btn.dataset.hex = c.hex;
-      btn.dataset.idx = String(idx);
-      btn.onclick = () => selectPaletteSlot(idx, true);
-      btn.oncontextmenu = (e) => {
-        e.preventDefault();
-        selectPaletteSlot(idx, true);
-        if (el.customColor) el.customColor.click();
-      };
-      btn.onmouseenter = () => updateColorHeader(COLORS[idx].hex, COLORS[idx].name);
-      btn.onmouseleave = () => updateColorHeader(COLORS[state.activePaletteIdx].hex, COLORS[state.activePaletteIdx].name);
-      el.swatchGrid.appendChild(btn);
-    });
-    updateOrientIcon();
-    updateBrushSizeDot();
-    updateColorHeader(state.color);
-    el.customColor.oninput = (e) => applyPaletteSlotColor(state.activePaletteIdx, e.target.value);
-    const btnResetPaletteEl = document.getElementById('btnResetPalette');
-    if (btnResetPaletteEl) {
-      btnResetPaletteEl.onclick = () => {
-        DEFAULT_COLORS.forEach((def, idx) => {
-          applyPaletteSlotColor(idx, def.hex);
-        });
-        showToast('パレットを初期色に戻しました');
-      };
-    }
-    const splitSliderEl = document.getElementById('splitSlider');
-    const splitStrengthValEl = document.getElementById('splitStrengthVal');
-    if (splitSliderEl) {
-      splitSliderEl.oninput = (e) => {
-        const pct = clamp(Math.round(Number(e.target.value)), 0, 100);
-        state.splitStrength = pct / 100;
-        if (splitStrengthValEl) splitStrengthValEl.textContent = pct + '%';
-      };
-    }
-    const sheenSliderEl = document.getElementById('sheenSlider');
-    const sheenStrengthValEl = document.getElementById('sheenStrengthVal');
-    if (sheenSliderEl) {
-      sheenSliderEl.oninput = (e) => {
-        const pct = clamp(Math.round(Number(e.target.value)), 0, 100);
-        state.sheenStrength = pct / 100;
-        if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
-      };
-    }
-
-    // Paper grid
-    PAPERS.forEach(p => {
-      const btn = document.createElement('button');
-      btn.className = 'paper-chip' + (p.id === state.paperId ? ' active' : '');
-      btn.textContent = p.name;
-      btn.style.background = p.bg;
-      btn.style.color = p.dark ? '#F0ECE4' : '#1F1D1B';
-      btn.onclick = () => {
-        state.paperId = p.id;
-        state.paperBleed = Number.isFinite(p.absorb) ? p.absorb : 0.90;
-        syncPaperBleedUI();
-        state.customBg = null;
-        if (el.customPaperBg) el.customPaperBg.value = p.bg;
-        el.paperGrid.querySelectorAll('.paper-chip').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        renderPaper();
-        renderLayerList();
-        drawPressureCurve();
-        renderBrush3D();
-        compositeDisplay(false);
-      };
-      el.paperGrid.appendChild(btn);
-    });
-    if (el.customPaperBg) {
-      el.customPaperBg.oninput = (e) => {
-        state.customBg = e.target.value;
-        renderPaper();
-        renderLayerList();
-        drawPressureCurve();
-        renderBrush3D();
-        compositeDisplay(false);
-      };
-    }
-    if (el.btnLoadPaperTex && el.paperTexInput) {
-      el.btnLoadPaperTex.onclick = () => el.paperTexInput.click();
-      el.paperTexInput.onchange = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const img = new Image();
-          img.onload = () => {
-            state.customPaperImg = img;
-            if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = 'inline-flex';
-            renderPaper();
-            compositeDisplay(false);
-            showToast('紙画像を読み込みました');
-          };
-          img.src = ev.target.result;
-        };
-        reader.readAsDataURL(file);
-        e.target.value = '';
-      };
-    }
-    if (el.btnClearPaperTex) {
-      el.btnClearPaperTex.onclick = () => {
-        state.customPaperImg = null;
-        el.btnClearPaperTex.style.display = 'none';
-        renderPaper();
-        compositeDisplay(false);
-        showToast('標準の和紙に戻しました');
-      };
-    }
-    if (el.btnResetPaperBg) {
-      el.btnResetPaperBg.onclick = () => {
-        state.customBg = null;
-        const base = PAPERS.find(p => p.id === state.paperId) || PAPERS[0];
-        if (el.customPaperBg) el.customPaperBg.value = base.bg;
-        renderPaper();
-        renderLayerList();
-        drawPressureCurve();
-        renderBrush3D();
-        compositeDisplay(false);
-      };
-    }
-
-    // 毛質（硬さ・柔らかさ 連続アナログ＋プリセット同期）
-    const hairSliderEl = document.getElementById('hairSlider');
-    const hairSoftnessValEl = document.getElementById('hairSoftnessVal');
-    const tipSliderEl = document.getElementById('tipSlider');
-    const tipLengthValEl = document.getElementById('tipLengthVal');
-
-    const updateHairTipRailUI = () => {
-      const hs = clamp(state.hairSoftness, 0, 1);
-      const tl = clamp(state.tipLengthRatio, 0, 1);
-
-      if (el.hairIconPath) {
-        const x0 = lerp(12, 7, hs).toFixed(1);
-        const qx = lerp(12, 7, hs).toFixed(1);
-        const qy = lerp(11.3, 16.5, hs).toFixed(1);
-        const ex = lerp(12, 18.5, hs).toFixed(1);
-        el.hairIconPath.setAttribute('d', `M${x0} 4.5 Q ${qx} ${qy} ${ex} 18.2`);
-      }
-      if (el.hairBars) {
-        const lv = hs < 0.34 ? 1 : hs < 0.67 ? 2 : 3;
-        el.hairBars.querySelectorAll('.rail-seg').forEach((seg, i) => {
-          seg.style.background = i < lv ? 'var(--fg-main)' : 'var(--border)';
-          seg.style.opacity = i < lv ? '0.85' : '0.45';
-        });
-      }
-      if (hairSliderEl) hairSliderEl.value = String(Math.round(hs * 100));
-      if (hairSoftnessValEl) hairSoftnessValEl.textContent = Math.round(hs * 100) + '%';
-
-      if (el.tipIconPath) {
-        const tipY = lerp(14.2, 21.4, tl).toFixed(1);
-        const midY = lerp(11.5, 17.5, tl).toFixed(1);
-        const ctrlY = lerp(9.5, 12.0, tl).toFixed(1);
-        const halfW = lerp(2.5, 2.3, tl);
-        const xL = (10 - halfW).toFixed(1);
-        const xR = (10 + halfW).toFixed(1);
-        const bulge = lerp(3.6, 3.0, tl);
-        const bxL = (10 - bulge).toFixed(1);
-        const bxR = (10 + bulge).toFixed(1);
-        el.tipIconPath.setAttribute(
-          'd',
-          `M${xL} 6.5 L${xR} 6.5 C${bxR} ${ctrlY} ${(10 + halfW * 0.95).toFixed(1)} ${midY} 10 ${tipY} C${(10 - halfW * 0.95).toFixed(1)} ${midY} ${bxL} ${ctrlY} ${xL} 6.5 Z`
-        );
-        const mEl = document.getElementById('tipMeasurePath');
-        const mEnd = lerp(14.0, 21.0, tl).toFixed(1);
-        if (mEl) mEl.setAttribute('d', `M17.5 6.5 V${mEnd} M16 6.5 H19 M16 ${mEnd} H19`);
-      }
-      if (el.tipBars) {
-        const lv = tl < 0.34 ? 1 : tl < 0.67 ? 2 : 3;
-        el.tipBars.querySelectorAll('.rail-seg').forEach((seg, i) => {
-          seg.style.background = i < lv ? 'var(--fg-main)' : 'var(--border)';
-          seg.style.opacity = i < lv ? '0.85' : '0.45';
-        });
-      }
-      if (tipSliderEl) tipSliderEl.value = String(Math.round(tl * 100));
-      if (tipLengthValEl) tipLengthValEl.textContent = Math.round(tl * 100) + '%';
-    };
-
-    const applyHairSoftness = (ratio) => {
-      const hs = clamp(Number(ratio), 0, 1);
-      if (!Number.isFinite(hs)) return;
-      state.hairSoftness = hs;
-      const a = hs <= 0.5 ? CURVE_PRESETS.langhao : CURVE_PRESETS.jianhao;
-      const b = hs <= 0.5 ? CURVE_PRESETS.jianhao : CURVE_PRESETS.yanghao;
-      const k = hs <= 0.5 ? hs * 2 : (hs - 0.5) * 2;
-      state.pressureCurve = [
-        { x: lerp(a[0].x, b[0].x, k), y: lerp(a[0].y, b[0].y, k) },
-        { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) }
-      ];
-      state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
-      document.querySelectorAll('[data-curve]').forEach(btn => {
-        const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
-        btn.classList.toggle('active', Math.abs(hs - target) <= 0.08);
-      });
-      updateHairTipRailUI();
-      drawPressureCurve();
-      renderBrush3D();
-    };
-
-    const applyHairPreset = (key) => {
-      const rMap = { langhao: 0, jianhao: 0.5, yanghao: 1 };
-      if (!(key in rMap)) return;
-      applyHairSoftness(rMap[key]);
-    };
-
-    document.querySelectorAll('[data-curve]').forEach(btn => {
-      btn.onclick = () => applyHairPreset(btn.dataset.curve);
-    });
-    if (hairSliderEl) {
-      hairSliderEl.oninput = (e) => applyHairSoftness(Number(e.target.value) / 100);
-    }
-
-    // 穂の長さ（連続アナログ＋短鋒・中鋒・長鋒プリセット同期）
-    const applyTipLengthRatio = (ratio) => {
-      const tl = clamp(Number(ratio), 0, 1);
-      if (!Number.isFinite(tl)) return;
-      state.tipLengthRatio = tl;
-      state.tipLength = tl < 0.34 ? 'short' : tl < 0.67 ? 'medium' : 'long';
-      document.querySelectorAll('.tip-len-btn').forEach(btn => {
-        const target = btn.dataset.tiplen === 'short' ? 0 : btn.dataset.tiplen === 'medium' ? 0.5 : 1;
-        btn.classList.toggle('active', Math.abs(tl - target) <= 0.08);
-      });
-      updateHairTipRailUI();
-      renderBrush3D();
-    };
-
-    const applyTipLength = (lenKey) => {
-      const rMap = { short: 0, medium: 0.5, long: 1 };
-      if (!(lenKey in rMap)) return;
-      applyTipLengthRatio(rMap[lenKey]);
-    };
-
-    document.querySelectorAll('.tip-len-btn').forEach(btn => {
-      btn.onclick = () => applyTipLength(btn.dataset.tiplen);
-    });
-    if (tipSliderEl) {
-      tipSliderEl.oninput = (e) => applyTipLengthRatio(Number(e.target.value) / 100);
-    }
-
-    el.btnCurveReset.onclick = () => applyHairPreset('jianhao');
-
-    const curveToNorm = (e) => {
-      const rect = el.pressureCurveCanvas.getBoundingClientRect();
-      const pad = 10;
-      const x = clamp(((e.clientX - rect.left) - pad) / Math.max(1, rect.width - pad * 2), 0, 1);
-      const y = clamp(1 - ((e.clientY - rect.top) - pad) / Math.max(1, rect.height - pad * 2), 0, 1);
-      return { x, y };
-    };
-
-    const findNearestCurvePt = (e, hitPx) => {
-      const pts = ensureSplineCurve();
-      const rect = el.pressureCurveCanvas.getBoundingClientRect();
-      const pad = 10;
-      const iw = Math.max(1, rect.width - pad * 2);
-      const ih = Math.max(1, rect.height - pad * 2);
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      let bestIdx = -1;
-      let bestDist = hitPx;
-      pts.forEach((p, idx) => {
-        const px = pad + p.x * iw;
-        const py = pad + (1 - p.y) * ih;
-        const d = Math.hypot(mx - px, my - py);
-        if (d <= bestDist) { bestDist = d; bestIdx = idx; }
-      });
-      return bestIdx;
-    };
-
-    el.pressureCurveCanvas.onpointerdown = (e) => {
-      e.preventDefault();
-      const pts = ensureSplineCurve();
-      const hitIdx = findNearestCurvePt(e, 18);
-      const now = performance.now();
-      if (hitIdx > 0 && hitIdx < pts.length - 1 && hitIdx === lastCurveTapIdx && now - lastCurveTapTime < 340) {
-        // 中間点をダブルタップで削除
-        pts.splice(hitIdx, 1);
-        lastCurveTapIdx = -1;
-        draggingCurveIdx = -1;
-        drawPressureCurve();
-        return;
-      }
-      lastCurveTapTime = now;
-      lastCurveTapIdx = hitIdx;
-      el.pressureCurveCanvas.setPointerCapture(e.pointerId);
-      if (hitIdx >= 0) {
-        draggingCurveIdx = hitIdx;
-      } else if (pts.length < 9) {
-        // 空き領域タップで新しい制御点を追加（最大9点）
-        const np = curveToNorm(e);
-        np.x = clamp(np.x, 0.04, 0.96);
-        pts.push(np);
-        pts.sort((a, b) => a.x - b.x);
-        draggingCurveIdx = pts.indexOf(np);
-      } else {
-        draggingCurveIdx = -1;
-      }
-      drawPressureCurve();
-    };
-    el.pressureCurveCanvas.onpointermove = (e) => {
-      if (draggingCurveIdx < 0) return;
-      const pts = ensureSplineCurve();
-      const np = curveToNorm(e);
-      if (draggingCurveIdx === 0) {
-        pts[0].x = 0;
-        pts[0].y = clamp(np.y, 0, 0.98);
-      } else if (draggingCurveIdx === pts.length - 1) {
-        pts[pts.length - 1].x = 1;
-        pts[pts.length - 1].y = clamp(np.y, 0.05, 1);
-      } else {
-        const minX = pts[draggingCurveIdx - 1].x + 0.03;
-        const maxX = pts[draggingCurveIdx + 1].x - 0.03;
-        pts[draggingCurveIdx].x = clamp(np.x, minX, maxX);
-        pts[draggingCurveIdx].y = clamp(np.y, 0, 1);
-      }
-      drawPressureCurve();
-    };
-    el.pressureCurveCanvas.onpointerup = () => { draggingCurveIdx = -1; };
-    el.pressureCurveCanvas.onpointercancel = () => { draggingCurveIdx = -1; };
-    el.pressureCurveCanvas.oncontextmenu = (e) => {
-      e.preventDefault();
-      const pts = ensureSplineCurve();
-      const hitIdx = findNearestCurvePt(e, 18);
-      if (hitIdx > 0 && hitIdx < pts.length - 1) {
-        pts.splice(hitIdx, 1);
-        drawPressureCurve();
-      }
-    };
-
-    // Sliders & toggles
-    el.brushSize.oninput = (e) => {
-      state.brushSize = Number(e.target.value);
-      updateBrushSizeDot();
-      renderBrush3D();
-    };
-    el.inkDensity.oninput = (e) => {
-      state.inkDensity = Number(e.target.value) / 100;
-      el.inkDensityVal.textContent = e.target.value + '%';
-      updateDeskToolsUI();
-    };
-    el.inkCap.oninput = (e) => {
-      state.inkCapacity = Number(e.target.value) / 100;
-      el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
-    };
-    el.infiniteInk.onchange = (e) => {
-      state.infiniteInk = e.target.checked;
-      updateInkUI();
-    };
-    const applyWaterAmount = (val) => {
-      const w = clamp(Number(val), 0, 1.5);
-      state.waterAmount = w;
-      const pct = Math.round(w * 100);
-      if (el.waterAmount) el.waterAmount.value = String(pct);
-      if (el.waterAmountVal) el.waterAmountVal.textContent = pct + '%';
-      updateDeskToolsUI();
-      document.querySelectorAll('.water-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(Number(b.dataset.water) - w) < 0.04);
-      });
-      renderBrush3D();
-    };
-    if (el.waterAmount) {
-      el.waterAmount.oninput = (e) => applyWaterAmount(Number(e.target.value) / 100);
-    }
-    // 硯・墨つぎ（純粋な墨つぎアクションボタン）
-    if (el.inkstoneBtn) {
-      el.inkstoneBtn.onclick = () => {
-        refillInk();
-        el.inkstoneBtn.classList.remove('pulse');
-        void el.inkstoneBtn.offsetWidth;
-        el.inkstoneBtn.classList.add('pulse');
-      };
-    }
-
-    if (el.btnHairType) {
-      el.btnHairType.onwheel = (e) => {
-        e.preventDefault();
-        applyHairSoftness(clamp(state.hairSoftness + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1));
-      };
-    }
-    if (el.btnTipLength) {
-      el.btnTipLength.onwheel = (e) => {
-        e.preventDefault();
-        applyTipLengthRatio(clamp(state.tipLengthRatio + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1));
-      };
-    }
-    document.querySelectorAll('.water-btn[data-water]').forEach(btn => {
-      btn.onclick = () => {
-        applyWaterAmount(btn.dataset.water);
-      };
-    });
-
-    const toggleBrush3D = (show) => {
-      state.showBrush3D = show;
-      if (el.btnBrush3D) el.btnBrush3D.classList.toggle('active', show);
-      renderBrush3D();
-    };
-    if (el.btnBrush3D) {
-      el.btnBrush3D.onclick = () => toggleBrush3D(!state.showBrush3D);
-    }
-
-    el.dryStrength.oninput = (e) => {
-      state.dryStrength = Number(e.target.value) / 100;
-      el.dryStrengthVal.textContent = e.target.value + '%';
-    };
-    if (el.splatterStrength) {
-      el.splatterStrength.oninput = (e) => {
-        state.splatterStrength = Number(e.target.value) / 100;
-        if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = e.target.value + '%';
-      };
-    }
-    el.smoothLevel.oninput = (e) => {
-      state.smoothLevel = Number(e.target.value) / 100;
-      el.smoothLevelVal.textContent = e.target.value + '%';
-    };
-    el.tiltSens.oninput = (e) => {
-      state.tiltSens = Number(e.target.value) / 100;
-      el.tiltSensVal.textContent = e.target.value + '%';
-    };
-    if (el.btnCalTilt) el.btnCalTilt.onclick = calibrateTiltNow;
-    if (el.btnResetTilt) el.btnResetTilt.onclick = resetTiltCal;
-    loadTiltCal();
-    const PAPER_SIZE_PRESETS = {
-      default: [1600, 1131],
-      hanshi: [1350, 1800],
-      hansetsu: [700, 2400],
-      tanzaku: [420, 2040],
-      shikishi: [1440, 1620],
-      square: [1500, 1500]
-    };
-    const syncSheetSizeInputs = () => {
-      if (el.customSheetW) el.customSheetW.value = String(state.sheetW);
-      if (el.customSheetH) el.customSheetH.value = String(state.sheetH);
-    };
-    const applySheetDimensions = (nw, nh, presetKey = 'custom') => {
-      const w = clamp(Math.round(Number(nw)), 200, 4000);
-      const h = clamp(Math.round(Number(nh)), 200, 4000);
-      if (!Number.isFinite(w) || !Number.isFinite(h)) return;
-      pushHistory(true);
-      stopAllWetDiffusion();
-      const prevW = state.sheetW;
-      const prevH = state.sheetH;
-      const prevOrient = state.orientation;
-      state.paperSizePreset = presetKey;
-      state.sheetW = w;
-      state.sheetH = h;
-      state.orientation = w >= h ? 'landscape' : 'portrait';
-      if (prevOrient !== state.orientation) {
-        const tmpCols = state.guideCols;
-        state.guideCols = state.guideRows;
-        state.guideRows = tmpCols;
-        if (state.guideMode === 'keishi-v') state.guideMode = 'keishi-h';
-        else if (state.guideMode === 'keishi-h') state.guideMode = 'keishi-v';
-        if (el.guideMode) el.guideMode.value = state.guideMode;
-        if (typeof syncGuideOptionsUI === 'function') syncGuideOptionsUI();
-      }
-      updateOrientIcon();
-      ensureBufferSizes();
-      for (const l of state.layers) {
-        const c = document.createElement('canvas');
-        c.width = state.sheetW;
-        c.height = state.sheetH;
-        const cx = c.getContext('2d');
-        const ox = Math.round((state.sheetW - prevW) / 2);
-        const oy = Math.round((state.sheetH - prevH) / 2);
-        cx.drawImage(l.canvas, ox, oy);
-        l.canvas = c;
-        l.ctx = cx;
-        if (l.vectorStrokes) {
-          l.vectorStrokes = l.vectorStrokes.map(s => ({
-            ...s,
-            points: s.points.map(p => ({ ...p, x: Number((p.x + ox).toFixed(2)), y: Number((p.y + oy).toFixed(2)) }))
-          }));
-        }
-      }
-      if (el.paperSizePreset) el.paperSizePreset.value = presetKey;
-      if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
-      syncSheetSizeInputs();
-      if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
-      renderPaper();
-      fitCanvas();
-      renderLayerList();
-      compositeDisplay(false);
-      showToast(t('toastCanvasResized', { w: state.sheetW, h: state.sheetH }));
-    };
-    const syncCustomSizeRow = () => {
-      if (!el.customSheetSizeRow) return;
-      el.customSheetSizeRow.style.display = state.paperSizePreset === 'custom' ? 'flex' : 'none';
-    };
-    const applyPaperSizePreset = (presetKey) => {
-      if (presetKey === 'custom') {
-        state.paperSizePreset = 'custom';
-        syncCustomSizeRow();
-        return;
-      }
-      const base = PAPER_SIZE_PRESETS[presetKey];
-      if (!base) return;
-      let nw = base[0], nh = base[1];
-      if (presetKey !== 'square') {
-        const isBaseLandscape = nw > nh;
-        if ((state.orientation === 'landscape') !== isBaseLandscape) {
-          const tmp = nw; nw = nh; nh = tmp;
-        }
-      }
-      applySheetDimensions(nw, nh, presetKey);
-    };
-    if (el.paperSizePreset) {
-      el.paperSizePreset.onchange = (e) => applyPaperSizePreset(e.target.value);
-    }
-    if (el.btnApplySheetSize && el.customSheetW && el.customSheetH) {
-      const commitCustomSize = () => applySheetDimensions(el.customSheetW.value, el.customSheetH.value, 'custom');
-      el.btnApplySheetSize.onclick = commitCustomSize;
-      [el.customSheetW, el.customSheetH].forEach(inp => {
-        inp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commitCustomSize();
-          }
-        });
-      });
-    }
-    syncSheetSizeInputs();
-    if (el.btnLoadGuideImg && el.guideImgInput) {
-      el.btnLoadGuideImg.onclick = () => el.guideImgInput.click();
-      el.guideImgInput.onchange = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            state.guideImg = img;
-            if (el.btnClearGuideImg) el.btnClearGuideImg.style.display = '';
-            if (el.guideImgOpacityRow) el.guideImgOpacityRow.style.display = '';
-            renderPaper();
-            compositeDisplay(false);
-            showToast('罫紙画像を読み込みました');
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-        e.target.value = '';
-      };
-    }
-    if (el.btnClearGuideImg) {
-      el.btnClearGuideImg.onclick = () => {
-        state.guideImg = null;
-        el.btnClearGuideImg.style.display = 'none';
-        if (el.guideImgOpacityRow) el.guideImgOpacityRow.style.display = 'none';
-        renderPaper();
-        compositeDisplay(false);
-        showToast('罫紙画像を解除しました');
-      };
-    }
-    if (el.guideImgOpacity) {
-      el.guideImgOpacity.oninput = (e) => {
-        const pct = clamp(Number(e.target.value), 10, 100);
-        state.guideImgOpacity = pct / 100;
-        if (el.guideImgOpacityVal) el.guideImgOpacityVal.textContent = pct + '%';
-        renderPaper();
-        compositeDisplay(false);
-      };
-    }
-    const syncGuideOptionsUI = () => {
-      const mode = state.guideMode || 'none';
-      if (el.guideOptionsBox) {
-        el.guideOptionsBox.style.display = mode === 'none' ? 'none' : 'flex';
-      }
-      if (el.guideGridRow) {
-        const hasGrid = ['keishi-v', 'keishi-h', 'mizige', 'jiugong'].includes(mode);
-        el.guideGridRow.style.display = hasGrid ? 'flex' : 'none';
-      }
-      if (el.guideCols) {
-        el.guideCols.value = state.guideCols;
-        el.guideCols.disabled = (mode === 'keishi-h');
-      }
-      if (el.guideRows) {
-        el.guideRows.value = state.guideRows;
-        el.guideRows.disabled = (mode === 'keishi-v');
-      }
-      if (el.guideMargin) {
-        const pct = Math.round((state.guideMargin != null ? state.guideMargin : 0.06) * 100);
-        el.guideMargin.value = pct;
-        if (el.guideMarginVal) el.guideMarginVal.textContent = pct + '%';
-      }
-      if (el.guideOpacity) {
-        const op = Math.round((state.guideOpacity != null ? state.guideOpacity : 0.50) * 100);
-        el.guideOpacity.value = op;
-        if (el.guideOpacityVal) el.guideOpacityVal.textContent = op + '%';
-      }
-      if (el.guideColorMode) el.guideColorMode.value = state.guideColorMode || 'auto';
-    };
-    const applyGuideRedraw = () => { renderPaper(); compositeDisplay(false); };
-    el.guideMode.onchange = (e) => {
-      state.guideMode = e.target.value;
-      // モードに応じた自然な初期列×行
-      if (state.guideMode === 'keishi-v' && state.guideCols < 4) state.guideCols = 8;
-      if (state.guideMode === 'keishi-h' && state.guideRows < 4) state.guideRows = 6;
-      syncGuideOptionsUI();
-      applyGuideRedraw();
-    };
-    if (el.guideCols) {
-      el.guideCols.onchange = () => {
-        state.guideCols = clamp(parseInt(el.guideCols.value, 10) || 1, 1, 24);
-        el.guideCols.value = state.guideCols;
-        applyGuideRedraw();
-      };
-    }
-    if (el.guideRows) {
-      el.guideRows.onchange = () => {
-        state.guideRows = clamp(parseInt(el.guideRows.value, 10) || 1, 1, 24);
-        el.guideRows.value = state.guideRows;
-        applyGuideRedraw();
-      };
-    }
-    if (el.guideMargin) {
-      el.guideMargin.oninput = () => {
-        const pct = clamp(parseInt(el.guideMargin.value, 10) || 0, 0, 20);
-        state.guideMargin = pct / 100;
-        if (el.guideMarginVal) el.guideMarginVal.textContent = pct + '%';
-        applyGuideRedraw();
-      };
-    }
-    if (el.guideOpacity) {
-      el.guideOpacity.oninput = () => {
-        const op = clamp(parseInt(el.guideOpacity.value, 10) || 50, 10, 100);
-        state.guideOpacity = op / 100;
-        if (el.guideOpacityVal) el.guideOpacityVal.textContent = op + '%';
-        applyGuideRedraw();
-      };
-    }
-    if (el.guideColorMode) {
-      el.guideColorMode.onchange = () => {
-        state.guideColorMode = el.guideColorMode.value;
-        applyGuideRedraw();
-      };
-    }
-    syncGuideOptionsUI();
-
-    // Unified dynamic popover positioning & toggle
-    const positionPopover = (popEl, anchorEl) => {
-      if (!popEl || !anchorEl || window.innerWidth <= 720) return;
-      const aRect = anchorEl.getBoundingClientRect();
-      const pRect = popEl.getBoundingClientRect();
-      popEl.style.bottom = 'auto';
-      if (anchorEl.closest('.top-bar')) {
-        const targetLeft = clamp(aRect.right - pRect.width, 8, Math.max(8, window.innerWidth - pRect.width - 8));
-        popEl.style.left = Math.round(targetLeft) + 'px';
-        popEl.style.top = Math.round(aRect.bottom + 6) + 'px';
-        return;
-      }
-      popEl.style.left = Math.round(aRect.right + 10) + 'px';
-      const maxTop = Math.max(46, window.innerHeight - pRect.height - 10);
-      const targetTop = clamp(aRect.top, 46, maxTop);
-      popEl.style.top = Math.round(targetTop) + 'px';
-    };
-
-    let activePopEl = null;
-    let activePopAnchor = null;
-    const togglePopover = (popEl, anchorEl) => {
-      if (!popEl) return;
-      const willOpen = !popEl.classList.contains('open');
-      closeAllPopovers();
-      if (willOpen) {
-        popEl.classList.add('open');
-        if (anchorEl) anchorEl.classList.add('open');
-        activePopEl = popEl;
-        activePopAnchor = anchorEl || null;
-        positionPopover(popEl, anchorEl);
-      }
-    };
-    window.addEventListener('resize', () => {
-      if (activePopEl && activePopEl.classList.contains('open') && activePopAnchor) {
-        positionPopover(activePopEl, activePopAnchor);
-      }
-    });
-
-    // Rail & popovers
-    el.toolBrush.onclick = () => {
-      closeAllPopovers();
-      setTool('brush');
-    };
-    el.toolEraser.onclick = () => {
-      closeAllPopovers();
-      setTool('eraser');
-    };
-    if (el.toolWaterBrush) {
-      el.toolWaterBrush.onclick = () => {
-        closeAllPopovers();
-        setTool('waterBrush');
-      };
-    }
-    const toolSealEl = document.getElementById('toolSeal');
-    const sealPopEl = document.getElementById('sealPopover');
-    if (toolSealEl && sealPopEl) {
-      toolSealEl.onclick = (e) => {
-        e.stopPropagation();
-        if (state.tool === 'seal') {
-          togglePopover(sealPopEl, toolSealEl);
-        } else {
-          setTool('seal');
-          togglePopover(sealPopEl, toolSealEl);
-        }
-      };
-      const sealTextEl = document.getElementById('sealText');
-      const sealShapeEl = document.getElementById('sealShape');
-      const sealStyleEl = document.getElementById('sealStyle');
-      const sealSizeEl = document.getElementById('sealSize');
-      const sealSizeValEl = document.getElementById('sealSizeVal');
-      if (sealTextEl) sealTextEl.oninput = (e) => { state.sealText = e.target.value; };
-      if (sealShapeEl) sealShapeEl.onchange = (e) => { state.sealShape = e.target.value; };
-      if (sealStyleEl) sealStyleEl.onchange = (e) => { state.sealStyle = e.target.value; };
-      if (sealSizeEl) sealSizeEl.oninput = (e) => {
-        state.sealSize = clamp(Number(e.target.value), 36, 240);
-        if (sealSizeValEl) sealSizeValEl.textContent = String(state.sealSize);
-      };
-      const sealChipEl = document.getElementById('sealChip');
-      const sealChipValEl = document.getElementById('sealChipVal');
-      if (sealChipEl) sealChipEl.oninput = (e) => {
-        const pct = clamp(Number(e.target.value), 0, 100);
-        state.sealChip = pct / 100;
-        if (sealChipValEl) sealChipValEl.textContent = pct + '%';
-      };
-      const btnLoadSealImgEl = document.getElementById('btnLoadSealImg');
-      const btnClearSealImgEl = document.getElementById('btnClearSealImg');
-      const sealImgInputEl = document.getElementById('sealImgInput');
-      const toggleSealTextRows = (hasImg) => {
-        ['sealTextRow', 'sealShapeRow', 'sealStyleRow'].forEach(id => {
-          const r = document.getElementById(id);
-          if (r) r.style.display = hasImg ? 'none' : '';
-        });
-        if (btnClearSealImgEl) btnClearSealImgEl.style.display = hasImg ? '' : 'none';
-      };
-      if (btnLoadSealImgEl && sealImgInputEl) {
-        btnLoadSealImgEl.onclick = () => sealImgInputEl.click();
-        sealImgInputEl.onchange = (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            const img = new Image();
-            img.onload = () => {
-              state.sealImg = img;
-              toggleSealTextRows(true);
-              showToast('印画像を読み込みました');
-            };
-            img.src = reader.result;
-          };
-          reader.readAsDataURL(file);
-          e.target.value = '';
-        };
-      }
-      if (btnClearSealImgEl) {
-        btnClearSealImgEl.onclick = () => {
-          state.sealImg = null;
-          toggleSealTextRows(false);
-          showToast('印画像を解除しました');
-        };
-      }
-    }
-    // JSON 環境プリセット 書き出し・読込
-    const btnExportPresetEl = document.getElementById('btnExportPreset');
-    const btnImportPresetEl = document.getElementById('btnImportPreset');
-    const presetFileInputEl = document.getElementById('presetFileInput');
-    if (btnExportPresetEl) {
-      btnExportPresetEl.onclick = () => {
-        const preset = {
-          app: 'bokuseki',
-          version: 1,
-          colors: COLORS.map(c => ({ name: c.name, hex: c.hex })),
-          paper: {
-            paperId: state.paperId,
-            paperBleed: getPaperAbsorb(),
-            customBg: state.customBg || null,
-            paperSizePreset: state.paperSizePreset || 'default',
-            sheetW: state.sheetW,
-            sheetH: state.sheetH,
-            orientation: state.orientation,
-            guideMode: state.guideMode,
-            guideCols: state.guideCols,
-            guideRows: state.guideRows,
-            guideMargin: state.guideMargin,
-            guideOpacity: state.guideOpacity,
-            guideColorMode: state.guideColorMode
-          },
-          brush: {
-            brushSize: state.brushSize,
-            inkDensity: state.inkDensity,
-            waterAmount: state.waterAmount,
-            hairSoftness: state.hairSoftness,
-            tipLengthRatio: state.tipLengthRatio,
-            splitStrength: state.splitStrength,
-            sheenStrength: state.sheenStrength,
-            inkCapacity: state.inkCapacity,
-            dryStrength: state.dryStrength,
-            splatterStrength: state.splatterStrength,
-            smoothLevel: state.smoothLevel,
-            tiltSens: state.tiltSens,
-            pressureCurve: state.pressureCurve,
-            pressureCal: state.pressureCal
-          }
-        };
-        const blob = new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.download = 'bokuseki-preset.json';
-        a.href = url;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('環境プリセット(JSON)を保存しました');
-      };
-    }
-    if (btnImportPresetEl && presetFileInputEl) {
-      btnImportPresetEl.onclick = () => presetFileInputEl.click();
-      presetFileInputEl.onchange = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const data = JSON.parse(String(reader.result || '{}'));
-            if (Array.isArray(data.colors)) {
-              data.colors.forEach((c, idx) => {
-                if (idx < COLORS.length && c && typeof c.hex === 'string') {
-                  applyPaletteSlotColor(idx, c.hex);
-                }
-              });
-            }
-            if (data.brush && typeof data.brush === 'object') {
-              const b = data.brush;
-              if (Number.isFinite(b.brushSize)) {
-                state.brushSize = clamp(b.brushSize, 6, 240);
-                if (el.brushSize) el.brushSize.value = String(state.brushSize);
-                updateBrushSizeDot();
-              }
-              if (Number.isFinite(b.inkDensity)) state.inkDensity = clamp(b.inkDensity, 0.2, 1.0);
-              if (Number.isFinite(b.waterAmount)) state.waterAmount = clamp(b.waterAmount, 0, 1.5);
-              if (Number.isFinite(b.hairSoftness)) state.hairSoftness = clamp(b.hairSoftness, 0, 1);
-              if (Number.isFinite(b.tipLengthRatio)) state.tipLengthRatio = clamp(b.tipLengthRatio, 0, 1);
-              if (Number.isFinite(b.splitStrength)) {
-                state.splitStrength = clamp(b.splitStrength, 0, 1);
-                const sEl = document.getElementById('splitSlider');
-                const svEl = document.getElementById('splitStrengthVal');
-                if (sEl) sEl.value = String(Math.round(state.splitStrength * 100));
-                if (svEl) svEl.textContent = Math.round(state.splitStrength * 100) + '%';
-              }
-              if (Number.isFinite(b.sheenStrength)) {
-                state.sheenStrength = clamp(b.sheenStrength, 0, 1);
-                const gEl = document.getElementById('sheenSlider');
-                const gvEl = document.getElementById('sheenStrengthVal');
-                if (gEl) gEl.value = String(Math.round(state.sheenStrength * 100));
-                if (gvEl) gvEl.textContent = Math.round(state.sheenStrength * 100) + '%';
-              }
-              if (Number.isFinite(b.inkCapacity)) state.inkCapacity = clamp(b.inkCapacity, 0.3, 2.5);
-              if (Number.isFinite(b.dryStrength)) state.dryStrength = clamp(b.dryStrength, 0, 1);
-              if (Number.isFinite(b.splatterStrength)) state.splatterStrength = clamp(b.splatterStrength, 0, 1);
-              if (Number.isFinite(b.smoothLevel)) state.smoothLevel = clamp(b.smoothLevel, 0, 1);
-              if (Number.isFinite(b.tiltSens)) state.tiltSens = clamp(b.tiltSens, 0, 1);
-              if (Array.isArray(b.pressureCurve) && b.pressureCurve.length >= 2 && b.pressureCurve.length <= 9) {
-                state.pressureCurve = b.pressureCurve;
-                drawPressureCurve();
-              }
-              if (b.pressureCal !== undefined) {
-                state.pressureCal = sanitizePressureCal(b.pressureCal);
-                savePressureCal();
-                updateHardwareAdaptiveUI();
-              }
-              updateDeskToolsUI();
-              renderBrush3D();
-            }
-            if (data.paper && typeof data.paper === 'object') {
-              const p = data.paper;
-              if (p.paperId) state.paperId = p.paperId;
-              if (Number.isFinite(p.paperBleed)) { state.paperBleed = clamp(p.paperBleed, 0, 3); syncPaperBleedUI(); }
-              if (p.customBg !== undefined) state.customBg = p.customBg;
-              if (p.guideMode) {
-                state.guideMode = p.guideMode;
-                if (el.guideMode) el.guideMode.value = p.guideMode;
-              }
-              if (Number.isFinite(p.guideCols)) state.guideCols = clamp(Math.round(p.guideCols), 1, 24);
-              if (Number.isFinite(p.guideRows)) state.guideRows = clamp(Math.round(p.guideRows), 1, 24);
-              if (Number.isFinite(p.guideMargin)) state.guideMargin = clamp(p.guideMargin, 0, 0.22);
-              if (Number.isFinite(p.guideOpacity)) state.guideOpacity = clamp(p.guideOpacity, 0.08, 1.0);
-              if (p.guideColorMode) state.guideColorMode = p.guideColorMode;
-              if (typeof syncGuideOptionsUI === 'function') syncGuideOptionsUI();
-              if (Number.isFinite(p.sheetW) && Number.isFinite(p.sheetH)) {
-                applySheetDimensions(p.sheetW, p.sheetH, p.paperSizePreset || 'custom');
-              } else {
-                renderPaper();
-                compositeDisplay(false);
-              }
-            }
-            showToast('環境プリセット(JSON)を読み込みました');
-          } catch (err) {
-            showToast('JSONの読み込みに失敗しました');
-          }
-        };
-        reader.readAsText(file);
-        e.target.value = '';
-      };
-    }
-    el.toolPenOnly.onclick = () => {
-      state.penOnly = !state.penOnly;
-      el.toolPenOnly.classList.toggle('active', state.penOnly);
-      showToast(state.penOnly ? 'ペン専用モード' : 'タッチ／マウス許可');
-    };
-
-    const applyInkDensity = (val) => {
-      const num = Number(val);
-      if (!Number.isFinite(num)) return;
-      const d = clamp(num, 0.2, 1.0);
-      state.inkDensity = d;
-      const pct = Math.round(d * 100);
-      if (el.inkDensity) el.inkDensity.value = String(pct);
-      if (el.inkDensityVal) el.inkDensityVal.textContent = pct + '%';
-      updateDeskToolsUI();
-    };
-
-    document.querySelectorAll('.ink-shade-btn[data-density]').forEach(btn => {
-      btn.onclick = () => {
-        applyInkDensity(btn.dataset.density);
-        if (el.inkPopover) el.inkPopover.classList.remove('open');
-        if (el.btnInkShade) el.btnInkShade.classList.remove('open');
-      };
-    });
-
-    const closeAllPopovers = () => {
-      [
-        el.inkPopover,
-        el.hairTipPopover, el.sizePopover, el.paperPopover, el.exportPopover, document.getElementById('sealPopover'), document.getElementById('langPopover'),
-        el.toolBrush, el.toolEraser, el.btnInkShade,
-        el.btnHairTip, el.btnBrushSize, el.toolPaper, el.btnExport, document.getElementById('toolSeal'), document.getElementById('btnLang')
-      ].forEach(node => { if (node) node.classList.remove('open'); });
-      activePopEl = null;
-      activePopAnchor = null;
-    };
-
-    if (el.btnInkShade && el.inkPopover) {
-      el.btnInkShade.onclick = (e) => { e.stopPropagation(); togglePopover(el.inkPopover, el.btnInkShade); };
-      el.btnInkShade.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const step = e.deltaY < 0 ? 0.05 : -0.05;
-        if (e.shiftKey) {
-          state.waterAmount = clamp(Math.round((state.waterAmount + step) * 20) / 20, 0.0, 1.5);
-          const wp = Math.round(state.waterAmount * 100);
-          if (el.waterAmount) el.waterAmount.value = String(wp);
-          if (el.waterAmountVal) el.waterAmountVal.textContent = wp + '%';
-        } else {
-          state.inkDensity = clamp(Math.round((state.inkDensity + step) * 20) / 20, 0.20, 1.0);
-          const ip = Math.round(state.inkDensity * 100);
-          if (el.inkDensity) el.inkDensity.value = String(ip);
-          if (el.inkDensityVal) el.inkDensityVal.textContent = ip + '%';
-        }
-        updateInkUI();
-      }, { passive: false });
-    }
-    if (el.btnHairTip && el.hairTipPopover) {
-      el.btnHairTip.onclick = (e) => { e.stopPropagation(); togglePopover(el.hairTipPopover, el.btnHairTip); };
-    }
-    if (el.btnBrushSize && el.sizePopover) {
-      el.btnBrushSize.onclick = (e) => { e.stopPropagation(); togglePopover(el.sizePopover, el.btnBrushSize); };
-      el.btnBrushSize.onwheel = (e) => {
-        e.preventDefault();
-        const step = state.brushSize >= 80 ? 8 : 4;
-        state.brushSize = clamp(state.brushSize + (e.deltaY < 0 ? step : -step), 6, 240);
-        if (el.brushSize) el.brushSize.value = String(state.brushSize);
-        updateBrushSizeDot();
-        renderBrush3D();
-      };
-      el.sizePopover.querySelectorAll('.size-preset-btn[data-size]').forEach(btn => {
-        btn.onclick = () => {
-          state.brushSize = clamp(Number(btn.dataset.size), 6, 240);
-          if (el.brushSize) el.brushSize.value = String(state.brushSize);
-          updateBrushSizeDot();
-          renderBrush3D();
-          el.sizePopover.classList.remove('open');
-          el.btnBrushSize.classList.remove('open');
-        };
-      });
-    }
-    if (el.toolPaper && el.paperPopover) {
-      el.toolPaper.onclick = (e) => { e.stopPropagation(); togglePopover(el.paperPopover, el.toolPaper); };
-    }
-
-    // Close hair/tip popovers on selection
-    if (el.hairPopover) {
-      el.hairPopover.querySelectorAll('[data-curve]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          el.hairPopover.classList.remove('open');
-          if (el.btnHairType) el.btnHairType.classList.remove('open');
-        });
-      });
-    }
-    if (el.tipPopover) {
-      el.tipPopover.querySelectorAll('[data-tiplen]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          el.tipPopover.classList.remove('open');
-          if (el.btnTipLength) el.btnTipLength.classList.remove('open');
-        });
-      });
-    }
-    updateHairTipRailUI();
-
-    const BRUSH_RACK_PRESETS = {
-      chufude: { label: '中筆', size: 38, density: 0.95, water: 0.45, hair: 0.46, tip: 0.50, split: 0.45, sheen: 0.50 },
-      kofude: { label: '小筆', size: 14, density: 0.98, water: 0.28, hair: 0.08, tip: 0.12, split: 0.15, sheen: 0.40 },
-      kana: { label: '仮名', size: 18, density: 0.92, water: 0.36, hair: 0.10, tip: 0.92, split: 0.22, sheen: 0.48 },
-      tenrei: { label: '篆隷', size: 44, density: 0.97, water: 0.42, hair: 0.90, tip: 0.10, split: 0.18, sheen: 0.55 }
-    };
-    const setRackActive = (rackId) => {
-      document.querySelectorAll('.brush-rack-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.rack === rackId);
-      });
-    };
-    const applyBrushRackPreset = (rackId, notify = false) => {
-      const p = BRUSH_RACK_PRESETS[rackId];
-      if (!p) return;
-      state.brushSize = p.size;
-      state.inkDensity = p.density;
-      state.waterAmount = p.water;
-      state.hairSoftness = p.hair;
-      state.tipLengthRatio = p.tip;
-      state.splitStrength = p.split;
-      state.sheenStrength = p.sheen;
-      if (el.brushSize) el.brushSize.value = String(p.size);
-      updateBrushSizeDot();
-      if (el.inkDensity) el.inkDensity.value = String(Math.round(p.density * 100));
-      if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(p.density * 100) + '%';
-      if (el.waterAmount) el.waterAmount.value = String(Math.round(p.water * 100));
-      if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(p.water * 100) + '%';
-      const spSlider = document.getElementById('splitSlider');
-      const spVal = document.getElementById('splitStrengthVal');
-      if (spSlider) spSlider.value = String(Math.round(p.split * 100));
-      if (spVal) spVal.textContent = Math.round(p.split * 100) + '%';
-      const shSlider = document.getElementById('sheenSlider');
-      const shVal = document.getElementById('sheenStrengthVal');
-      if (shSlider) shSlider.value = String(Math.round(p.sheen * 100));
-      if (shVal) shVal.textContent = Math.round(p.sheen * 100) + '%';
-      // Sync ink shade / water preset highlights
-      document.querySelectorAll('.ink-shade-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - p.density) < 0.06);
-      });
-      document.querySelectorAll('.water-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - p.water) < 0.08);
-      });
-      updateHairTipRailUI();
-      updateDeskToolsUI();
-      renderBrush3D();
-      setRackActive(rackId);
-      if (notify) {
-        const _lbl = t('rack_' + rackId) || p.label;
-        showToast(t('toastSwitchedBrush', { label: _lbl }));
-      }
-    };
-    document.querySelectorAll('.brush-rack-btn').forEach(btn => {
-      btn.onclick = () => applyBrushRackPreset(btn.dataset.rack, true);
-    });
-
-    // Close popovers on outside click
-    document.addEventListener('pointerdown', (e) => {
-      if (el.inkPopover && !el.inkPopover.contains(e.target) && !el.btnInkShade.contains(e.target)) {
-        el.inkPopover.classList.remove('open');
-        el.btnInkShade.classList.remove('open');
-      }
-      if (el.hairTipPopover && el.btnHairTip && !el.hairTipPopover.contains(e.target) && !el.btnHairTip.contains(e.target)) {
-        el.hairTipPopover.classList.remove('open');
-        el.btnHairTip.classList.remove('open');
-      }
-      if (el.exportPopover && el.btnExport && !el.exportPopover.contains(e.target) && !el.btnExport.contains(e.target)) {
-        el.exportPopover.classList.remove('open');
-        el.btnExport.classList.remove('open');
-      }
-      const sealPopChk = document.getElementById('sealPopover');
-      const toolSealChk = document.getElementById('toolSeal');
-      if (sealPopChk && toolSealChk && !sealPopChk.contains(e.target) && !toolSealChk.contains(e.target)) {
-        sealPopChk.classList.remove('open');
-        toolSealChk.classList.remove('open');
-      }
-      if (el.sizePopover && !el.sizePopover.contains(e.target) && !el.btnBrushSize.contains(e.target)) {
-        el.sizePopover.classList.remove('open');
-        el.btnBrushSize.classList.remove('open');
-      }
-      if (el.paperPopover && !el.paperPopover.contains(e.target) && !el.toolPaper.contains(e.target)) {
-        el.paperPopover.classList.remove('open');
-        el.toolPaper.classList.remove('open');
-      }
-    });
-
-    // Escape key closes open popovers or drawer cleanly
-    const platePopoverEl = document.getElementById('platePopover');
-    const railLayersBtnEl = document.getElementById('railLayersBtn');
-    const pinPlateBtnEl = document.getElementById('btnPinPlatePop');
-    const togglePlatePopover = (force) => {
-      if (!platePopoverEl) return;
-      const next = (typeof force === 'boolean') ? force : !platePopoverEl.classList.contains('open');
-      platePopoverEl.classList.toggle('open', next);
-      if (railLayersBtnEl) railLayersBtnEl.classList.toggle('active', next);
-    };
-    const railAddColorBtnEl = document.getElementById('railAddColorBtn');
-    if (railLayersBtnEl) {
-      railLayersBtnEl.onclick = (e) => {
-        e.stopPropagation();
-        togglePlatePopover();
-      };
-    }
-    if (railAddColorBtnEl) {
-      railAddColorBtnEl.onclick = (e) => {
-        e.stopPropagation();
-        togglePlatePopover(true);
-        const sw = document.getElementById('swatchGrid');
-        if (sw && sw.scrollIntoView) sw.scrollIntoView({ block: 'nearest' });
-      };
-    }
-    if (pinPlateBtnEl) {
-      pinPlateBtnEl.onclick = (e) => {
-        e.stopPropagation();
-        window._platePopPinned = !window._platePopPinned;
-        pinPlateBtnEl.classList.toggle('active', !!window._platePopPinned);
-      };
-    }
-    document.addEventListener('pointerdown', (e) => {
-      if (!platePopoverEl || !platePopoverEl.classList.contains('open')) return;
-      if (window._platePopPinned) return;
-      const stackEl = document.getElementById('railPlateStack');
-      if (
-        platePopoverEl.contains(e.target) ||
-        (railLayersBtnEl && railLayersBtnEl.contains(e.target)) ||
-        (railAddColorBtnEl && railAddColorBtnEl.contains(e.target)) ||
-        (stackEl && stackEl.contains(e.target))
-      ) {
-        return;
-      }
-      togglePlatePopover(false);
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        if (typeof disarmNewDoc === 'function') disarmNewDoc();
-        closeAllPopovers();
-        togglePlatePopover(false);
-        if (el.drawer.classList.contains('open')) {
-          el.drawer.classList.remove('open');
-          el.btnSettings.classList.remove('active');
-          fitCanvas();
-        }
-      }
-    });
-
-    // Right drawer is now Settings-only; Layers live in bottom-left #platePopover
-    const syncDrawerTopBtns = () => {
-      const isOpen = el.drawer.classList.contains('open');
-      if (el.btnSettings) el.btnSettings.classList.toggle('active', isOpen);
-    };
-    const openDrawer = (tab) => {
-      if (tab === 'layers') {
-        togglePlatePopover(true);
-        return;
-      }
-      el.drawer.classList.add('open');
-      el.drawerSettings.style.display = 'flex';
-      syncDrawerTopBtns();
-      fitCanvas();
-    };
-    el.btnSettings.onclick = () => {
-      if (el.drawer.classList.contains('open')) {
-        el.drawer.classList.remove('open');
-        syncDrawerTopBtns();
-        fitCanvas();
-      } else {
-        openDrawer('settings');
-      }
-    };
-
-    // Layers
-    el.btnAddLayer.onclick = () => {
-      if (state.layers.length >= 8) {
-        showToast('レイヤーは最大8枚です');
-        return;
-      }
-      pushHistory(true);
-      const curIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
-      const slotDef = COLORS[curIdx] || COLORS[0];
-      const baseName = (slotDef && slotDef.name) ? slotDef.name : `色 ${curIdx + 1}`;
-      const sameCount = state.layers.filter(l => (l.paletteIdx != null ? l.paletteIdx : 0) === curIdx).length;
-      const l = createLayer(sameCount > 0 ? `${baseName} ${sameCount + 1}` : baseName);
-      l.paletteIdx = curIdx;
-      l.paletteColor = (slotDef && slotDef.hex) || state.color;
-      const activeIdx = state.layers.findIndex(x => x.id === state.activeLayerId);
-      const insertAt = activeIdx >= 0 ? activeIdx + 1 : state.layers.length;
-      state.layers.splice(insertAt, 0, l);
-      state.activeLayerId = l.id;
-      renderLayerList();
-      compositeDisplay(false);
-      if (typeof scheduleAutosave === 'function') scheduleAutosave();
-    };
-    if (el.btnDupLayer) {
-      el.btnDupLayer.onclick = () => {
-        const idx = state.layers.findIndex(l => l.id === state.activeLayerId);
-        if (idx < 0) return;
-        pushHistory(true);
-        const src = state.layers[idx];
-        const copy = createLayer(src.name + ' コピー');
-        copy.opacity = src.opacity;
-        copy.blend = src.blend;
-        copy.visible = src.visible;
-        copy.paletteIdx = src.paletteIdx;
-        copy.paletteColor = src.paletteColor;
-        copy.ctx.drawImage(src.canvas, 0, 0);
-        state.layers.splice(idx + 1, 0, copy);
-        state.activeLayerId = copy.id;
-        renderLayerList();
-        compositeDisplay(false);
-        if (typeof scheduleAutosave === 'function') scheduleAutosave();
-      };
-    }
-    el.btnMergeLayer.onclick = () => {
-      const idx = state.layers.findIndex(l => l.id === state.activeLayerId);
-      if (idx <= 0) return;
-      pushHistory(true);
-      const upper = state.layers[idx];
-      const lower = state.layers[idx - 1];
-      lower.ctx.save();
-      lower.ctx.globalCompositeOperation = upper.blend || 'multiply';
-      lower.ctx.globalAlpha = upper.opacity;
-      lower.ctx.drawImage(upper.canvas, 0, 0);
-      lower.ctx.restore();
-      state.layers.splice(idx, 1);
-      state.activeLayerId = lower.id;
-      renderLayerList();
-      compositeDisplay(false);
-    };
-    el.btnDelLayer.onclick = () => {
-      if (state.layers.length <= 1) return;
-      pushHistory(true);
-      const idx = state.layers.findIndex(l => l.id === state.activeLayerId);
-      state.layers.splice(idx, 1);
-      state.activeLayerId = state.layers[Math.max(0, idx - 1)].id;
-      renderLayerList();
-      compositeDisplay(false);
-    };
-    el.layerOpacity.oninput = (e) => {
-      const l = getActiveLayer();
-      if (!l) return;
-      l.opacity = Number(e.target.value) / 100;
-      el.layerOpacityVal.textContent = e.target.value + '%';
-      compositeDisplay(false);
-    };
-    el.layerBlend.onchange = (e) => {
-      const l = getActiveLayer();
-      if (!l) return;
-      l.blend = e.target.value;
-      compositeDisplay(false);
-    };
-
-    // Top actions: preserve aspect ratio by centering instead of stretching
-    el.btnOrient.onclick = () => {
-      pushHistory(true);
-      const prevW = state.sheetW;
-      const prevH = state.sheetH;
-      state.orientation = state.orientation === 'landscape' ? 'portrait' : 'landscape';
-      state.sheetW = prevH;
-      state.sheetH = prevW;
-      // 紙の向きに合わせて補助線の行列（および縦横罫）を反転連動
-      const tmpCols = state.guideCols;
-      state.guideCols = state.guideRows;
-      state.guideRows = tmpCols;
-      if (state.guideMode === 'keishi-v') state.guideMode = 'keishi-h';
-      else if (state.guideMode === 'keishi-h') state.guideMode = 'keishi-v';
-      if (el.guideMode) el.guideMode.value = state.guideMode;
-      if (typeof syncGuideOptionsUI === 'function') syncGuideOptionsUI();
-      if (typeof syncSheetSizeInputs === 'function') syncSheetSizeInputs();
-      updateOrientIcon();
-      const oldLayers = state.layers;
-      renderPaper();
-      state.layers = oldLayers.map(l => {
-        const c = document.createElement('canvas');
-        c.width = state.sheetW;
-        c.height = state.sheetH;
-        const ctx = c.getContext('2d');
-        const ox = Math.round((state.sheetW - prevW) / 2);
-        const oy = Math.round((state.sheetH - prevH) / 2);
-        ctx.drawImage(l.canvas, ox, oy);
-        return { ...l, canvas: c, ctx };
-      });
-      fitCanvas();
-      renderLayerList();
-    };
-
-    el.btnUndo.onclick = undo;
-    el.btnRedo.onclick = redo;
-    let clearArmTimer = null;
-    el.btnClear.onclick = () => {
-      const l = getActiveLayer();
-      if (!l) return;
-      if (!el.btnClear.classList.contains('armed')) {
-        el.btnClear.classList.add('armed');
-        showToast('もう一度押すと現在レイヤーを消去します', 2600);
-        if (clearArmTimer) clearTimeout(clearArmTimer);
-        clearArmTimer = setTimeout(() => {
-          el.btnClear.classList.remove('armed');
-          clearArmTimer = null;
-        }, 2800);
-        return;
-      }
-      if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
-      el.btnClear.classList.remove('armed');
-      pushHistory(false);
-      l.ctx.clearRect(0, 0, state.sheetW, state.sheetH);
-      renderLayerList();
-      compositeDisplay(false);
-      const activeLyr = getActiveLayer();
-      if (activeLyr) activeLyr.vectorStrokes = [];
-      showToast('現在のレイヤーを消去しました');
-    };
-    const exportPNG = () => {
-      const out = document.createElement('canvas');
-      out.width = state.sheetW;
-      out.height = state.sheetH;
-      const octx = out.getContext('2d');
-      octx.drawImage(paperCanvas, 0, 0);
-      for (const l of state.layers) {
-        if (!l.visible) continue;
-        octx.save();
-        octx.globalCompositeOperation = l.blend || 'multiply';
-        octx.globalAlpha = l.opacity;
-        octx.drawImage(l.canvas, 0, 0);
-        octx.restore();
-      }
-      const a = document.createElement('a');
-      a.download = 'bokuseki.png';
-      a.href = out.toDataURL('image/png');
-      a.click();
-      showToast('PNGを保存しました');
-    };
-
-    const buildStrokeRibbonPath = (pts) => {
-      if (!pts || !pts.length) return '';
-      if (pts.length === 1) {
-        const p = pts[0];
-        const r = Math.max(0.6, p.w * 0.5);
-        return `M ${(p.x - r).toFixed(2)} ${p.y.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p.x + r).toFixed(2)} ${p.y.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p.x - r).toFixed(2)} ${p.y.toFixed(2)} Z`;
-      }
-      const left = [];
-      const right = [];
-      let lastNx = 0, lastNy = -1;
-      for (let i = 0; i < pts.length; i++) {
-        const pPrev = pts[Math.max(0, i - 1)];
-        const pNext = pts[Math.min(pts.length - 1, i + 1)];
-        let tx = pNext.x - pPrev.x;
-        let ty = pNext.y - pPrev.y;
-        const len = Math.hypot(tx, ty);
-        let nx = lastNx, ny = lastNy;
-        if (len > 0.001) {
-          nx = -ty / len;
-          ny = tx / len;
-          lastNx = nx;
-          lastNy = ny;
-        }
-        const r = Math.max(0.5, pts[i].w * 0.5);
-        left.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
-        right.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
-      }
-      const fmt = (p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
-      const p0 = pts[0], pEnd = pts[pts.length - 1];
-      const r0 = Math.max(0.5, p0.w * 0.5);
-      const rEnd = Math.max(0.5, pEnd.w * 0.5);
-      let d = `M ${fmt(left[0])}`;
-      for (let i = 1; i < left.length; i++) {
-        const midX = (left[i - 1].x + left[i].x) * 0.5;
-        const midY = (left[i - 1].y + left[i].y) * 0.5;
-        d += ` Q ${fmt(left[i - 1])} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
-      }
-      d += ` L ${fmt(left[left.length - 1])}`;
-      d += ` A ${rEnd.toFixed(2)} ${rEnd.toFixed(2)} 0 0 1 ${fmt(right[right.length - 1])}`;
-      for (let i = right.length - 2; i >= 0; i--) {
-        const midX = (right[i + 1].x + right[i].x) * 0.5;
-        const midY = (right[i + 1].y + right[i].y) * 0.5;
-        d += ` Q ${fmt(right[i + 1])} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
-      }
-      d += ` L ${fmt(right[0])}`;
-      d += ` A ${r0.toFixed(2)} ${r0.toFixed(2)} 0 0 1 ${fmt(left[0])} Z`;
-      return d;
-    };
-
-    const exportSVG = () => {
-      const w = state.sheetW;
-      const h = state.sheetH;
-      let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-      svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n`;
-      let totalPaths = 0;
-      for (const l of state.layers) {
-        if (!l.visible) continue;
-        const strokes = l.vectorStrokes || [];
-        if (!strokes.length) continue;
-        const lOp = Number(clamp(l.opacity != null ? l.opacity : 1, 0, 1).toFixed(3));
-        const safeName = String(l.name || 'layer').replace(/[<>&"']/g, '');
-        svg += `  <g id="${safeName}" opacity="${lOp}">\n`;
-        for (const s of strokes) {
-          const d = buildStrokeRibbonPath(s.points);
-          if (!d) continue;
-          svg += `    <path d="${d}" fill="${s.color}" fill-opacity="${s.opacity}"/>\n`;
-          totalPaths++;
-        }
-        svg += `  </g>\n`;
-      }
-      svg += `</svg>\n`;
-      if (totalPaths === 0) {
-        showToast('書き出すストロークがありません');
-        return;
-      }
-      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.download = 'bokuseki.svg';
-      a.href = url;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(t('toastSvgSaved', { count: totalPaths }));
-    };
-
-    el.btnExport.onclick = (e) => {
-      e.stopPropagation();
-      if (el.btnExportSplitSVG) {
-        const activeVectorLayers = state.layers.filter(l => l.visible && l.vectorStrokes && l.vectorStrokes.length > 0).length;
-        el.btnExportSplitSVG.style.display = activeVectorLayers >= 2 ? 'flex' : 'none';
-      }
-      togglePopover(el.exportPopover, el.btnExport);
-    };
-    if (el.btnExportPNG) {
-      el.btnExportPNG.onclick = () => {
-        closeAllPopovers();
-        exportPNG();
-      };
-    }
-    const exportSeparatedSVGs = () => {
-      const w = state.sheetW;
-      const h = state.sheetH;
-      let fileCount = 0;
-      state.layers.forEach((l, idx) => {
-        if (!l.visible) return;
-        const strokes = l.vectorStrokes || [];
-        if (!strokes.length) return;
-        const lOp = Number(clamp(l.opacity != null ? l.opacity : 1, 0, 1).toFixed(3));
-        const safeName = String(l.name || `layer${idx + 1}`).replace(/[<>&"'\\/:*?]/g, '_');
-        let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-        svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n`;
-        svg += `  <g id="${safeName}" opacity="${lOp}">\n`;
-        let count = 0;
-        for (const s of strokes) {
-          const d = buildStrokeRibbonPath(s.points);
-          if (!d) continue;
-          svg += `    <path d="${d}" fill="${s.color}" fill-opacity="${s.opacity}"/>\n`;
-          count++;
-        }
-        svg += `  </g>\n</svg>\n`;
-        if (count === 0) return;
-        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.download = `bokuseki-${String(idx + 1).padStart(2, '0')}-${safeName}.svg`;
-        a.href = url;
-        setTimeout(() => {
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }, fileCount * 160);
-        fileCount++;
-      });
-      if (fileCount === 0) {
-        showToast('書き出すストロークのある表示レイヤーがありません');
-        return;
-      }
-      showToast(t('toastSplitSvgSaved', { count: fileCount }));
-    };
-    if (el.btnExportSVG) {
-      el.btnExportSVG.onclick = () => {
-        closeAllPopovers();
-        exportSVG();
-      };
-    }
-    if (el.btnExportSplitSVG) {
-      el.btnExportSplitSVG.onclick = () => {
-        closeAllPopovers();
-        exportSeparatedSVGs();
-      };
-    }
-
-    // Keyboard shortcuts (avoid stealing Ctrl+R reload or typing inside inputs)
-    window.addEventListener('keydown', (e) => {
-      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-      const k = e.key.toLowerCase();
-      if ((e.metaKey || e.ctrlKey) && k === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) redo(); else undo();
-      } else if ((e.metaKey || e.ctrlKey) && k === 'y') {
-        e.preventDefault();
-        redo();
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 'b') {
-        closeAllPopovers();
-        setTool('brush');
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 'w') {
-        closeAllPopovers();
-        setTool('water');
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 's') {
-        closeAllPopovers();
-        setTool('seal');
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 'e') {
-        closeAllPopovers();
-        setTool('eraser');
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 'r') {
-        refillInk();
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 'c') {
-        calibrateTiltNow();
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === '1') {
-        applyBrushRackPreset('chufude', true);
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === '2') {
-        applyBrushRackPreset('kofude', true);
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === '3') {
-        applyBrushRackPreset('kana', true);
-      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === '4') {
-        applyBrushRackPreset('tenrei', true);
-      } else if (k === 'escape') {
-        closeAllPopovers();
-        if (el.drawer && el.drawer.classList.contains('open')) {
-          el.drawer.classList.remove('open');
-          if (el.btnSettings) el.btnSettings.classList.remove('active');
-        }
-      }
-    });
-
-    // Pointer events on canvas
-    el.displayCanvas.addEventListener('pointerdown', (e) => {
-      updateBrush3DCursorFromEvent(e);
-      onPointerDown(e);
-    }, { passive: false });
-    el.displayCanvas.addEventListener('pointermove', (e) => {
-      updateBrush3DCursorFromEvent(e);
-      onPointerMove(e);
-    }, { passive: false });
-    el.displayCanvas.addEventListener('pointerleave', () => {
-      if (!drawing) {
-        brush3dState.visible = false;
-        renderBrush3D();
-      }
-    });
-    el.displayCanvas.addEventListener('pointerup', finishStroke, { passive: false });
-    el.displayCanvas.addEventListener('pointercancel', finishStroke, { passive: false });
-
-    window.addEventListener('resize', () => {
-      fitCanvas();
-      renderBrush3D();
-    });
-  }
-
+  const initControls = () => window.BokusekiControls.createControlsBinder({
+    bus,
+    state, el, t, COLORS, DEFAULT_COLORS, PAPERS,
+    canvas: {
+      paperCanvas, ensureBufferSizes, fitCanvas, compositeDisplay,
+      renderPaper, getPaperAbsorb, stopAllWetDiffusion, isDrawing: () => drawing,
+    },
+    input: {
+      onPointerDown, onPointerMove, finishStroke,
+      calibrateTiltNow, loadTiltCal, resetTiltCal, savePressureCal, ensureSplineCurve,
+    },
+    brush: {
+      brush3dState, buildBrushTipAtlas, renderBrush3D,
+      updateBrush3DCursorFromEvent, updateBrushSizeDot, refillInk,
+    },
+    layers: {
+      createLayer, getActiveLayer, recolorLayerCanvas, renderLayerList,
+      selectPaletteSlot, applyPaletteSlotColor, pushHistory, undo, redo,
+    },
+    ui: {
+      setTool, showToast, drawPressureCurve, syncPaperBleedUI, syncSwatchGridUI,
+      updateColorHeader, updateDeskToolsUI, updateHardwareAdaptiveUI,
+      updateInkUI, updateOrientIcon, disarmNewDoc: () => disarmNewDoc(),
+    },
+    storage: { scheduleAutosave },
+  })();
   // 4-Language i18n (ja / en / zh-Hant / zh-Hans)
 
-  function applyLanguage(lang) {
-    currentLang = I18N[lang] ? lang : 'ja';
-    const d = I18N[currentLang];
-    document.documentElement.lang = currentLang;
-    document.title = d.docTitle;
+  const applyLanguage = window.BokusekiI18nApply.createLanguageApplier({
+    COLORS,
+    I18N,
+    el,
+    t,
+    setCurrentLang: (l) => { currentLang = l; },
+    disarmNewDoc: () => disarmNewDoc(),
+    renderLayerList: () => renderLayerList(),
+    syncPaperBleedUI: () => syncPaperBleedUI(),
+    updateDeskToolsUI: () => updateDeskToolsUI(),
+    updateHardwareAdaptiveUI: () => updateHardwareAdaptiveUI(),
+  });
 
-    const setTip = (id, key) => {
-      const node = document.getElementById(id);
-      if (node && d[key]) { node.title = d[key]; node.setAttribute('aria-label', d[key]); }
-    };
-    const setTxt = (id, key) => {
-      const node = document.getElementById(id);
-      if (node && d[key]) node.textContent = d[key];
-    };
-    const setSelTip = (sel, key) => {
-      const node = document.querySelector(sel);
-      if (node && d[key]) { node.title = d[key]; node.setAttribute('aria-label', d[key]); }
-    };
-
-    setTip('btnUndo', 'undo'); setTip('btnRedo', 'redo'); setTip('btnClear', 'clear');
-    setTip('toolPenOnly', 'penOnly'); setTip('toolPaper', 'paperBtn');
-    setTip('btnOrient', 'orient'); setTip('btnBrush3D', 'brush3d');
-    setTip('btnSettings', 'settings'); setTip('btnExport', 'exportBtn');
-    setTip('toolBrush', 'brush'); setTip('toolWaterBrush', 'waterBrush');
-    setTip('toolEraser', 'eraser'); setTip('toolSeal', 'seal');
-    setTip('railLayersBtn', 'color'); setTip('inkstoneBtn', 'inkstone');
-    setTip('btnBrushSize', 'brushSize'); setTip('btnInkShade', 'inkShade');
-    setTip('btnHairTip', 'hairTip');
-    setTip('btnResetPalette', 'resetPalTip');
-
-    ['chufude', 'kofude', 'kana', 'tenrei'].forEach(k => {
-      const btn = document.querySelector(`.brush-rack-btn[data-rack="${k}"]`);
-      if (btn) {
-        if (d['rack_' + k]) btn.textContent = d['rack_' + k];
-        if (d['rackTip_' + k]) btn.title = d['rackTip_' + k];
-      }
-    });
-    setSelTip('#hairPopover [data-curve="langhao"]', 'hair_langhao');
-    setSelTip('#hairPopover [data-curve="jianhao"]', 'hair_jianhao');
-    setSelTip('#hairPopover [data-curve="yanghao"]', 'hair_yanghao');
-    setSelTip('#tipPopover [data-tiplen="short"]', 'tip_short');
-    setSelTip('#tipPopover [data-tiplen="medium"]', 'tip_medium');
-    setSelTip('#tipPopover [data-tiplen="long"]', 'tip_long');
-    setSelTip('#splitSlider', 'splitTip');
-    setSelTip('#sheenSlider', 'sheenTip');
-    const infLbl = document.querySelector('label[for="infiniteInk"]');
-    if (infLbl && d.infInkTip) { infLbl.title = d.infInkTip; infLbl.setAttribute('aria-label', d.infInkTip); }
-
-    ['tabLayers', 'tabSettings',
-      'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
-      'btnExportPreset', 'btnImportPreset', 'btnCalTilt', 'btnResetTilt',
-      'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
-      'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',
-      'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'btnNewDoc', 'lblPaperBleed',
-      'calModalTitle', 'calTabPressure', 'calTabTilt', 'btnCalRetry', 'btnCalClear', 'btnCalApply', 'pseudoCurveNote'].forEach(id => setTxt(id, id));
-    const shareSpan = document.querySelector('#btnCopyShareUrl span');
-    if (shareSpan && d.btnCopyShareUrl) shareSpan.textContent = d.btnCopyShareUrl;
-    const cHint = document.querySelector('.curve-hint');
-    if (cHint && d.curveHint) cHint.textContent = d.curveHint;
-    const pSpan = document.querySelector('#hwItemPressure span');
-    if (pSpan && d.hwPressure) pSpan.textContent = d.hwPressure;
-    const psSpan = document.querySelector('#hwItemPseudo span');
-    if (psSpan && d.hwPseudo) psSpan.textContent = d.hwPseudo;
-    const tSpan = document.querySelector('#hwItemTilt span');
-    if (tSpan && d.hwTilt) tSpan.textContent = d.hwTilt;
-    const tiltPr = document.querySelector('#calPaneTilt .cal-instruction');
-    if (tiltPr && d.calTiltPrompt) tiltPr.textContent = d.calTiltPrompt;
-    if (typeof updateHardwareAdaptiveUI === 'function') updateHardwareAdaptiveUI();
-    if (typeof disarmNewDoc === 'function') disarmNewDoc();
-
-    const splitBtn = document.getElementById('btnExportSplitSVG');
-    if (splitBtn && splitBtn.lastChild && splitBtn.lastChild.nodeType === 3) {
-      splitBtn.lastChild.nodeValue = d.btnExportSplitSVG;
-    }
-
-    const setOpt = (selId, val, key) => {
-      const sel = document.getElementById(selId);
-      if (!sel) return;
-      const opt = sel.querySelector(`option[value="${val}"]`);
-      if (opt && d[key]) opt.textContent = d[key];
-    };
-    setOpt('layerBlend', 'source-over', 'optBlendNormal');
-    setOpt('layerBlend', 'multiply', 'optBlendMultiply');
-    setOpt('paperSizePreset', 'default', 'optSizeDefault');
-    setOpt('paperSizePreset', 'hanshi', 'optSizeHanshi');
-    setOpt('paperSizePreset', 'hansetsu', 'optSizeHansetsu');
-    setOpt('paperSizePreset', 'tanzaku', 'optSizeTanzaku');
-    setOpt('paperSizePreset', 'shikishi', 'optSizeShikishi');
-    setOpt('paperSizePreset', 'square', 'optSizeSquare');
-    setOpt('paperSizePreset', 'custom', 'optSizeCustom');
-    setOpt('guideMode', 'none', 'optGuideNone');
-    setOpt('guideMode', 'keishi-v', 'optGuideKeishiV');
-    setOpt('guideMode', 'keishi-h', 'optGuideKeishiH');
-    setOpt('guideMode', 'mizige', 'optGuideMizige');
-    setOpt('guideMode', 'jiugong', 'optGuideJiugong');
-    setOpt('guideColorMode', 'auto', 'optGcAuto');
-    setOpt('guideColorMode', 'shu', 'optGcShu');
-    setOpt('guideColorMode', 'ai', 'optGcAi');
-    setOpt('guideColorMode', 'cha', 'optGcCha');
-    setOpt('guideColorMode', 'sumi', 'optGcSumi');
-    setOpt('sealShape', 'square', 'optSealSquare');
-    setOpt('sealShape', 'circle', 'optSealCircle');
-    setOpt('sealStyle', 'hakubun', 'optSealHakubun');
-    setOpt('sealStyle', 'shubun', 'optSealShubun');
-
-    const setRowLabel = (matchForId, key) => {
-      const elTarget = document.getElementById(matchForId);
-      if (!elTarget || !d[key]) return;
-      const row = elTarget.closest('.row');
-      if (!row) return;
-      const lbl = row.querySelector('label');
-      if (lbl) lbl.textContent = d[key];
-    };
-    setRowLabel('layerOpacity', 'lblLayerOp');
-    setRowLabel('layerBlend', 'lblLayerBlend');
-    setRowLabel('diagTilt', 'lblDiagTilt');
-    setRowLabel('paperSizePreset', 'lblPaperSize');
-    setRowLabel('guideMode', 'lblGuideMode');
-    setRowLabel('guideCols', 'lblColsRows');
-    setRowLabel('guideMargin', 'lblMargin');
-    setRowLabel('guideOpacity', 'lblOpacity');
-    setRowLabel('guideColorMode', 'lblGuideColor');
-    setRowLabel('btnLoadSealImg', 'lblSealImg');
-    setRowLabel('sealText', 'lblSealText');
-    setRowLabel('sealShape', 'lblSealShape');
-    setRowLabel('sealStyle', 'lblSealStyle');
-    setRowLabel('sealChip', 'lblSealChip');
-    setRowLabel('sealSize', 'lblSealSize');
-    setRowLabel('inkCap', 'lblInkCap');
-    setRowLabel('dryStrength', 'lblDryStr');
-    setRowLabel('splatterStrength', 'lblSplatter');
-    setRowLabel('smoothLevel', 'lblSmooth');
-    setRowLabel('tiltSens', 'lblTiltSens');
-    setRowLabel('customPaperBg', 'lblBgColor');
-    setRowLabel('btnLoadPaperTex', 'lblPaperImg');
-    setRowLabel('btnLoadGuideImg', 'lblGuideImg');
-    setRowLabel('guideImgOpacity', 'lblUnderlayOp');
-
-    const curveBoxLbl = document.querySelector('.curve-box .row label');
-    if (curveBoxLbl && d.lblCurve) curveBoxLbl.textContent = d.lblCurve;
-
-    document.querySelectorAll('.lang-opt-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.lang === currentLang);
-    });
-    document.querySelectorAll('.swatch').forEach(btn => {
-      const idx = parseInt(btn.dataset.idx, 10);
-      if (!isNaN(idx) && COLORS[idx]) {
-        btn.title = t('swatchTip', { name: COLORS[idx].name });
-      }
-    });
-    if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
-    if (typeof renderLayerList === 'function') renderLayerList();
-    if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI();
-    try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) { }
-  }
-
-  const btnLangEl = document.getElementById('btnLang');
-  const langPopoverEl = document.getElementById('langPopover');
+  const btnLangEl = el.btnLang;
+  const langPopoverEl = el.langPopover;
   if (btnLangEl && langPopoverEl) {
     btnLangEl.onclick = (e) => {
       e.stopPropagation();
@@ -5980,17 +2911,17 @@
   try {
     const saved = localStorage.getItem('bokuseki_lang');
     if (saved && I18N[saved]) initialLang = saved;
-  } catch (_) { }
+  } catch (_) {}
   applyLanguage(initialLang);
 
   // Custom brush preset (localStorage)
   const CUSTOM_BRUSH_KEY = 'bokuseki_custom_brush_v1';
-  const btnCustomSave = document.getElementById('btnCustomBrushSave');
-  const btnCustomApply = document.getElementById('btnCustomBrushApply');
+  const btnCustomSave = el.btnCustomBrushSave;
+  const btnCustomApply = el.btnCustomBrushApply;
   const syncCustomBrushUI = () => {
     if (!btnCustomApply) return;
     let has = false;
-    try { has = !!localStorage.getItem(CUSTOM_BRUSH_KEY); } catch (_) { }
+    try { has = !!localStorage.getItem(CUSTOM_BRUSH_KEY); } catch (_) {}
     btnCustomApply.style.display = has ? 'inline-flex' : 'none';
   };
   if (btnCustomSave) {
@@ -6004,7 +2935,7 @@
         localStorage.setItem(CUSTOM_BRUSH_KEY, JSON.stringify(data));
         syncCustomBrushUI();
         showToast(t('toastCustomBrushSaved'));
-      } catch (_) { }
+      } catch (_) {}
     };
   }
   if (btnCustomApply) {
@@ -6025,82 +2956,27 @@
         if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
         if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
         if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
-        const spS = document.getElementById('splitSlider'), spV = document.getElementById('splitStrengthVal');
+        const spS = el.splitSlider, spV = el.splitStrengthVal;
         if (spS) spS.value = String(Math.round(state.splitStrength * 100));
         if (spV) spV.textContent = Math.round(state.splitStrength * 100) + '%';
-        const shS = document.getElementById('sheenSlider'), shV = document.getElementById('sheenStrengthVal');
+        const shS = el.sheenSlider, shV = el.sheenStrengthVal;
         if (shS) shS.value = String(Math.round(state.sheenStrength * 100));
         if (shV) shV.textContent = Math.round(state.sheenStrength * 100) + '%';
-        const hrS = document.getElementById('hairSlider'), hrV = document.getElementById('hairSoftnessVal');
+        const hrS = el.hairSlider, hrV = el.hairSoftnessVal;
         if (hrS) hrS.value = String(Math.round(state.hairSoftness * 100));
         if (hrV) hrV.textContent = Math.round(state.hairSoftness * 100) + '%';
-        const tpS = document.getElementById('tipSlider'), tpV = document.getElementById('tipLengthVal');
+        const tpS = el.tipSlider, tpV = el.tipLengthVal;
         if (tpS) tpS.value = String(Math.round(state.tipLengthRatio * 100));
         if (tpV) tpV.textContent = Math.round(state.tipLengthRatio * 100) + '%';
         document.querySelectorAll('.brush-rack-btn').forEach(b => b.classList.remove('active'));
-        updateDeskToolsUI();
-        renderBrush3D();
+        bus.emit('brush:changed');
         showToast(t('toastCustomBrushLoaded'));
-      } catch (_) { }
+      } catch (_) {}
     };
   }
   syncCustomBrushUI();
 
   // Debounced IndexedDB workspace autosave (preserves both raster PNG and vectorStrokes)
-  const IDB_NAME = 'bokuseki_db_v1';
-  const IDB_STORE = 'workspace';
-  const IDB_KEY = 'current';
-  const LEGACY_LS_KEY = 'bokuseki_autosave_v1';
-  const openWorkspaceDB = () => new Promise((resolve) => {
-    if (typeof indexedDB === 'undefined') { resolve(null); return; }
-    try {
-      const req = indexedDB.open(IDB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch (_) { resolve(null); }
-  });
-  const idbPutWorkspace = async (payload) => {
-    const db = await openWorkspaceDB();
-    if (!db) return false;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
-        tx.oncomplete = () => { db.close(); resolve(true); };
-        tx.onerror = () => { db.close(); resolve(false); };
-      } catch (_) { db.close(); resolve(false); }
-    });
-  };
-  const idbGetWorkspace = async () => {
-    const db = await openWorkspaceDB();
-    if (!db) return null;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readonly');
-        const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
-        req.onsuccess = () => { db.close(); resolve(req.result || null); };
-        req.onerror = () => { db.close(); resolve(null); };
-      } catch (_) { db.close(); resolve(null); }
-    });
-  };
-  const idbClearWorkspace = async () => {
-    try { localStorage.removeItem(LEGACY_LS_KEY); } catch (_) { }
-    const db = await openWorkspaceDB();
-    if (!db) return;
-    await new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).delete(IDB_KEY);
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => { db.close(); resolve(); };
-      } catch (_) { db.close(); resolve(); }
-    });
-  };
-
   let autosaveTimer = null;
   const scheduleAutosave = () => {
     if (autosaveTimer) clearTimeout(autosaveTimer);
@@ -6123,7 +2999,7 @@
           }))
         };
         idbPutWorkspace(payload);
-      } catch (_) { }
+      } catch (_) {}
     }, 900);
   };
   window.addEventListener('pointerup', scheduleAutosave);
@@ -6195,12 +3071,12 @@
         if (raw) d = JSON.parse(raw);
       }
       if (d) applyRestoredWorkspace(d);
-    } catch (_) { }
+    } catch (_) {}
   };
   setTimeout(tryRestoreAutosave, 120);
 
   // Paper bleed (absorbency) slider & quick chips
-  const paperBleedSliderEl = document.getElementById('paperBleedSlider');
+  const paperBleedSliderEl = el.paperBleedSlider;
   if (paperBleedSliderEl) {
     paperBleedSliderEl.oninput = () => {
       state.paperBleed = clamp(parseFloat(paperBleedSliderEl.value) || 0, 0, 3);
@@ -6213,7 +3089,7 @@
   // Two-click inline arming for New Blank Canvas (no blocked confirm() dialog)
   var newDocArmed = false;
   var newDocArmTimer = null;
-  var btnNewDocEl = document.getElementById('btnNewDoc');
+  var btnNewDocEl = el.btnNewDoc;
   function disarmNewDoc() {
     newDocArmed = false;
     if (newDocArmTimer) { clearTimeout(newDocArmTimer); newDocArmTimer = null; }
@@ -6258,9 +3134,9 @@
     state.zoom = clamped;
     fitCanvas();
   };
-  const btnZoomInEl = document.getElementById('btnZoomIn');
-  const btnZoomOutEl = document.getElementById('btnZoomOut');
-  const btnZoomResetEl = document.getElementById('btnZoomReset');
+  const btnZoomInEl = el.btnZoomIn;
+  const btnZoomOutEl = el.btnZoomOut;
+  const btnZoomResetEl = el.btnZoomReset;
   if (btnZoomInEl) btnZoomInEl.onclick = () => setZoom(state.zoom + (state.zoom >= 2 ? 0.5 : 0.25));
   if (btnZoomOutEl) btnZoomOutEl.onclick = () => setZoom(state.zoom - (state.zoom > 2 ? 0.5 : 0.25));
   if (btnZoomResetEl) btnZoomResetEl.onclick = () => setZoom(1.0);
@@ -6283,7 +3159,7 @@
   });
 
   // Keep zoom pill clear of right drawer
-  const zoomPillEl = document.getElementById('zoomPill');
+  const zoomPillEl = el.zoomPill;
   const syncZoomPillOffset = () => {
     if (!zoomPillEl || window.innerWidth <= 720) return;
     zoomPillEl.style.right = (el.drawer && el.drawer.classList.contains('open')) ? '278px' : '14px';
@@ -6303,14 +3179,14 @@
   drawPressureCurve();
   // 3段階筆圧キャリブレーション（軽い入り・普通の圧・強い押さえ）
   (function initPressureCalibrationUI() {
-    const modal = document.getElementById('pressureCalModal');
-    const btnOpen = document.getElementById('btnOpenPressureCal');
-    const btnClose = document.getElementById('btnCalClose');
-    const btnRetry = document.getElementById('btnCalRetry');
-    const btnClear = document.getElementById('btnCalClear');
-    const btnApply = document.getElementById('btnCalApply');
-    const pad = document.getElementById('calPadCanvas');
-    const instEl = document.getElementById('calInstruction');
+    const modal = el.pressureCalModal;
+    const btnOpen = el.btnOpenPressureCal;
+    const btnClose = el.btnCalClose;
+    const btnRetry = el.btnCalRetry;
+    const btnClear = el.btnCalClear;
+    const btnApply = el.btnCalApply;
+    const pad = el.calPadCanvas;
+    const instEl = el.calInstruction;
     const stepEls = Array.from(document.querySelectorAll('[data-cal-step]'));
     if (!modal || !pad) return;
 
@@ -6385,11 +3261,11 @@
       clearPad();
       renderStepUI();
     }
-    const tabBar = document.getElementById('calTabBar');
-    const tabP = document.getElementById('calTabPressure');
-    const tabT = document.getElementById('calTabTilt');
-    const paneP = document.getElementById('calPanePressure');
-    const paneT = document.getElementById('calPaneTilt');
+    const tabBar = el.calTabBar;
+    const tabP = el.calTabPressure;
+    const tabT = el.calTabTilt;
+    const paneP = el.calPanePressure;
+    const paneT = el.calPaneTilt;
     function setCalTab(which) {
       const showTilt = which === 'tilt';
       if (tabP) tabP.classList.toggle('active', !showTilt);
@@ -6540,32 +3416,10 @@
   }
   // URLハッシュ（#cfg=...）で筆・紙・補助線・筆圧曲線をサーバーレス共有
   (function initUrlShare() {
-    const btnShare = document.getElementById('btnCopyShareUrl');
+    const btnShare = el.btnCopyShareUrl;
     const r2 = (v) => Math.round(Number(v) * 100) / 100;
     const r3 = (v) => Math.round(Number(v) * 1000) / 1000;
 
-    // 純粋関数：Base64URL エンコード / デコード（副作用なし）
-    function encodeBase64Url(str) {
-      const bytes = new TextEncoder().encode(str);
-      let bin = '';
-      for (let k = 0; k < bytes.length; k++) bin += String.fromCharCode(bytes[k]);
-      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
-    function decodeBase64Url(b64) {
-      const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
-      const pad = norm.length % 4 === 0 ? '' : '='.repeat(4 - (norm.length % 4));
-      const bin = atob(norm + pad);
-      const bytes = new Uint8Array(bin.length);
-      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-      return new TextDecoder().decode(bytes);
-    }
-    function encodeShareHash(payload) {
-      return '#cfg=' + encodeBase64Url(JSON.stringify(payload));
-    }
-    function decodeShareHash(hash) {
-      if (!hash || !hash.startsWith('#cfg=')) return null;
-      return JSON.parse(decodeBase64Url(hash.slice(5)));
-    }
     function buildSharePayload() {
       const pts = (typeof ensureSplineCurve === 'function') ? ensureSplineCurve() : state.pressureCurve;
       const out = {
@@ -6663,7 +3517,7 @@
         if (parsed && applySharePayload(parsed)) {
           showToast(t('toastShareLoaded') || '共有URLの設定を読み込みました');
         }
-      } catch (_) { }
+      } catch (_) {}
     }
   })();
   updateInkUI();

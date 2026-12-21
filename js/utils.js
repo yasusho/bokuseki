@@ -66,12 +66,57 @@
     }
   }
 
+  const hexToRgbTuple = (hex) => {
+    const h = (hex || '#0D0C0B').replace('#', '');
+    const v = h.length === 3
+      ? [h[0] + h[0], h[1] + h[1], h[2] + h[2]]
+      : [h.slice(0, 2), h.slice(2, 4), h.slice(4, 6)];
+    return [
+      parseInt(v[0], 16) || 0,
+      parseInt(v[1], 16) || 0,
+      parseInt(v[2], 16) || 0
+    ];
+  };
+
+  const mixRgb = (a, b, t) => {
+    const k = clamp(t, 0, 1);
+    return `rgb(${Math.round(lerp(a[0], b[0], k))},${Math.round(lerp(a[1], b[1], k))},${Math.round(lerp(a[2], b[2], k))})`;
+  };
+
+
+  // 軽量イベントバス（状態更新→UI再描画・自動保存の疎結合通知用）
+  function createEventBus() {
+    const listeners = Object.create(null);
+    return {
+      on(event, fn) {
+        if (!listeners[event]) listeners[event] = [];
+        listeners[event].push(fn);
+        return () => this.off(event, fn);
+      },
+      off(event, fn) {
+        const list = listeners[event];
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+      emit(event, payload) {
+        const list = listeners[event];
+        if (!list) return;
+        const snap = list.slice();
+        for (let i = 0; i < snap.length; i++) snap[i](payload);
+      }
+    };
+  }
+
   global.BokusekiUtils = {
     clamp,
     lerp,
     lerpAngle,
     hexLuminance,
+    hexToRgbTuple,
+    mixRgb,
     lerpSpec,
-    OneEuroFilter
+    OneEuroFilter,
+    createEventBus
   };
 })(window);

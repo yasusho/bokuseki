@@ -41,7 +41,7 @@
   function createPseudoState(x, y, tSec, isMouse) {
     return {
       lastX: x, lastY: y, lastT: tSec, startT: tSec,
-      smoothP: isMouse ? 0.50 : 0.58,
+      smoothP: isMouse ? 0.50 : 0.48,
       smoothSpeed: 0, prevSpeed: 0,
       prevUx: 0, prevUy: 0, hasDir: false,
       turnBoost: 0
@@ -79,16 +79,16 @@
       hasDir = true;
     }
 
-    const speedFloor = isMouse ? 90 : 80;
-    const speedCeil = isMouse ? 1400 : 1150;
-    const pHigh = isMouse ? 0.86 : 0.84;
-    const pLow = isMouse ? 0.14 : 0.22;
+    const speedFloor = isMouse ? 90 : 120;
+    const speedCeil = isMouse ? 1400 : 1850;
+    const pHigh = isMouse ? 0.86 : 0.80;
+    const pLow = isMouse ? 0.14 : 0.34;
     const sLin = clamp((smoothSpeed - speedFloor) / (speedCeil - speedFloor), 0, 1);
     const sCurve = sLin * sLin * (3 - 2 * sLin);
     let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.96 : 1.00));
 
     const accel = (smoothSpeed - prevSpeed) / Math.max(rawDt, 0.012);
-    const accelBias = clamp(-accel / 5200, -0.18, 0.09);
+    const accelBias = clamp(-accel / 8000, -0.09, 0.08);
     targetP = clamp(targetP + accelBias + turnBoost, pLow, pHigh);
 
     const heldSec = prev.startT != null ? Math.max(0, tSec - prev.startT) : 0;
@@ -100,15 +100,15 @@
       targetP = lerp(targetP, Math.max(targetP, dwellTarget), dwellGate);
     }
 
-    const entryP = isMouse ? 0.50 : 0.58;
+    const entryP = isMouse ? 0.50 : 0.48;
     if (heldSec < 0.085) {
       const entryEase = heldSec / 0.085;
       targetP = lerp(entryP, targetP, entryEase * entryEase * (3 - 2 * entryEase));
     }
 
     const pTau = targetP < prev.smoothP
-      ? (isMouse ? 0.036 : 0.050)
-      : (isMouse ? 0.080 : 0.105);
+      ? (isMouse ? 0.036 : 0.072)
+      : (isMouse ? 0.080 : 0.085);
     const alpha = 1 - Math.exp(-rawDt / pTau);
     const smoothP = lerp(prev.smoothP, targetP, alpha);
     const pressure = clamp(smoothP, pLow, pHigh);

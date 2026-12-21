@@ -354,3 +354,185 @@
   global.BOKUSEKI_TOAST_MAP = TOAST_MAP;
   global.BOKUSEKI_I18N_HELPER = { t, translateToast };
 })(window);
+
+// UI 4言語（ja / en / zh-Hant / zh-Hans）DOM適用
+(function (global) {
+  'use strict';
+
+  function createLanguageApplier(deps) {
+    const {
+      COLORS,
+      I18N,
+      el,
+      t,
+      setCurrentLang,
+      disarmNewDoc,
+      renderLayerList,
+      syncPaperBleedUI,
+      updateDeskToolsUI,
+      updateHardwareAdaptiveUI,
+    } = deps;
+
+  function applyLanguage(lang) {
+    const nextLang = I18N[lang] ? lang : 'ja';
+    setCurrentLang(nextLang);
+    const currentLang = nextLang;
+    const d = I18N[currentLang];
+    document.documentElement.lang = currentLang;
+    document.title = d.docTitle;
+
+    const setTip = (id, key) => {
+      const node = document.getElementById(id);
+      if (node && d[key]) { node.title = d[key]; node.setAttribute('aria-label', d[key]); }
+    };
+    const setTxt = (id, key) => {
+      const node = document.getElementById(id);
+      if (node && d[key]) node.textContent = d[key];
+    };
+    const setSelTip = (sel, key) => {
+      const node = document.querySelector(sel);
+      if (node && d[key]) { node.title = d[key]; node.setAttribute('aria-label', d[key]); }
+    };
+
+    setTip('btnUndo', 'undo'); setTip('btnRedo', 'redo'); setTip('btnClear', 'clear');
+    setTip('toolPenOnly', 'penOnly'); setTip('toolPaper', 'paperBtn');
+    setTip('btnOrient', 'orient'); setTip('btnBrush3D', 'brush3d');
+    setTip('btnSettings', 'settings'); setTip('btnExport', 'exportBtn');
+    setTip('toolBrush', 'brush'); setTip('toolWaterBrush', 'waterBrush');
+    setTip('toolEraser', 'eraser'); setTip('toolSeal', 'seal');
+    setTip('railLayersBtn', 'color'); setTip('inkstoneBtn', 'inkstone');
+    setTip('btnBrushSize', 'brushSize'); setTip('btnInkShade', 'inkShade');
+    setTip('btnHairTip', 'hairTip');
+    setTip('btnResetPalette', 'resetPalTip');
+
+    ['chufude', 'kofude', 'kana', 'tenrei'].forEach(k => {
+      const btn = document.querySelector(`.brush-rack-btn[data-rack="${k}"]`);
+      if (btn) {
+        if (d['rack_' + k]) btn.textContent = d['rack_' + k];
+        if (d['rackTip_' + k]) btn.title = d['rackTip_' + k];
+      }
+    });
+    setSelTip('#hairPopover [data-curve="langhao"]', 'hair_langhao');
+    setSelTip('#hairPopover [data-curve="jianhao"]', 'hair_jianhao');
+    setSelTip('#hairPopover [data-curve="yanghao"]', 'hair_yanghao');
+    setSelTip('#tipPopover [data-tiplen="short"]', 'tip_short');
+    setSelTip('#tipPopover [data-tiplen="medium"]', 'tip_medium');
+    setSelTip('#tipPopover [data-tiplen="long"]', 'tip_long');
+    setSelTip('#splitSlider', 'splitTip');
+    setSelTip('#sheenSlider', 'sheenTip');
+    const infLbl = document.querySelector('label[for="infiniteInk"]');
+    if (infLbl && d.infInkTip) { infLbl.title = d.infInkTip; infLbl.setAttribute('aria-label', d.infInkTip); }
+
+    ['tabLayers', 'tabSettings',
+     'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
+     'btnExportPreset', 'btnImportPreset', 'btnCalTilt', 'btnResetTilt',
+     'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
+     'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',
+     'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'btnNewDoc', 'lblPaperBleed',
+     'calModalTitle', 'calTabPressure', 'calTabTilt', 'btnCalRetry', 'btnCalClear', 'btnCalApply', 'pseudoCurveNote'].forEach(id => setTxt(id, id));
+    const shareSpan = document.querySelector('#btnCopyShareUrl span');
+    if (shareSpan && d.btnCopyShareUrl) shareSpan.textContent = d.btnCopyShareUrl;
+    const cHint = document.querySelector('.curve-hint');
+    if (cHint && d.curveHint) cHint.textContent = d.curveHint;
+    const pSpan = document.querySelector('#hwItemPressure span');
+    if (pSpan && d.hwPressure) pSpan.textContent = d.hwPressure;
+    const psSpan = document.querySelector('#hwItemPseudo span');
+    if (psSpan && d.hwPseudo) psSpan.textContent = d.hwPseudo;
+    const tSpan = document.querySelector('#hwItemTilt span');
+    if (tSpan && d.hwTilt) tSpan.textContent = d.hwTilt;
+    const tiltPr = document.querySelector('#calPaneTilt .cal-instruction');
+    if (tiltPr && d.calTiltPrompt) tiltPr.textContent = d.calTiltPrompt;
+    if (typeof updateHardwareAdaptiveUI === 'function') updateHardwareAdaptiveUI();
+    if (typeof disarmNewDoc === 'function') disarmNewDoc();
+
+    const splitBtn = el.btnExportSplitSVG;
+    if (splitBtn && splitBtn.lastChild && splitBtn.lastChild.nodeType === 3) {
+      splitBtn.lastChild.nodeValue = d.btnExportSplitSVG;
+    }
+
+    const setOpt = (selId, val, key) => {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      const opt = sel.querySelector(`option[value="${val}"]`);
+      if (opt && d[key]) opt.textContent = d[key];
+    };
+    setOpt('layerBlend', 'source-over', 'optBlendNormal');
+    setOpt('layerBlend', 'multiply', 'optBlendMultiply');
+    setOpt('paperSizePreset', 'default', 'optSizeDefault');
+    setOpt('paperSizePreset', 'hanshi', 'optSizeHanshi');
+    setOpt('paperSizePreset', 'hansetsu', 'optSizeHansetsu');
+    setOpt('paperSizePreset', 'tanzaku', 'optSizeTanzaku');
+    setOpt('paperSizePreset', 'shikishi', 'optSizeShikishi');
+    setOpt('paperSizePreset', 'square', 'optSizeSquare');
+    setOpt('paperSizePreset', 'custom', 'optSizeCustom');
+    setOpt('guideMode', 'none', 'optGuideNone');
+    setOpt('guideMode', 'keishi-v', 'optGuideKeishiV');
+    setOpt('guideMode', 'keishi-h', 'optGuideKeishiH');
+    setOpt('guideMode', 'mizige', 'optGuideMizige');
+    setOpt('guideMode', 'jiugong', 'optGuideJiugong');
+    setOpt('guideColorMode', 'auto', 'optGcAuto');
+    setOpt('guideColorMode', 'shu', 'optGcShu');
+    setOpt('guideColorMode', 'ai', 'optGcAi');
+    setOpt('guideColorMode', 'cha', 'optGcCha');
+    setOpt('guideColorMode', 'sumi', 'optGcSumi');
+    setOpt('sealShape', 'square', 'optSealSquare');
+    setOpt('sealShape', 'circle', 'optSealCircle');
+    setOpt('sealStyle', 'hakubun', 'optSealHakubun');
+    setOpt('sealStyle', 'shubun', 'optSealShubun');
+
+    const setRowLabel = (matchForId, key) => {
+      const elTarget = document.getElementById(matchForId);
+      if (!elTarget || !d[key]) return;
+      const row = elTarget.closest('.row');
+      if (!row) return;
+      const lbl = row.querySelector('label');
+      if (lbl) lbl.textContent = d[key];
+    };
+    setRowLabel('layerOpacity', 'lblLayerOp');
+    setRowLabel('layerBlend', 'lblLayerBlend');
+    setRowLabel('diagTilt', 'lblDiagTilt');
+    setRowLabel('paperSizePreset', 'lblPaperSize');
+    setRowLabel('guideMode', 'lblGuideMode');
+    setRowLabel('guideCols', 'lblColsRows');
+    setRowLabel('guideMargin', 'lblMargin');
+    setRowLabel('guideOpacity', 'lblOpacity');
+    setRowLabel('guideColorMode', 'lblGuideColor');
+    setRowLabel('btnLoadSealImg', 'lblSealImg');
+    setRowLabel('sealText', 'lblSealText');
+    setRowLabel('sealShape', 'lblSealShape');
+    setRowLabel('sealStyle', 'lblSealStyle');
+    setRowLabel('sealChip', 'lblSealChip');
+    setRowLabel('sealSize', 'lblSealSize');
+    setRowLabel('inkCap', 'lblInkCap');
+    setRowLabel('dryStrength', 'lblDryStr');
+    setRowLabel('splatterStrength', 'lblSplatter');
+    setRowLabel('smoothLevel', 'lblSmooth');
+    setRowLabel('tiltSens', 'lblTiltSens');
+    setRowLabel('customPaperBg', 'lblBgColor');
+    setRowLabel('btnLoadPaperTex', 'lblPaperImg');
+    setRowLabel('btnLoadGuideImg', 'lblGuideImg');
+    setRowLabel('guideImgOpacity', 'lblUnderlayOp');
+
+    const curveBoxLbl = document.querySelector('.curve-box .row label');
+    if (curveBoxLbl && d.lblCurve) curveBoxLbl.textContent = d.lblCurve;
+
+    document.querySelectorAll('.lang-opt-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lang === currentLang);
+    });
+    document.querySelectorAll('.swatch').forEach(btn => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      if (!isNaN(idx) && COLORS[idx]) {
+        btn.title = t('swatchTip', { name: COLORS[idx].name });
+      }
+    });
+    if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
+    if (typeof renderLayerList === 'function') renderLayerList();
+    if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI();
+    try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) {}
+  }
+
+    return applyLanguage;
+  }
+
+  global.BokusekiI18nApply = { createLanguageApplier };
+})(window);
