@@ -1,5 +1,6 @@
 // UIイベント配線モジュール（パレット・用紙・筆・スライダー・ポップオーバー・レイヤー・全体イベント）
 import { clamp, lerp } from './utils.js';
+import { CURVE_PRESETS, sanitizePressureCal } from './pressure.js';
 
   function createControlsBinder(ctx) {
     const { bus, state, el, t, COLORS, DEFAULT_COLORS, PAPERS } = ctx;
@@ -1177,9 +1178,10 @@ import { clamp, lerp } from './utils.js';
     if (railAddColorBtnEl) {
       railAddColorBtnEl.onclick = (e) => {
         e.stopPropagation();
+        if (typeof ctrl.addNewLayer === 'function') ctrl.addNewLayer();
         togglePlatePopover(true);
-        const sw = el.swatchGrid;
-        if (sw && sw.scrollIntoView) sw.scrollIntoView({ block: 'nearest' });
+        const list = el.layerList;
+        if (list) list.scrollTop = 0;
       };
     }
     if (pinPlateBtnEl) {
@@ -1249,11 +1251,7 @@ import { clamp, lerp } from './utils.js';
 
   function bindLayerAndTopActions(ctrl) {
     const { syncSheetSizeInputs, syncGuideOptionsUI, togglePopover, closeAllPopovers } = ctrl;
-    el.btnAddLayer.onclick = () => {
-      if (state.layers.length >= 8) {
-        showToast('レイヤーは最大8枚です');
-        return;
-      }
+    const addNewLayer = () => {
       pushHistory(true);
       const curIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
       const slotDef = COLORS[curIdx] || COLORS[0];
@@ -1262,14 +1260,20 @@ import { clamp, lerp } from './utils.js';
       const l = createLayer(sameCount > 0 ? `${baseName} ${sameCount + 1}` : baseName);
       l.paletteIdx = curIdx;
       l.paletteColor = (slotDef && slotDef.hex) || state.color;
+      l.hasInk = false;
       const activeIdx = state.layers.findIndex(x => x.id === state.activeLayerId);
       const insertAt = activeIdx >= 0 ? activeIdx + 1 : state.layers.length;
       state.layers.splice(insertAt, 0, l);
       state.activeLayerId = l.id;
       renderLayerList();
+      if (el.layerList) el.layerList.scrollTop = 0;
       compositeDisplay(false);
       if (typeof scheduleAutosave === 'function') scheduleAutosave();
+      showToast('レイヤーを追加しました');
+      return true;
     };
+    ctrl.addNewLayer = addNewLayer;
+    el.btnAddLayer.onclick = addNewLayer;
     if (el.btnDupLayer) {
       el.btnDupLayer.onclick = () => {
         const idx = state.layers.findIndex(l => l.id === state.activeLayerId);
@@ -1306,11 +1310,15 @@ import { clamp, lerp } from './utils.js';
       renderLayerList();
       compositeDisplay(false);
     };
-    el.btnDelLayer.onclick = () => {
-      if (state.layers.length <= 1) return;
+    const deleteLayerById = (targetId) => {
+      if (state.layers.length <= 1) {
+        showToast('最後のレイヤーは削除できません');
+        return false;
+      }
+      let idx = state.layers.findIndex(l => l.id === targetId);
+      if (idx === -1) idx = state.layers.findIndex(l => l.id === state.activeLayerId);
+      if (idx === -1) idx = state.layers.length - 1;
       pushHistory(true);
-      const idx = state.layers.findIndex(l => l.id === state.activeLayerId);
-      if (idx === -1) return;
       state.layers.splice(idx, 1);
       const nextLayer = state.layers[Math.max(0, idx - 1)];
       state.activeLayerId = nextLayer.id;
@@ -1318,7 +1326,11 @@ import { clamp, lerp } from './utils.js';
       renderLayerList();
       compositeDisplay(false);
       if (typeof scheduleAutosave === 'function') scheduleAutosave();
+      showToast('レイヤーを削除しました');
+      return true;
     };
+    ctrl.deleteLayerById = deleteLayerById;
+    el.btnDelLayer.onclick = () => deleteLayerById(state.activeLayerId);
     el.layerOpacity.oninput = (e) => {
       const l = getActiveLayer();
       if (!l) return;

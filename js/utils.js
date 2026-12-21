@@ -105,4 +105,31 @@
     };
   }
 
-export { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus };
+
+  // 高速Kubelka-Munk減法混色（Math.pow不使用・黄+青→緑など顔料らしい発色）
+  const mixPigmentChannel = (c1, c2, t) => {
+    const r1 = Math.max(0.012, c1 / 255);
+    const r2 = Math.max(0.012, c2 / 255);
+    // 簡易リニア化 (c^2) → K/S = (1-R)^2 / (2R)
+    const l1 = r1 * r1;
+    const l2 = r2 * r2;
+    const d1 = 1 - l1;
+    const d2 = 1 - l2;
+    const ks1 = (d1 * d1) / (2 * l1);
+    const ks2 = (d2 * d2) / (2 * l2);
+    const ks = ks1 + (ks2 - ks1) * t;
+    // 反射率への逆変換 R = 1 + ks - sqrt(ks^2 + 2*ks) → sRGB復帰 sqrt(R)
+    const lin = 1 + ks - Math.sqrt(ks * ks + 2 * ks);
+    return Math.round(clamp(Math.sqrt(Math.max(0, lin)) * 255, 0, 255));
+  };
+
+  const mixPigmentRgb = (r1, g1, b1, r2, g2, b2, t) => {
+    const k = clamp(t, 0, 1);
+    return [
+      mixPigmentChannel(r1, r2, k),
+      mixPigmentChannel(g1, g2, k),
+      mixPigmentChannel(b1, b2, k),
+    ];
+  };
+
+export { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, mixPigmentChannel, mixPigmentRgb, lerpSpec, OneEuroFilter, createEventBus };

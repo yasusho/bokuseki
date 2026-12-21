@@ -466,21 +466,32 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (raw) state.pressureCal = sanitizePressureCal(JSON.parse(raw));
     } catch (_) {}
   }
-  function applyPressureCalibration(rawP) {
-    const x = clamp(rawP, 0, 1);
-    const cal = state.pressureCal;
-    if (!cal) return x;
-    const span = Math.max(0.08, cal.pMax - cal.pMin);
-    const t = clamp((x - cal.pMin) / span, 0, 1);
-    const midNorm = clamp((cal.pMid - cal.pMin) / span, 0.12, 0.88);
-    const gamma = clamp(Math.log(0.5) / Math.log(midNorm), 0.35, 2.8);
-    return Math.pow(t, gamma);
+  function buildCalibratedCurvePoints(cal) {
+    if (!cal) return null;
+    const xMin = clamp(cal.pMin, 0.05, 0.42);
+    const xMax = clamp(cal.pMax, Math.max(0.58, xMin + 0.16), 0.95);
+    const xMid = clamp(cal.pMid, xMin + 0.06, xMax - 0.06);
+    return [
+      { x: 0, y: 0 },
+      { x: Number(xMin.toFixed(3)), y: 0.14 },
+      { x: Number(xMid.toFixed(3)), y: 0.50 },
+      { x: Number(xMax.toFixed(3)), y: 0.92 },
+      { x: 1, y: 1 }
+    ];
+  }
+  function applyCalibrationToCurve(cal) {
+    const pts = buildCalibratedCurvePoints(cal);
+    if (!pts) return;
+    state.pressureCurve = pts;
+    state.curvePreset = 'custom';
+    document.querySelectorAll('[data-curve]').forEach(btn => btn.classList.remove('active'));
+    drawPressureCurve();
+    renderBrush3D();
   }
   function evalPressureCurve(x) {
-    const calX = applyPressureCalibration(x);
     const pts = ensureSplineCurve();
     const tangents = buildMonotoneTangents(pts);
-    return clamp(evalMonotoneSpline(pts, tangents, calX), 0.05, 1.0);
+    return clamp(evalMonotoneSpline(pts, tangents, clamp(x, 0, 1)), 0.05, 1.0);
   }
 
 
@@ -616,8 +627,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (_deskKey === _lastDeskUiKey) return;
     _lastDeskUiKey = _deskKey;
 
+    const inkValText = state.infiniteInk ? t('inkInfiniteVal') : t('inkRemainVal', { pct: inkPct });
     if (el.inkstoneVal) {
-      el.inkstoneVal.textContent = state.infiniteInk ? t('inkInfiniteVal') : t('inkRemainVal', { pct: inkPct });
+      el.inkstoneVal.textContent = inkValText;
+    }
+    if (el.inkstoneBtn) {
+      el.inkstoneBtn.title = `${t('inkstone')} (${inkValText})`;
     }
 
     if (el.inkPoolFill) {
@@ -1071,7 +1086,35 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         return b;
       };
       moveWrap.append(mkMove(1), mkMove(-1));
-      item.append(eyeBtn, thumb, colorDot, textCol, moveWrap);
+      if (total > 1) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'layer-del-btn';
+        delBtn.textContent = '×';
+        delBtn.title = t('layerDel');
+        delBtn.setAttribute('aria-label', t('layerDel'));
+        delBtn.onpointerdown = (e) => e.stopPropagation();
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (state.layers.length <= 1) return;
+          const delIdx = state.layers.findIndex(x => x.id === l.id);
+          if (delIdx < 0) return;
+          pushHistory(true);
+          state.layers.splice(delIdx, 1);
+          if (state.activeLayerId === l.id) {
+            const nextL = state.layers[Math.max(0, delIdx - 1)];
+            state.activeLayerId = nextL.id;
+            selectPaletteSlot(nextL.paletteIdx != null ? nextL.paletteIdx : 0, false);
+          }
+          renderLayerList();
+          compositeDisplay(false);
+          if (typeof scheduleAutosave === 'function') scheduleAutosave();
+          showToast('レイヤーを削除しました');
+        };
+        item.append(eyeBtn, thumb, colorDot, textCol, moveWrap, delBtn);
+      } else {
+        item.append(eyeBtn, thumb, colorDot, textCol, moveWrap);
+      }
       el.layerList.appendChild(item);
     }
 
@@ -2414,7 +2457,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const cy = pt.y - sy;
     const rSq = r * r;
 
-    const out = new Uint8ClampedArray(src);
+    layer.hasInk = true;
+    if (!applyWaterBrush._outBuf || applyWaterBrush._outBuf.length !== src.length) {
+      applyWaterBrush._outBuf = new Uint8ClampedArray(src.length);
+    }
+    const out = applyWaterBrush._outBuf;
+    out.set(src);
     const rowStride = sw * 4;
     const sRow = step * rowStride;
     const sCol = step * 4;
@@ -2703,7 +2751,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         vPts.push({ x: Number(p.x.toFixed(2)), y: Number(p.y.toFixed(2)), w: Number(w.toFixed(2)) });
       }
       if (vPts.length >= 1) {
-        layer.vectorStrokes.push({
+        layer.hasInk = true;
+      layer.vectorStrokes.push({
           color: state.color,
           opacity: Number(clamp(strokeAlpha, 0.05, 1.0).toFixed(3)),
           points: vPts
@@ -2833,29 +2882,32 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     updateColorHeader(hex, COLORS[idx].name);
     if (fromUser) {
       if (state.linkedPalette) {
-        // パレット選択は「今からこの色で上に描く」操作：
-        // 最上位に同じ色があればそこへ。間に別色が挟まっていれば（赤→青→赤など）
-        // 自動で同色の新規レイヤーを最上位に作成（既存の下の層へ戻る場合は左バーの色版ドットをクリック）
+        // アクティブ層が空（まだ描いていない）なら新規レイヤーを増やさずその層の色を切り替え、
+        // 既に描画済みなら別色の新規レイヤーを上に作る
+        const activeLayer = getActiveLayer();
+        const activeIsEmpty = activeLayer && !activeLayer.hasInk && (!activeLayer.vectorStrokes || activeLayer.vectorStrokes.length === 0);
         const topLayer = state.layers[state.layers.length - 1];
         const topSlot = topLayer ? (topLayer.paletteIdx != null ? topLayer.paletteIdx : 0) : -1;
         const sameLayers = state.layers.filter(l => (l.paletteIdx != null ? l.paletteIdx : 0) === idx);
-        const hasEmptySame = sameLayers.find(l => (!l.vectorStrokes || l.vectorStrokes.length === 0));
+        const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
         let target = null;
-        if (topLayer && topSlot === idx) {
+        if (activeIsEmpty) {
+          target = activeLayer;
+          target.paletteIdx = idx;
+          target.paletteColor = hex;
+          const othersSame = sameLayers.filter(l => l.id !== target.id).length;
+          target.name = othersSame > 0 ? `${baseName} ${othersSame + 1}` : baseName;
+        } else if (topLayer && topSlot === idx) {
           target = topLayer;
-        } else if (hasEmptySame && state.layers.length >= 8) {
-          target = hasEmptySame;
-        } else if (sameLayers.length === 0 || state.layers.length < 8) {
+        } else {
           pushHistory(true);
-          const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
           const nextNum = sameLayers.length + 1;
           const slotName = sameLayers.length > 0 ? `${baseName} ${nextNum}` : baseName;
           target = createLayer(slotName);
           target.paletteIdx = idx;
           target.paletteColor = hex;
+          target.hasInk = false;
           state.layers.push(target);
-        } else {
-          target = sameLayers[sameLayers.length - 1];
         }
         state.activeLayerId = target.id;
         compositeDisplay(false);
@@ -3112,7 +3164,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         }
       };
       const img = new Image();
-      img.onload = () => { cx.drawImage(img, 0, 0); done(); };
+      img.onload = () => { cx.drawImage(img, 0, 0); l.hasInk = true; done(); };
       img.onerror = done;
       img.src = ld.data;
     });
@@ -3419,20 +3471,29 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (!draftCal) return;
       state.pressureCal = draftCal;
       savePressureCal();
+      applyCalibrationToCurve(draftCal);
       updateHardwareAdaptiveUI();
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
       closeModal();
-      showToast('筆圧キャリブレーションを適用しました');
+      showToast('筆圧キャリブレーションを筆圧曲線へ反映しました');
     };
     const clearCal = () => {
       state.pressureCal = null;
       savePressureCal();
+      const base = CURVE_PRESETS.jianhao;
+      state.pressureCurve = base.map(pt => ({ x: pt.x, y: pt.y }));
+      state.curvePreset = 'jianhao';
+      drawPressureCurve();
+      renderBrush3D();
       updateHardwareAdaptiveUI();
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
       if (!modal.hidden) closeModal();
       showToast('筆圧キャリブレーションを解除しました');
     };
     if (btnClear) btnClear.onclick = clearCal;
   })();
   loadPressureCal();
+  if (state.pressureCal) applyCalibrationToCurve(state.pressureCal);
   detectInitialHardwareHints();
   updateHardwareAdaptiveUI();
   (function attachHardwarePreDetect() {

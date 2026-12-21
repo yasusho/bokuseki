@@ -1,19 +1,19 @@
-// 和紙毛細管セルラー拡散エンジン（滲みリアルタイム計算）
-import { clamp, lerp, hexToRgbTuple } from './utils.js';
+// 和紙毛細管セルラー拡散エンジン（滲みリアルタイム計算・軽量版）
+import { clamp, lerp, hexToRgbTuple, mixPigmentChannel } from './utils.js';
 
-  function createWetDiffusionEngine(deps) {
-    const {
-      state,
-      getPaperCapData,
-      getPaperHeightW,
-      getPaperHeightH,
-      getPaperAbsorb,
-      getCurrentPaper,
-      compositeDisplay,
-      strokeCanvas,
-      strokeCtx,
-      isDrawing,
-    } = deps;
+function createWetDiffusionEngine(deps) {
+  const {
+    state,
+    getPaperCapData,
+    getPaperHeightW,
+    getPaperHeightH,
+    getPaperAbsorb,
+    getCurrentPaper,
+    compositeDisplay,
+    strokeCanvas,
+    strokeCtx,
+    isDrawing,
+  } = deps;
 
   const activeWetJobs = [];
   let wetRafId = null;
@@ -27,8 +27,7 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
   }
 
   // 真・和紙毛細管セルラー拡散エンジン（2Dピクセル空間での水分・顔料の異方性浸透＋自然乾燥）
-  // ストロークのバウンディング領域だけを1/2スケールで切り出し、paperCapData(和紙繊維透過率)に沿って
-  // 連続的な有機輪郭の「本物の滲み」をリアルタイム生成する（主線内部はcoreMaskで完全保護）
+  // 2フィールド(W/I)のみで拡散計算を行い、同一レイヤー上の別色との境界だけ出力時に軽量混色する
   function enqueueWetDiffusion(layer, points, opts) {
     if (!layer || !points || points.length === 0 || !getPaperCapData()) return;
     const water = clamp(opts.water, 0, 1.5);
@@ -37,27 +36,36 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
     if (paperAbsorb < 0.12) return;
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let maxR = state.brushSize * 0.6;
     for (let i = 0; i < points.length; i++) {
-      const p = points[i];
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
+      const pt = points[i];
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+      const r = (pt.size || state.brushSize) * 0.65;
+      if (r > maxR) maxR = r;
     }
-    const pad = Math.min(260, Math.round(state.brushSize * 1.15 + 34 + water * 78 * paperAbsorb));
-    const sx = Math.max(0, Math.floor(minX - pad));
-    const sy = Math.max(0, Math.floor(minY - pad));
-    const ex = Math.min(state.sheetW, Math.ceil(maxX + pad));
-    const ey = Math.min(state.sheetH, Math.ceil(maxY + pad));
+    const spreadMargin = Math.ceil(maxR + (14 + water * 28) * clamp(paperAbsorb, 0.5, 2.2));
+    const sx = Math.max(0, Math.floor(minX - spreadMargin));
+    const sy = Math.max(0, Math.floor(minY - spreadMargin));
+    const ex = Math.min(state.sheetW, Math.ceil(maxX + spreadMargin));
+    const ey = Math.min(state.sheetH, Math.ceil(maxY + spreadMargin));
     const bw = ex - sx;
     const bh = ey - sy;
     if (bw < 6 || bh < 6) return;
 
-    // 単色高速化＋有効矩形トラッキングにより、高精細440px（scale上限0.5）でも軽量に滑らかな滲みを生成
-    const maxDim = Math.max(bw, bh);
-    const scale = Math.min(0.5, 440 / Math.max(1, maxDim));
-    const gw = Math.max(6, Math.ceil(bw * scale));
-    const gh = Math.max(6, Math.ceil(bh * scale));
+    // 1/2スケールで計算（大面積は自動でさらに間引いてフレーム落ちを防ぐ）
+    let scale = 0.5;
+    let gw = Math.max(8, Math.ceil(bw * scale));
+    let gh = Math.max(8, Math.ceil(bh * scale));
+    const maxCells = 110000;
+    if (gw * gh > maxCells) {
+      const k = Math.sqrt(maxCells / (gw * gh));
+      scale *= k;
+      gw = Math.max(8, Math.ceil(bw * scale));
+      gh = Math.max(8, Math.ceil(bh * scale));
+    }
     const n = gw * gh;
 
     if (!window._wetTmpC) {
@@ -76,17 +84,17 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
     tmpCtx.drawImage(strokeCanvas, sx, sy, bw, bh, 0, 0, gw, gh);
     const strokePix = tmpCtx.getImageData(0, 0, gw, gh).data;
 
-    // 既存レイヤー＋他の表示中レイヤーの墨色を取得（一色一レイヤーでも色同士が境界で自然に混ざる）
-    tmpCtx.clearRect(0, 0, gw, gh);
-    if (state.layers.length > 1) {
-      for (const ol of state.layers) {
+    // 表示中レイヤーの既存色を参照（黄＋青→緑など色版をまたいだ湿潤境界でもKubelka-Munk減法混色）
+    let bgPix = null;
+    if (!opts.useLight) {
+      tmpCtx.clearRect(0, 0, gw, gh);
+      for (let li = 0; li < state.layers.length; li++) {
+        const ol = state.layers[li];
         if (!ol.visible) continue;
         tmpCtx.drawImage(ol.canvas, sx, sy, bw, bh, 0, 0, gw, gh);
       }
-    } else {
-      tmpCtx.drawImage(layer.canvas, sx, sy, bw, bh, 0, 0, gw, gh);
+      bgPix = tmpCtx.getImageData(0, 0, gw, gh).data;
     }
-    const bgPix = tmpCtx.getImageData(0, 0, gw, gh).data;
 
     const [cr, cg, cb] = hexToRgbTuple(opts.color);
     const W = new Float32Array(n);
@@ -97,13 +105,17 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
     const waterGain = clamp((water - 0.08) / 0.82, 0, 1.65);
     const initWaterScale = 1.15 + waterGain * 3.15 * clamp(paperAbsorb, 0.4, 2.2);
 
+    const pH = getPaperHeightH();
+    const pW = getPaperHeightW();
+    const capData = getPaperCapData();
+
     let anyInk = false;
-    let hasBgMix = false;
+    let hasSameLayerMix = false;
     let ax0 = gw - 2, ay0 = gh - 2, ax1 = 1, ay1 = 1;
     for (let gy = 0; gy < gh; gy++) {
       const wy = sy + (gy + 0.5) / scale;
-      const hy = clamp((wy * 0.5) | 0, 0, getPaperHeightH() - 1);
-      const hRow = hy * getPaperHeightW();
+      const hy = clamp((wy * 0.5) | 0, 0, pH - 1);
+      const hRow = hy * pW;
       const gRow = gy * gw;
       for (let gx = 0; gx < gw; gx++) {
         const idx = gRow + gx;
@@ -119,57 +131,27 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
           if (gy > ay1) ay1 = gy;
           I[idx] = a;
           W[idx] = a * initWaterScale;
-          rendered[idx] = a; // 既に描かれている主線分は増分描画対象外
-          if (!hasBgMix && bgPix[p4 + 3] > 20) {
-            if (Math.abs(bgPix[p4] - cr) > 10 || Math.abs(bgPix[p4 + 1] - cg) > 10 || Math.abs(bgPix[p4 + 2] - cb) > 10) {
-              hasBgMix = true;
-            }
+          rendered[idx] = a;
+        }
+        if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] > 24) {
+          if (Math.abs(bgPix[p4] - cr) > 14 || Math.abs(bgPix[p4 + 1] - cg) > 14 || Math.abs(bgPix[p4 + 2] - cb) > 14) {
+            hasSameLayerMix = true;
           }
         }
         const wx = sx + (gx + 0.5) / scale;
-        const hx = clamp((wx * 0.5) | 0, 0, getPaperHeightW() - 1);
-        capLocal[idx] = getPaperCapData()[hRow + hx];
+        const hx = clamp((wx * 0.5) | 0, 0, pW - 1);
+        capLocal[idx] = capData[hRow + hx];
       }
     }
     if (!anyInk) return;
-
-    let R = null, G = null, B = null, R2 = null, G2 = null, B2 = null;
-    if (hasBgMix) {
-      R = new Float32Array(n);
-      G = new Float32Array(n);
-      B = new Float32Array(n);
-      R2 = new Float32Array(n);
-      G2 = new Float32Array(n);
-      B2 = new Float32Array(n);
-      // 減法混色（幾何平均ベース）で青×黄→緑、朱×藍→紫など濁りの少ない水彩・墨彩の混色を実現
-      for (let idx = 0; idx < n; idx++) {
-        const a = I[idx];
-        if (a <= 0) continue;
-        const p4 = idx * 4;
-        const bgA = bgPix[p4 + 3] / 255;
-        if (bgA > 0.06) {
-          const t = clamp(bgA * (0.42 + waterGain * 0.24), 0, 0.62);
-          const inv = 1 - t;
-          const sr = Math.max(1, cr) / 255, dr = Math.max(1, bgPix[p4]) / 255;
-          const sg = Math.max(1, cg) / 255, dg = Math.max(1, bgPix[p4 + 1]) / 255;
-          const sb = Math.max(1, cb) / 255, db = Math.max(1, bgPix[p4 + 2]) / 255;
-          R[idx] = a * (Math.pow(sr, inv) * Math.pow(dr, t) * 255);
-          G[idx] = a * (Math.pow(sg, inv) * Math.pow(dg, t) * 255);
-          B[idx] = a * (Math.pow(sb, inv) * Math.pow(db, t) * 255);
-        } else {
-          R[idx] = a * cr;
-          G[idx] = a * cg;
-          B[idx] = a * cb;
-        }
-      }
-    }
 
     const outC = document.createElement('canvas');
     outC.width = gw;
     outC.height = gh;
     const outCtx = outC.getContext('2d');
     const outImg = outCtx.createImageData(gw, gh);
-    const totalSteps = Math.min(96, Math.round((24 + waterGain * 48) * clamp(paperAbsorb, 0.55, 2.0)));
+    // ステップ数を最大56に抑えつつ1ステップ流量を最適化して軽快に完了させる
+    const totalSteps = Math.min(56, Math.round((18 + waterGain * 30) * clamp(paperAbsorb, 0.55, 1.9)));
 
     activeWetJobs.push({
       layer,
@@ -178,11 +160,10 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
       ay0: Math.max(1, ay0 - 1),
       ax1: Math.min(gw - 2, ax1 + 1),
       ay1: Math.min(gh - 2, ay1 + 1),
-      hasBgMix,
-      W, I, R, G, B,
+      bgPix: hasSameLayerMix ? bgPix : null,
+      W, I,
       W2: new Float32Array(n),
       I2: new Float32Array(n),
-      R2, G2, B2,
       core,
       rendered,
       capLocal,
@@ -209,13 +190,12 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
     let anyDrawn = false;
     for (let j = activeWetJobs.length - 1; j >= 0; j--) {
       const job = activeWetJobs[j];
-      const { gw, gh, capLocal, core, rendered, outImg, hasBgMix } = job;
-      let { W, I, R, G, B, W2, I2, R2, G2, B2 } = job;
+      const { gw, gh, capLocal, core, rendered, outImg, bgPix } = job;
+      let { W, I, W2, I2 } = job;
 
-      // 1フレームあたり2ステップの毛細管セルラー拡散（単色時はW/Iのみ計算して大幅高速化）
       const sub = 2;
-      const evap = lerp(0.015, 0.0038, clamp(job.waterGain, 0, 1.5) / 1.5) / Math.max(0.55, job.paperAbsorb);
-      const flowRate = (0.29 + job.waterGain * 0.22) * clamp(job.paperAbsorb, 0.65, 1.75);
+      const evap = lerp(0.017, 0.0045, clamp(job.waterGain, 0, 1.5) / 1.5) / Math.max(0.55, job.paperAbsorb);
+      const flowRate = (0.33 + job.waterGain * 0.24) * clamp(job.paperAbsorb, 0.65, 1.75);
       const pigmentMob = 0.86;
 
       const richGlue = clamp((job.density - 0.55) / 0.45, 0, 1);
@@ -229,111 +209,63 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
 
       for (let s = 0; s < sub && job.step < job.totalSteps; s++) {
         job.step++;
-        // 有効矩形を1pxずつ広げ、空白マージンの無駄スキャンを回避
         const xMin = job.ax0, xMax = job.ax1, yMin = job.ay0, yMax = job.ay1;
-        const lwSlow = 1.0 / Math.sqrt(1.0 + (job.step * invTotalSteps) * 3.8);
+        const lwSlow = 1.0 / Math.sqrt(1.0 + (job.step * invTotalSteps) * 3.4);
         const mobNow = pigmentMob * lwSlow * glueMob;
         W2.set(W);
         I2.set(I);
-        if (hasBgMix) {
-          R2.set(R); G2.set(G); B2.set(B);
-          for (let y = yMin; y <= yMax; y++) {
-            const row = y * gw;
-            for (let x = xMin; x <= xMax; x++) {
-              const idx = row + x;
-              const w0 = W[idx];
-              if (w0 <= 0.012) continue;
-              const i0 = I[idx];
-              if (i0 <= 1e-4) continue;
-              const concMob = (i0 / (w0 + 1e-4)) * mobNow;
-              const r0 = R[idx] / i0;
-              const g0 = G[idx] / i0;
-              const b0 = B[idx] / i0;
-              let totalOutW = 0, totalOutI = 0, ni, diff, fW, fI;
 
-              ni = idx + nOff0; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff1; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff2; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff3; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff4; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff5; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff6; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff7; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; R2[ni] += fI * r0; G2[ni] += fI * g0; B2[ni] += fI * b0; totalOutW += fW; totalOutI += fI; }
+        for (let y = yMin; y <= yMax; y++) {
+          const row = y * gw;
+          for (let x = xMin; x <= xMax; x++) {
+            const idx = row + x;
+            const w0 = W[idx];
+            if (w0 <= 0.012) continue;
+            const i0 = I[idx];
+            if (i0 <= 1e-4) continue;
+            const concMob = (i0 / (w0 + 1e-4)) * mobNow;
+            let totalOutW = 0, totalOutI = 0, ni, diff, fW, fI;
 
-              const nextW = W2[idx] - totalOutW - evap;
-              W2[idx] = nextW > 0 ? nextW : 0;
-              const remI = I2[idx] - totalOutI;
-              if (remI > 0) {
-                I2[idx] = remI; R2[idx] = remI * r0; G2[idx] = remI * g0; B2[idx] = remI * b0;
-              } else {
-                I2[idx] = 0; R2[idx] = 0; G2[idx] = 0; B2[idx] = 0;
-              }
-            }
-          }
-          let t;
-          t = R; R = R2; R2 = t;
-          t = G; G = G2; G2 = t;
-          t = B; B = B2; B2 = t;
-        } else {
-          for (let y = yMin; y <= yMax; y++) {
-            const row = y * gw;
-            for (let x = xMin; x <= xMax; x++) {
-              const idx = row + x;
-              const w0 = W[idx];
-              if (w0 <= 0.012) continue;
-              const i0 = I[idx];
-              if (i0 <= 1e-4) continue;
-              const concMob = (i0 / (w0 + 1e-4)) * mobNow;
-              let totalOutW = 0, totalOutI = 0, ni, diff, fW, fI;
+            ni = idx + nOff0; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff1; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff2; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff3; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff4; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff5; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff6; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            ni = idx + nOff7; diff = w0 - W[ni];
+            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
 
-              ni = idx + nOff0; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff1; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff2; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff3; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff4; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff5; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff6; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-              ni = idx + nOff7; diff = w0 - W[ni];
-              if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
-
-              const nextW = W2[idx] - totalOutW - evap;
-              W2[idx] = nextW > 0 ? nextW : 0;
-              const remI = I2[idx] - totalOutI;
-              I2[idx] = remI > 0 ? remI : 0;
-            }
+            const nextW = W2[idx] - totalOutW - evap;
+            W2[idx] = nextW > 0 ? nextW : 0;
+            const remI = I2[idx] - totalOutI;
+            I2[idx] = remI > 0 ? remI : 0;
           }
         }
-        let t;
-        t = W; W = W2; W2 = t;
-        t = I; I = I2; I2 = t;
+        let tmp;
+        tmp = W; W = W2; W2 = tmp;
+        tmp = I; I = I2; I2 = tmp;
         if (job.ax0 > 1) job.ax0--;
         if (job.ay0 > 1) job.ay0--;
         if (job.ax1 < gw - 2) job.ax1++;
         if (job.ay1 < gh - 2) job.ay1++;
       }
-      job.W = W; job.I = I; job.R = R; job.G = G; job.B = B;
-      job.W2 = W2; job.I2 = I2; job.R2 = R2; job.G2 = G2; job.B2 = B2;
+      job.W = W; job.I = I;
+      job.W2 = W2; job.I2 = I2;
 
-      // 主線マスク外の「新しく染み出した増分」のみを量子化ムラなしでレイヤーへ合成
+      // 主線マスク外の「新しく染み出した増分」のみを合成
       const pix = outImg.data;
       let dirty = false;
       const densityScale = clamp(0.22 + job.density * 0.46, 0.22, 0.68) * (0.72 + job.waterGain * 0.95);
-      const isBaseDark = (job.cr * 0.2126 + job.cg * 0.7152 + job.cb * 0.0722) < 95;
+      const baseR = job.cr, baseG = job.cg, baseB = job.cb;
+      const isBaseDark = (baseR * 0.2126 + baseG * 0.7152 + baseB * 0.0722) < 95;
       const outY0 = job.ay0, outY1 = job.ay1, outX0 = job.ax0, outX1 = job.ax1;
 
       for (let y = outY0; y <= outY1; y++) {
@@ -348,7 +280,7 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
           }
           const curI = I[i];
           const delta = curI - rendered[i];
-          if (delta <= 0.002) {
+          if (delta <= 0.0025) {
             pix[p4 + 3] = 0;
             continue;
           }
@@ -361,10 +293,18 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
           const a255 = (alpha * 255) | 0;
           if (a255 >= 1) {
             rendered[i] = curI;
-            const mr = hasBgMix ? (curI > 1e-4 ? R[i] / curI : job.cr) : job.cr;
-            const mg = hasBgMix ? (curI > 1e-4 ? G[i] / curI : job.cg) : job.cg;
-            const mb = hasBgMix ? (curI > 1e-4 ? B[i] / curI : job.cb) : job.cb;
-            const isDarkMix = hasBgMix ? ((mr * 0.2126 + mg * 0.7152 + mb * 0.0722) < 95) : isBaseDark;
+            let mr = baseR, mg = baseG, mb = baseB;
+            // 同一レイヤー上に別色がある場合は高速Kubelka-Munk減法混色（黄+青→緑など）
+            if (bgPix) {
+              const bgA = bgPix[p4 + 3];
+              if (bgA > 20) {
+                const mixT = clamp((bgA / 255) * (0.34 + job.waterGain * 0.16), 0, 0.52);
+                mr = mixPigmentChannel(baseR, bgPix[p4], mixT);
+                mg = mixPigmentChannel(baseG, bgPix[p4 + 1], mixT);
+                mb = mixPigmentChannel(baseB, bgPix[p4 + 2], mixT);
+              }
+            }
+            const isDarkMix = bgPix ? ((mr * 0.2126 + mg * 0.7152 + mb * 0.0722) < 95) : isBaseDark;
             if (isDarkMix && !job.useLight) {
               const conc = clamp(curI / (curW + 0.05), 0, 1);
               const haloShift = clamp((1.0 - conc) * job.waterGain, 0, 1.0);
@@ -390,7 +330,7 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
         lCtx.save();
         lCtx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in lCtx) lCtx.imageSmoothingQuality = 'high';
-        lCtx.globalCompositeOperation = job.useLight ? 'source-over' : 'multiply';
+        lCtx.globalCompositeOperation = (job.useLight || job.bgPix) ? 'source-over' : 'multiply';
         lCtx.globalAlpha = 1.0;
         lCtx.drawImage(job.outC, 0, 0, gw, gh, job.sx, job.sy, job.bw, job.bh);
         lCtx.restore();
@@ -410,11 +350,11 @@ import { clamp, lerp, hexToRgbTuple } from './utils.js';
     }
   }
 
-    return {
-      stopAllWetDiffusion,
-      enqueueWetDiffusion,
-      stepWetDiffusion,
-    };
-  }
+  return {
+    stopAllWetDiffusion,
+    enqueueWetDiffusion,
+    stepWetDiffusion,
+  };
+}
 
 export { createWetDiffusionEngine };

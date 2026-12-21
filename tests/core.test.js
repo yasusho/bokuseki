@@ -36,4 +36,9 @@ unsub();
 bus.emit('ping', 2);
 assert.deepStrictEqual(seen, [1]);
 
+
+// Kubelka-Munk subtractive pigment mixing (Yellow + Blue -> Green)
+const [gr, gg, gb] = U.mixPigmentRgb(201, 149, 59, 33, 70, 110, 0.5); // 黄土 + 藍
+assert.ok(gg > gr && gg > gb, `expected green-dominant mix, got rgb(${gr},${gg},${gb})`);
+
 console.log('core.test.js PASS (utils / spline / pressure)');
