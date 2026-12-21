@@ -53,6 +53,18 @@ import { clamp } from './utils.js';
       const dx = (sw - dw) * 0.5;
       const dy = (sh - dh) * 0.5;
       paperCtx.drawImage(builtinImg, dx, dy, dw, dh);
+      // テクスチャ画像内の微細な継ぎ目・格子ムラを、低不透明度の反転オーバーレイ＋紙地ベールで自然に均す
+      paperCtx.save();
+      paperCtx.globalAlpha = 0.22;
+      paperCtx.translate(sw, sh);
+      paperCtx.scale(-1, -1);
+      paperCtx.drawImage(builtinImg, dx, dy, dw, dh);
+      paperCtx.restore();
+      paperCtx.save();
+      paperCtx.globalAlpha = 0.18;
+      paperCtx.fillStyle = paper.bg;
+      paperCtx.fillRect(0, 0, sw, sh);
+      paperCtx.restore();
 
       paperCtx.save();
       if (state.customBg) {

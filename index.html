@@ -316,7 +316,8 @@
       </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
-    <div id="hairPopover" style="display:flex;flex-direction:column;gap:8px;">
+    <div id="hairPopover" style="display:flex;flex-direction:column;gap:6px;">
+      <span class="popover-mini-lbl" id="lblHairStiff">穂先の硬さ</span>
       <div class="choice-grid-3">
         <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
@@ -329,12 +330,13 @@
         </button>
       </div>
       <div class="analog-slider-row">
-        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="筆の柔らかさ"/>
+        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="穂先の硬さ"/>
         <span id="hairSoftnessVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
       </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
-    <div id="tipPopover" style="display:flex;flex-direction:column;gap:8px;">
+    <div id="tipPopover" style="display:flex;flex-direction:column;gap:6px;">
+      <span class="popover-mini-lbl" id="lblTipLen">穂先の長さ</span>
       <div class="choice-grid-3">
         <button class="choice-card tip-len-btn" type="button" data-tiplen="short" title="短鋒" aria-label="短鋒">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/tip-short.svg');"></span>
@@ -352,10 +354,15 @@
       </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
-    <div class="analog-slider-row" title="筆割れ（双筆・三つ割れのしやすさ）">
-      <span class="ico ico-mask" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;opacity:0.85;--ico-url:url('assets/icons/split-hair.svg');"></span>
-      <input id="splitSlider" type="range" min="0" max="100" step="1" value="50" aria-label="筆割れのしやすさ"/>
-      <span id="splitStrengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
+    <div style="display:flex;flex-direction:column;gap:5px;" title="筆割れ（双筆・三つ割れのしやすさ）">
+      <div style="display:flex;align-items:center;gap:5px;">
+        <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.8;--ico-url:url('assets/icons/split-hair.svg');"></span>
+        <span class="popover-mini-lbl" id="lblSplitEase">毛先の割れやすさ</span>
+      </div>
+      <div class="analog-slider-row">
+        <input id="splitSlider" type="range" min="0" max="100" step="1" value="50" aria-label="毛先の割れやすさ"/>
+        <span id="splitStrengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
+      </div>
     </div>
   </div>
 
@@ -590,10 +597,13 @@
             <span class="ico ico-mask" style="width:12px;height:12px;--ico-url:url('assets/icons/share-url.svg');"></span>
           </button>
           <span style="flex:1;"></span>
-          <label class="metallic-toggle" title="金彩・銀彩（金泥・銀泥のメタリック質感を有効化）">
+          <label class="metallic-toggle" id="lblMetallicToggle" title="箔（メタリック質感）" aria-label="箔">
             <input id="metallicToggle" type="checkbox" />
-            <span class="metallic-dot" aria-hidden="true"></span>
-            <span>金彩・銀彩</span>
+            <svg class="metallic-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2.6" y="3.2" width="7.8" height="7.8" rx="0.8" fill="none" stroke="currentColor" stroke-width="1.3"/>
+              <rect x="6.4" y="6.2" width="7.2" height="7.2" rx="0.8" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+            <span id="metallicToggleText">箔</span>
           </label>
         </div>
         <div class="row" style="gap:6px;margin-top:6px;">

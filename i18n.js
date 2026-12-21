@@ -18,7 +18,11 @@
       rackTip_kana: '仮名（3）— 狼毫・長鋒・繊細 18px',
       rackTip_tenrei: '篆隷（4）— 羊毫・短鋒・均質 44px',
       hair_langhao: '狼毫（硬）', hair_jianhao: '兼毫（中）', hair_yanghao: '羊毫（柔）',
+      hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
+      tipLbl_short: '短鋒', tipLbl_medium: '中鋒', tipLbl_long: '長鋒',
+      lblHairStiff: '穂先の硬さ', lblTipLen: '穂先の長さ', lblSplitEase: '毛先の割れやすさ',
+      metallicToggleText: '箔', metallicTip: '箔（メタリック質感）',
       splitTip: '筆割れ（双筆・三つ割れのしやすさ）', sheenTip: '光沢（左：松煙墨・しっとり／右：油煙墨・テカテカ）',
       infInkTip: '常に潤筆（墨切れしない）', resetPalTip: 'パレットを初期色に戻す',
       tabLayers: 'レイヤー', tabSettings: '設定',
@@ -92,7 +96,11 @@
       rackTip_kana: 'Kana (3) — Wolf / Long / 18px',
       rackTip_tenrei: 'Seal (4) — Goat / Short / 44px',
       hair_langhao: 'Wolf Hair (Stiff)', hair_jianhao: 'Mixed Hair (Med)', hair_yanghao: 'Goat Hair (Soft)',
+      hairLbl_langhao: 'Wolf', hairLbl_jianhao: 'Mixed', hairLbl_yanghao: 'Goat',
       tip_short: 'Short Tip', tip_medium: 'Medium Tip', tip_long: 'Long Tip',
+      tipLbl_short: 'Short', tipLbl_medium: 'Medium', tipLbl_long: 'Long',
+      lblHairStiff: 'Tip Stiffness', lblTipLen: 'Tip Length', lblSplitEase: 'Bristle Split',
+      metallicToggleText: 'Foil', metallicTip: 'Foil (Metallic sheen)',
       splitTip: 'Bristle Split', sheenTip: 'Gloss (left: pine-soot, matte / right: oil-soot, glossy)',
       infInkTip: 'Infinite Ink (No dry-out)', resetPalTip: 'Reset palette to defaults',
       tabLayers: 'Layers', tabSettings: 'Settings',
@@ -166,7 +174,11 @@
       rackTip_kana: '假名（3）— 狼毫・長鋒・18px',
       rackTip_tenrei: '篆隸（4）— 羊毫・短鋒・44px',
       hair_langhao: '狼毫（硬）', hair_jianhao: '兼毫（中）', hair_yanghao: '羊毫（柔）',
+      hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
+      tipLbl_short: '短鋒', tipLbl_medium: '中鋒', tipLbl_long: '長鋒',
+      lblHairStiff: '筆鋒硬度', lblTipLen: '筆鋒長度', lblSplitEase: '分叉易度',
+      metallicToggleText: '箔', metallicTip: '箔（金屬光澤）',
       splitTip: '分叉（雙筆・飛白易度）', sheenTip: '墨澤（左：松煙墨・潤澤／右：油煙墨・光亮）',
       infInkTip: '常潤（不枯墨）', resetPalTip: '重置調色盤為默認色',
       tabLayers: '圖層', tabSettings: '設定',
@@ -240,7 +252,11 @@
       rackTip_kana: '假名（3）— 狼毫・长锋・18px',
       rackTip_tenrei: '篆隶（4）— 羊毫・短锋・44px',
       hair_langhao: '狼毫（硬）', hair_jianhao: '兼毫（中）', hair_yanghao: '羊毫（柔）',
+      hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短锋', tip_medium: '中锋', tip_long: '长锋',
+      tipLbl_short: '短锋', tipLbl_medium: '中锋', tipLbl_long: '长锋',
+      lblHairStiff: '笔锋硬度', lblTipLen: '笔锋长度', lblSplitEase: '分叉易度',
+      metallicToggleText: '箔', metallicTip: '箔（金属光泽）',
       splitTip: '分叉（双笔・飞白易度）', sheenTip: '墨泽（左：松烟墨・润泽／右：油烟墨・光亮）',
       infInkTip: '常润（不枯墨）', resetPalTip: '重置调色盘为默认色',
       tabLayers: '图层', tabSettings: '设置',
@@ -424,11 +440,17 @@
     setSelTip('#tipPopover [data-tiplen="long"]', 'tip_long');
     setSelTip('#splitSlider', 'splitTip');
     setSelTip('#sheenSlider', 'sheenTip');
+    setTip('lblMetallicToggle', 'metallicTip');
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const k = el.getAttribute('data-i18n');
+      if (k && d[k]) el.textContent = d[k];
+    });
     const infLbl = document.querySelector('label[for="infiniteInk"]');
     if (infLbl && d.infInkTip) { infLbl.title = d.infInkTip; infLbl.setAttribute('aria-label', d.infInkTip); }
 
     ['tabLayers', 'tabSettings',
      'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
+     'lblHairStiff', 'lblTipLen', 'lblSplitEase', 'metallicToggleText',
      'btnExportPreset', 'btnImportPreset', 'btnCalTilt', 'btnResetTilt',
      'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
      'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',

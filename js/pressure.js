@@ -38,7 +38,7 @@ import { clamp, lerp } from './utils.js';
   function createPseudoState(x, y, tSec, isMouse) {
     return {
       lastX: x, lastY: y, lastT: tSec, startT: tSec,
-      smoothP: isMouse ? 0.50 : 0.48,
+      smoothP: isMouse ? 0.28 : 0.26,
       smoothSpeed: 0, prevSpeed: 0,
       prevUx: 0, prevUy: 0, hasDir: false,
       turnBoost: 0

@@ -162,60 +162,102 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   const strokeCompCtx = strokeCompCanvas.getContext('2d');
   const sheenBufCanvas = document.createElement('canvas');
   const sheenBufCtx = sheenBufCanvas.getContext('2d');
-  let _metallicGoldPat = null;
-  let _metallicSilverPat = null;
-  function getMetallicPattern(ctx, isGold) {
-    if (isGold && _metallicGoldPat) return _metallicGoldPat;
-    if (!isGold && _metallicSilverPat) return _metallicSilverPat;
+  const _metallicPatCache = new Map();
+  function getMetallicPattern(ctx, hexColor) {
+    const key = String(hexColor || '#CFA034').toLowerCase();
+    if (_metallicPatCache.has(key)) return _metallicPatCache.get(key);
     const sz = 256;
     const c = document.createElement('canvas');
     c.width = sz;
     c.height = sz;
     const x = c.getContext('2d');
     if (!x) return null;
-    // 1) 縞模様（ワードアート風）を避け、金泥・銀泥らしい穏やかな雲状のムラ（面の色調変化）を敷く
-    x.fillStyle = isGold ? '#B8913E' : '#9CA3AC';
+
+    const [br0, bg0, bb0] = hexToRgbTuple(hexColor || '#CFA034');
+    const lum = 0.299 * br0 + 0.587 * bg0 + 0.114 * bb0;
+    // 極端に暗い色（黒など）はガンメタル箔としてわずかに持ち上げる
+    const lift = lum < 55 ? (55 - lum) * 0.62 : 0;
+    const br = Math.min(255, Math.round(br0 + lift));
+    const bg = Math.min(255, Math.round(bg0 + lift));
+    const bb = Math.min(255, Math.round(bb0 + lift));
+    const isWarm = (br > bb + 18);
+    const mixRgb = (r1, g1, b1, r2, g2, b2, t) => [
+      Math.round(r1 + (r2 - r1) * t),
+      Math.round(g1 + (g2 - g1) * t),
+      Math.round(b1 + (b2 - b1) * t)
+    ];
+    const [hr, hg, hb] = isWarm ? mixRgb(br, bg, bb, 255, 242, 186, 0.72) : mixRgb(br, bg, bb, 255, 255, 255, 0.74);
+    const [sr, sg, sb] = isWarm ? mixRgb(br, bg, bb, 255, 248, 210, 0.90) : [255, 255, 255];
+    const [mr, mg, mb] = mixRgb(br, bg, bb, 255, 255, 255, 0.44);
+    const [dr, dg, db] = [Math.round(br * 0.46), Math.round(bg * 0.42), Math.round(bb * 0.44)];
+
+    // 1) ベース塗り
+    x.fillStyle = `rgb(${br},${bg},${bb})`;
     x.fillRect(0, 0, sz, sz);
-    let seed = isGold ? 2027 : 7202;
+
+    // トーラス（上下左右ラップ）描画ヘルパー → タイル境界の四角い切れ目を完全にゼロにする
+    const drawWrappedRadial = (gx, gy, gr, r, g, b, alpha) => {
+      for (let ox = -sz; ox <= sz; ox += sz) {
+        const cx = gx + ox;
+        if (cx + gr < 0 || cx - gr > sz) continue;
+        for (let oy = -sz; oy <= sz; oy += sz) {
+          const cy = gy + oy;
+          if (cy + gr < 0 || cy - gr > sz) continue;
+          const rg = x.createRadialGradient(cx, cy, 0, cx, cy, gr);
+          rg.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
+          rg.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          x.fillStyle = rg;
+          x.fillRect(cx - gr, cy - gr, gr * 2, gr * 2);
+        }
+      }
+    };
+
+    let seed = ((br * 73856093) ^ (bg * 19349663) ^ (bb * 83492791)) >>> 0;
+    if (seed === 0) seed = 2027;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    for (let i = 0; i < 42; i++) {
+
+    // 2) シームレスな雲状メタリック陰影（色箔・金箔・銀箔すべての色相に対応）
+    for (let i = 0; i < 46; i++) {
       const gx = rnd() * sz;
       const gy = rnd() * sz;
-      const gr = 28 + rnd() * 56;
-      const bright = rnd() > 0.45;
-      const rg = x.createRadialGradient(gx, gy, 0, gx, gy, gr);
-      if (isGold) {
-        rg.addColorStop(0, bright ? 'rgba(238,208,132,0.22)' : 'rgba(116,84,24,0.18)');
-        rg.addColorStop(1, 'rgba(184,145,62,0)');
+      const gr = 26 + rnd() * 54;
+      const bright = rnd() > 0.42;
+      if (bright) {
+        drawWrappedRadial(gx, gy, gr, hr, hg, hb, 0.42);
       } else {
-        rg.addColorStop(0, bright ? 'rgba(236,242,248,0.24)' : 'rgba(84,92,102,0.18)');
-        rg.addColorStop(1, 'rgba(156,163,172,0)');
+        drawWrappedRadial(gx, gy, gr, dr, dg, db, 0.30);
       }
-      x.fillStyle = rg;
-      x.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
     }
-    // 2) 紙面に沈む微細な泥粒子（大部分は穏やかな光沢、ごく一部だけ繊細にきらめく）
-    for (let i = 0; i < 900; i++) {
+
+    // 3) シームレスな微細箔・マイカ粒子（赤箔・緑箔・藍箔・金銀すべてできらめく）
+    for (let i = 0; i < 1100; i++) {
       const px = rnd() * sz;
       const py = rnd() * sz;
-      const r = 0.4 + rnd() * 0.85;
+      const r = 0.55 + rnd() * 1.1;
       const spark = rnd();
-      if (spark > 0.96) {
-        x.globalAlpha = 0.36 + rnd() * 0.28;
-        x.fillStyle = isGold ? '#FFF4CE' : '#F8FBFF';
-      } else if (spark > 0.55) {
-        x.globalAlpha = 0.10 + rnd() * 0.14;
-        x.fillStyle = isGold ? '#E5C470' : '#D5DCE4';
+      if (spark > 0.90) {
+        x.globalAlpha = 0.62 + rnd() * 0.34;
+        x.fillStyle = `rgb(${sr},${sg},${sb})`;
+      } else if (spark > 0.48) {
+        x.globalAlpha = 0.20 + rnd() * 0.24;
+        x.fillStyle = `rgb(${mr},${mg},${mb})`;
       } else {
-        x.globalAlpha = 0.08 + rnd() * 0.12;
-        x.fillStyle = isGold ? '#7D5B1C' : '#646C76';
+        x.globalAlpha = 0.14 + rnd() * 0.18;
+        x.fillStyle = `rgb(${dr},${dg},${db})`;
       }
       x.fillRect(px, py, r, r);
+      if (px + r > sz) x.fillRect(px - sz, py, r, r);
+      if (py + r > sz) x.fillRect(px, py - sz, r, r);
+      if (px + r > sz && py + r > sz) x.fillRect(px - sz, py - sz, r, r);
     }
     x.globalAlpha = 1.0;
+
     const pat = ctx.createPattern(c, 'repeat');
-    if (isGold) _metallicGoldPat = pat;
-    else _metallicSilverPat = pat;
+    if (_metallicPatCache.size >= 24) {
+      const firstKey = _metallicPatCache.keys().next().value;
+      _metallicPatCache.delete(firstKey);
+    }
+    _metallicPatCache.set(key, pat);
     return pat;
   }
   const strokeMaskCanvas = document.createElement('canvas');
@@ -418,23 +460,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         }
 
         if (isMetallic) {
-          // 金彩・銀彩：選択色の個性を残しつつ、金泥・銀泥の雲状ムラ＆微細粒子を穏やかに馴染ませる
-          const pat = getMetallicPattern(strokeCompCtx, isGold);
+          // 箔（全色対応・シームレス）：選択色そのものを基調にきらめく色箔を重ねる
+          const pat = getMetallicPattern(strokeCompCtx, state.color);
           if (pat) {
             strokeCompCtx.globalCompositeOperation = 'source-atop';
-            strokeCompCtx.globalAlpha = clamp(0.42 + sheenG * 0.30, 0.42, 0.72);
-            strokeCompCtx.fillStyle = pat;
-            strokeCompCtx.fillRect(0, 0, w, h);
-
-            // ごく軽いソフトライトで金属の奥行きだけ足す
-            strokeCompCtx.globalCompositeOperation = 'soft-light';
-            strokeCompCtx.globalAlpha = clamp(0.28 + sheenG * 0.24, 0.28, 0.52);
+            strokeCompCtx.globalAlpha = clamp(0.76 + sheenG * 0.20, 0.76, 0.96);
             strokeCompCtx.fillStyle = pat;
             strokeCompCtx.fillRect(0, 0, w, h);
           }
 
-          // 極細・低主張のやわらかい縁ハイライト（プラスチック感を出さない程度に留める）
-          const shift = lerp(1.6, 3.0, clamp(0.4 + sheenG * 0.6, 0.4, 1.0));
+          // 箔の縁にだけ軽く光が返るハイライト（1パス）
+          const shift = lerp(1.6, 2.8, clamp(0.4 + sheenG * 0.6, 0.4, 1.0));
           sheenBufCtx.save();
           sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
           sheenBufCtx.clearRect(0, 0, w, h);
@@ -444,23 +480,22 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           sheenBufCtx.globalCompositeOperation = 'destination-out';
           sheenBufCtx.drawImage(strokeCanvas, shift, shift);
           sheenBufCtx.globalCompositeOperation = 'source-in';
-          sheenBufCtx.fillStyle = isGold ? '#FFF0C2' : '#EEF4FA';
+          const isWarmRim = (cr > cb + 18);
+          sheenBufCtx.fillStyle = isWarmRim ? '#FFF6CC' : '#FFFFFF';
           sheenBufCtx.fillRect(0, 0, w, h);
           sheenBufCtx.restore();
 
           strokeCompCtx.globalCompositeOperation = 'source-atop';
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.26, 0, 0.28);
-          strokeCompCtx.drawImage(sheenBufCanvas, 1.4, 1.4);
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.34, 0, 0.36);
+          strokeCompCtx.drawImage(sheenBufCanvas, 1.2, 1.2);
         } else {
-          // つややかな墨（油煙墨）：
-          // 1) まず濡れた漆黒の芯をわずかに締めて「深い照り」の土台を作る
+          // つややかな墨（油煙墨）：軽量＆大人しい濡れ照り（ctx.filter:blurを使わず60fpsを維持）
           strokeCompCtx.globalCompositeOperation = 'source-atop';
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.28, 0, 0.28);
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.22, 0, 0.22);
           strokeCompCtx.fillStyle = state.color;
           strokeCompCtx.fillRect(0, 0, w, h);
 
-          // 2) 白フチに見えないよう内側にぼかした柔らかいシルク状の光沢（blur + 低〜中アルファ）
-          const shift = lerp(2.2, 4.4, glossT);
+          const shift = lerp(2.2, 4.2, glossT);
           sheenBufCtx.save();
           sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
           sheenBufCtx.clearRect(0, 0, w, h);
@@ -471,23 +506,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           sheenBufCtx.drawImage(strokeCanvas, shift, shift);
           sheenBufCtx.globalCompositeOperation = 'source-in';
           const isWarm = (cr > cb + 35);
-          sheenBufCtx.fillStyle = isWarm ? '#F7E7CE' : '#C9D6EC';
+          sheenBufCtx.fillStyle = isWarm ? '#E9DAC2' : '#BAC7DE';
           sheenBufCtx.fillRect(0, 0, w, h);
           sheenBufCtx.restore();
 
           strokeCompCtx.globalCompositeOperation = 'source-atop';
-          strokeCompCtx.save();
-          if ('filter' in strokeCompCtx) {
-            strokeCompCtx.filter = `blur(${lerp(1.2, 2.6, glossT).toFixed(1)}px)`;
-          }
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.34, 0, 0.36);
-          strokeCompCtx.drawImage(sheenBufCanvas, 2.0, 2.0);
-          strokeCompCtx.restore();
-
-          // 3) 最も厚い部分だけに細く上品なハイライトの芯をそっと乗せる
-          strokeCompCtx.globalCompositeOperation = 'source-atop';
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.20, 0, 0.22);
-          strokeCompCtx.drawImage(sheenBufCanvas, 1.5, 1.5);
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.14, 0, 0.16);
+          strokeCompCtx.drawImage(sheenBufCanvas, 2.2, 2.2);
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.10, 0, 0.12);
+          strokeCompCtx.drawImage(sheenBufCanvas, 1.4, 1.4);
         }
       }
     }
@@ -916,7 +943,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         canvas: cloneCanvas(l.canvas),
         vectorStrokes: (l.vectorStrokes || []).slice(),
         paletteColor: l.paletteColor || null,
-        paletteIdx: l.paletteIdx != null ? l.paletteIdx : 0
+        paletteIdx: l.isSeal ? null : (l.paletteIdx != null ? l.paletteIdx : 0),
+        isSeal: !!l.isSeal,
+        hasInk: !!l.hasInk
       }))
     };
   }
@@ -970,7 +999,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         ctx: c.getContext('2d'),
         vectorStrokes: (s.vectorStrokes || []).slice(),
         paletteColor: s.paletteColor || null,
-        paletteIdx: s.paletteIdx != null ? s.paletteIdx : 0
+        paletteIdx: s.isSeal ? null : (s.paletteIdx != null ? s.paletteIdx : 0),
+        isSeal: !!s.isSeal,
+        hasInk: !!s.hasInk
       };
     });
     buildBrushTipAtlas(state.color);
@@ -1012,6 +1043,73 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   let draggedLayerId = null;
 
+  let _layerColorPop = null;
+  function closeLayerColorPop() {
+    if (_layerColorPop && _layerColorPop.parentNode) {
+      _layerColorPop.parentNode.removeChild(_layerColorPop);
+    }
+    _layerColorPop = null;
+  }
+  function isAutoLayerName(name) {
+    if (!name) return true;
+    if (/^紙層 \d+$/.test(name) || /^レイヤー \d+$/.test(name) || /^墨層 \d+$/.test(name)) return true;
+    return COLORS.some(c => {
+      const n = c && c.name;
+      return n && (name === n || name.startsWith(n + ' '));
+    });
+  }
+  function openLayerColorPop(layer, anchorEl) {
+    if (!layer || layer.isSeal) return;
+    if (_layerColorPop && _layerColorPop._layerId === layer.id) {
+      closeLayerColorPop();
+      return;
+    }
+    closeLayerColorPop();
+    const pop = document.createElement('div');
+    pop.id = 'layerColorPop';
+    pop.className = 'layer-color-pop';
+    pop._layerId = layer.id;
+    pop.onpointerdown = (ev) => ev.stopPropagation();
+    pop.onclick = (ev) => ev.stopPropagation();
+    COLORS.forEach((slot, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'layer-color-pop-sw' + ((layer.paletteIdx != null ? layer.paletteIdx : 0) === idx ? ' active' : '');
+      b.style.background = slot.hex;
+      b.title = slot.name || `色 ${idx + 1}`;
+      b.setAttribute('aria-label', slot.name || `色 ${idx + 1}`);
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        pushHistory(true);
+        layer.paletteIdx = idx;
+        layer.paletteColor = slot.hex;
+        if (isAutoLayerName(layer.name)) {
+          const baseName = slot.name || `色 ${idx + 1}`;
+          const others = state.layers.filter(x => x.id !== layer.id && !x.isSeal && (x.paletteIdx != null ? x.paletteIdx : 0) === idx).length;
+          layer.name = others > 0 ? `${baseName} ${others + 1}` : baseName;
+        }
+        recolorLayerCanvas(layer, slot.hex);
+        closeLayerColorPop();
+        renderLayerList();
+        compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
+      };
+      pop.appendChild(b);
+    });
+    document.body.appendChild(pop);
+    const rect = anchorEl.getBoundingClientRect();
+    const pw = pop.offsetWidth || 168;
+    const ph = pop.offsetHeight || 56;
+    const left = Math.min(window.innerWidth - pw - 8, Math.max(8, rect.right + 8));
+    const top = Math.min(window.innerHeight - ph - 8, Math.max(8, rect.top - 8));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    _layerColorPop = pop;
+  }
+  window.addEventListener('pointerdown', (e) => {
+    if (_layerColorPop && !_layerColorPop.contains(e.target)) closeLayerColorPop();
+  });
+
   function renderLayerList() {
     if (!el.layerList) return;
     el.layerList.innerHTML = '';
@@ -1026,7 +1124,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     for (let i = total - 1; i >= 0; i--) {
       const l = state.layers[i];
-      const slotHexForRow = (COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color;
+      const slotHexForRow = l.isSeal
+        ? '#B83227'
+        : ((COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color);
       const item = document.createElement('div');
       item.className = 'layer-item'
         + (l.id === state.activeLayerId ? ' active' : '')
@@ -1212,9 +1312,22 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         textCol.appendChild(meta);
       }
 
-      const colorDot = document.createElement('span');
-      colorDot.className = 'layer-color-dot';
-      colorDot.style.background = slotHexForRow;
+      const colorDot = document.createElement(l.isSeal ? 'span' : 'button');
+      colorDot.className = 'layer-color-dot' + (l.isSeal ? ' is-seal' : '');
+      if (l.isSeal) {
+        colorDot.style.background = '#B83227';
+        colorDot.title = '落款（独立）';
+      } else {
+        colorDot.type = 'button';
+        colorDot.style.background = slotHexForRow;
+        colorDot.title = 'このレイヤーの色を変更';
+        colorDot.setAttribute('aria-label', 'このレイヤーの色を変更');
+        colorDot.onpointerdown = (e) => e.stopPropagation();
+        colorDot.onclick = (e) => {
+          e.stopPropagation();
+          openLayerColorPop(l, colorDot);
+        };
+      }
       const moveWrap = document.createElement('div');
       moveWrap.className = 'layer-move-btns';
       const mkMove = (dir) => {
@@ -1542,7 +1655,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const speedFactor = clamp(1.10 - speed / 3600, 0.68, 1.10);
     // 大筆でも弱筆圧では鋭い穂先（細い線）を保ち、押し込むほど非線形に筆腹が開く
     const sizeNorm = clamp((state.brushSize - 20) / 140, 0, 1);
-    const tipFloor = clamp((1.2 + Math.pow(state.brushSize / 36, 0.42) * 1.9) * lerp(0.75, 1.55, state.hairSoftness), 1.0, 8.5);
+    const tipFloor = clamp((1.0 + Math.pow(state.brushSize / 36, 0.42) * 1.5) * lerp(0.75, 1.15, state.hairSoftness), 0.9, 5.5);
     const bellyExp = lerp(0.88, 1.48, sizeNorm) * lerp(0.82, 1.32, state.hairSoftness);
     const pResp = Math.pow(pCurve, bellyExp);
     const maxWidth = state.brushSize * hair.maxW * tip.rangeScale;
@@ -1820,7 +1933,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const overlapExp = lerp(0.115, 0.32, richInk * (1.0 - clamp((water - 0.85) / 0.65, 0, 0.45)));
     const isEntryDab = (distFromStart === 0 && speed === 0);
     const baseAlpha = isEntryDab
-      ? clamp(targetOpacity * lerp(0.92, 1.0, richInk), 0.0, 0.98)
+      ? clamp(targetOpacity * lerp(0.45, 0.96, clamp(press, 0, 1)), 0.0, 0.96)
       : clamp(1.0 - Math.pow(1.0 - targetOpacity, overlapExp), 0.0, 0.98);
     if (baseAlpha < 0.008) {
       return;
@@ -2885,14 +2998,57 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       applyWaterBrush(getActiveLayer(), pt);
       scheduleDisplay(false);
     } else if (state.tool === 'seal') {
-      pushHistory(false);
-      stampRakkanSeal(getActiveLayer(), pt.x, pt.y);
+      // 落款は専用の独立レイヤー（「落款」）へ自動押印し、本文の色版替えと混ぜない
+      let sealLayer = state.layers.find(l => l.isSeal);
+      const createdSeal = !sealLayer;
+      pushHistory(createdSeal);
+      if (!sealLayer) {
+        sealLayer = createLayer('落款');
+        sealLayer.isSeal = true;
+        sealLayer.paletteIdx = null;
+        sealLayer.paletteColor = null;
+        sealLayer.blend = 'source-over';
+        sealLayer.opacity = 1.0;
+        state.layers.push(sealLayer);
+      }
+      stampRakkanSeal(sealLayer, pt.x, pt.y);
+      sealLayer.hasInk = true;
       renderLayerList();
       compositeDisplay(false);
       drawing = false;
       activePointerId = null;
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
       showToast('落款を押印しました');
     } else {
+      // 描画開始時のレイジー層管理：
+      // ・別色の層（または落款層）の上に描くときだけ新レイヤーを上に作る（黒→赤→黒の重なりを自然に保つ）
+      // ・スウォッチをクリックして色を試すだけでは空レイヤーは増殖しない
+      const curActive = getActiveLayer();
+      const curIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
+      const curHex = (COLORS[curIdx] && COLORS[curIdx].hex) || state.color;
+      const curBaseName = (COLORS[curIdx] && COLORS[curIdx].name) ? COLORS[curIdx].name : `色 ${curIdx + 1}`;
+      const isActiveEmpty = curActive && !curActive.isSeal && !curActive.hasInk && (!curActive.vectorStrokes || curActive.vectorStrokes.length === 0);
+      if (curActive && isActiveEmpty) {
+        curActive.paletteIdx = curIdx;
+        curActive.paletteColor = curHex;
+        if (isAutoLayerName(curActive.name)) {
+          const others = state.layers.filter(l => l.id !== curActive.id && !l.isSeal && (l.paletteIdx != null ? l.paletteIdx : 0) === curIdx).length;
+          curActive.name = others > 0 ? `${curBaseName} ${others + 1}` : curBaseName;
+        }
+        renderLayerList();
+      } else if (!curActive || curActive.isSeal || (curActive.paletteIdx != null ? curActive.paletteIdx : 0) !== curIdx) {
+        pushHistory(true);
+        const sameCount = state.layers.filter(l => !l.isSeal && (l.paletteIdx != null ? l.paletteIdx : 0) === curIdx).length;
+        const nextL = createLayer(sameCount > 0 ? `${curBaseName} ${sameCount + 1}` : curBaseName);
+        nextL.paletteIdx = curIdx;
+        nextL.paletteColor = curHex;
+        nextL.hasInk = false;
+        const activePos = curActive ? state.layers.findIndex(x => x.id === curActive.id) : -1;
+        const insertAt = activePos >= 0 ? activePos + 1 : state.layers.length;
+        state.layers.splice(insertAt, 0, nextL);
+        state.activeLayerId = nextL.id;
+        renderLayerList();
+      }
       if (!state.infiniteInk && state.bellyInk <= 0.02) {
         showToast('墨が切れました（R / 硯ボタンで墨つぎ）');
       }
@@ -3174,6 +3330,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     COLORS[idx].hex = newHex;
     syncSwatchGridUI();
     for (const l of state.layers) {
+      if (l.isSeal) continue;
       const lp = l.paletteIdx != null ? l.paletteIdx : 0;
       if (lp === idx) {
         recolorLayerCanvas(l, newHex);
@@ -3203,48 +3360,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     syncSwatchGridUI();
     updateColorHeader(hex, COLORS[idx].name);
     if (fromUser) {
-      if (state.linkedPalette) {
-        // アクティブ層が空（まだ描いていない）なら新規レイヤーを増やさずその層の色を切り替え、
-        // 既に描画済みなら別色の新規レイヤーを上に作る
-        const activeLayer = getActiveLayer();
-        const activeIsEmpty = activeLayer && !activeLayer.hasInk && (!activeLayer.vectorStrokes || activeLayer.vectorStrokes.length === 0);
-        const topLayer = state.layers[state.layers.length - 1];
-        const topSlot = topLayer ? (topLayer.paletteIdx != null ? topLayer.paletteIdx : 0) : -1;
-        const sameLayers = state.layers.filter(l => (l.paletteIdx != null ? l.paletteIdx : 0) === idx);
-        const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
-        let target = null;
-        if (activeIsEmpty) {
-          target = activeLayer;
-          target.paletteIdx = idx;
-          target.paletteColor = hex;
-          const othersSame = sameLayers.filter(l => l.id !== target.id).length;
-          target.name = othersSame > 0 ? `${baseName} ${othersSame + 1}` : baseName;
-        } else if (topLayer && topSlot === idx) {
-          target = topLayer;
-        } else {
-          pushHistory(true);
-          const nextNum = sameLayers.length + 1;
-          const slotName = sameLayers.length > 0 ? `${baseName} ${nextNum}` : baseName;
-          target = createLayer(slotName);
-          target.paletteIdx = idx;
-          target.paletteColor = hex;
-          target.hasInk = false;
-          state.layers.push(target);
+      // 色を選ぶだけでは空レイヤーを増殖させない（描画開始時に必要なら自動で新レイヤーを上に作る）
+      const activeLayer = getActiveLayer();
+      const activeIsEmpty = activeLayer && !activeLayer.isSeal && !activeLayer.hasInk && (!activeLayer.vectorStrokes || activeLayer.vectorStrokes.length === 0);
+      if (activeIsEmpty) {
+        activeLayer.paletteIdx = idx;
+        activeLayer.paletteColor = hex;
+        if (isAutoLayerName(activeLayer.name)) {
+          const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
+          const others = state.layers.filter(l => l.id !== activeLayer.id && !l.isSeal && (l.paletteIdx != null ? l.paletteIdx : 0) === idx).length;
+          activeLayer.name = others > 0 ? `${baseName} ${others + 1}` : baseName;
         }
-        state.activeLayerId = target.id;
-        compositeDisplay(false);
         renderLayerList();
         if (typeof scheduleAutosave === 'function') scheduleAutosave();
-      } else {
-        const active = getActiveLayer();
-        if (active) {
-          pushHistory(true);
-          active.paletteIdx = idx;
-          recolorLayerCanvas(active, hex);
-          compositeDisplay(false);
-          renderLayerList();
-          if (typeof scheduleAutosave === 'function') scheduleAutosave();
-        }
       }
     }
     bus.emit('brush:changed');
@@ -3574,7 +3702,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           colors: COLORS.map(c => c.hex),
           layers: state.layers.map(l => ({
             name: l.name, visible: l.visible, opacity: l.opacity,
-            blend: l.blend || 'source-over', paletteIdx: l.paletteIdx ?? 0,
+            blend: l.blend || 'source-over',
+            isSeal: !!l.isSeal,
+            paletteIdx: l.isSeal ? null : (l.paletteIdx ?? 0),
             data: l.canvas.toDataURL('image/png'),
             vectorStrokes: Array.isArray(l.vectorStrokes) ? l.vectorStrokes.slice() : []
           }))
@@ -3616,13 +3746,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const c = document.createElement('canvas');
       c.width = state.sheetW; c.height = state.sheetH;
       const cx = c.getContext('2d');
+      const isSeal = !!ld.isSeal;
       restored[idx] = {
         id: 'restored_' + idx + '_' + Date.now(),
         name: ld.name || `レイヤー ${idx + 1}`,
         visible: ld.visible !== false,
         opacity: Number.isFinite(ld.opacity) ? ld.opacity : 1,
         blend: ld.blend || 'source-over',
-        paletteIdx: Number.isFinite(ld.paletteIdx) ? ld.paletteIdx : 0,
+        isSeal,
+        paletteIdx: isSeal ? null : (Number.isFinite(ld.paletteIdx) ? ld.paletteIdx : 0),
         canvas: c, ctx: cx,
         vectorStrokes: Array.isArray(ld.vectorStrokes) ? ld.vectorStrokes.slice() : []
       };
