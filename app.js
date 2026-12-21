@@ -11,6 +11,7 @@ import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/br
 import { createWetDiffusionEngine } from './js/diffusion.js';
 import { isOpaqueLightColor, commitStrokePigment, compositeSheetPigment } from './js/pigment-mix.js';
 import { stampRakkanSeal as _stampRakkanSeal } from './js/seal.js';
+import { traceCanvasToSvgPath } from './js/svg-trace.js';
 import { createControlsBinder } from './js/controls.js';
 import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const smoothResampleSpline = (points, stepPx = 2.0) => _smoothResampleSpline(points, stepPx, strokeStartInk, state.bellyInk);
@@ -3354,7 +3355,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         const pv = rawPoints[i].p != null ? rawPoints[i].p : 0.5;
         if (pv > vPeakP) vPeakP = pv;
       }
-      const vExitLift = clamp((vPeakP - vLastP - 0.09) / 0.44, 0, 1);
+      const vExitLift = clamp((vPeakP - vLastP - 0.05) / 0.34, 0, 1);
       const totalVDist = rawPoints[rawPoints.length - 1].dist || 0;
       const stepKeep = Math.max(1, Math.floor(rawPoints.length / 260));
       for (let i = 0; i < rawPoints.length; i++) {
@@ -3364,11 +3365,18 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         const w = Math.max(0.35, computeWidth(p.p != null ? p.p : 0.5, p.speed || 0, p.dist || 0, distToEnd, i === rawPoints.length - 1, vExitSpeed, vExitLift));
         vPts.push({ x: Number(p.x.toFixed(2)), y: Number(p.y.toFixed(2)), w: Number(w.toFixed(2)) });
       }
-      if (vPts.length >= 1) {
+      // 1ストローク単位でレンダリング済みBBoxを等高線トレースし、SVG書き出し時に1画=1<path>で独立させる
+      const tracedStroke = traceCanvasToSvgPath(strokeCompCanvas, {
+        bbox: strokeBbox,
+        alphaThresh: 68,
+        maxGrid: 720,
+      });
+      if (vPts.length >= 1 || tracedStroke.d) {
         layer.hasInk = true;
-      layer.vectorStrokes.push({
+        layer.vectorStrokes.push({
           color: state.color,
           opacity: Number(clamp(strokeAlpha, 0.05, 1.0).toFixed(3)),
+          d: tracedStroke.d || '',
           points: vPts
         });
       }
