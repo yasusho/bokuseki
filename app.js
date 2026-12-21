@@ -3260,9 +3260,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       sealLayer.hasInk = true;
       drawing = false;
       activePointerId = null;
-      // 押印後は元の筆・色・レイヤーへ自動で戻す（赤や落款レイヤーが維持されないようにする）
-      const restoreTool = (state._preSealTool && state._preSealTool !== 'seal') ? state._preSealTool : 'brush';
-      setTool(restoreTool);
+      // 押印後も落款ツールのまま維持して連続押印できるようにする（別ツール切替時にsetToolで色・レイヤーを復元）
       renderLayerList();
       compositeDisplay(false);
       if (typeof scheduleAutosave === 'function') scheduleAutosave();
