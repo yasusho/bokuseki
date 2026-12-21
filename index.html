@@ -52,6 +52,9 @@
         <button id="btnClear" class="icon-btn danger" title="現在のレイヤーを消去（2回押しで確認）" aria-label="現在のレイヤーを消去">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/clear.svg');"></span>
         </button>
+        <button id="btnNewDoc" class="icon-btn danger" title="キャンバスを削除して新規作成（2回押しで確認）" aria-label="キャンバスを削除して新規作成">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/clear-all.svg');"></span>
+        </button>
       </div>
 
       <div class="bar-group">
@@ -85,7 +88,7 @@
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/eraser.svg');"></span>
         </button>
         <button id="toolSeal" class="rail-btn" title="落款（ハンコ）" aria-label="落款">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/seal.svg');"></span>
+          <span class="seal-tool-glyph" aria-hidden="true">印</span>
         </button>
       </div>
 
@@ -189,6 +192,11 @@
             <input id="tiltSens" type="range" min="0" max="100" value="70" />
             <span id="tiltSensVal" class="slider-val">70%</span>
           </div>
+          <div class="row" id="rowTwistSens" hidden>
+            <label>ねじり感度</label>
+            <input id="twistSens" type="range" min="0" max="100" value="70" />
+            <span id="twistSensVal" class="slider-val">70%</span>
+          </div>
           <div class="curve-box" id="curveBox">
             <div class="row">
               <label>筆圧曲線</label>
@@ -216,6 +224,10 @@
               <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hw-tilt.svg');"></span>
               <span>傾き</span>
             </span>
+            <span id="hwItemTwist" class="hw-item is-on" hidden>
+              <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hw-twist.svg');"></span>
+              <span>ねじり</span>
+            </span>
           </div>
           <button id="btnOpenPressureCal" class="hw-cal-link" type="button" hidden>
             <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/pressure-cal.svg');"></span>
@@ -224,14 +236,22 @@
         </div>
 
         <div class="preset-footer">
+          <div class="preset-footer-head">JSON</div>
           <div class="preset-grid">
-            <button id="btnExportPreset" class="preset-btn" type="button">JSON保存</button>
-            <button id="btnImportPreset" class="preset-btn" type="button">JSON読込</button>
+            <button id="btnExportPreset" class="preset-btn is-save" type="button" title="現在の設定・作品データをJSONで保存">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 19h16"/>
+              </svg>
+              <span id="btnExportPresetLabel">JSON保存</span>
+            </button>
+            <button id="btnImportPreset" class="preset-btn is-load" type="button" title="保存したJSONファイルを読み込む">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 19h16"/>
+              </svg>
+              <span id="btnImportPresetLabel">JSON読込</span>
+            </button>
             <input id="presetFileInput" type="file" accept="application/json,.json" style="display:none;" />
           </div>
-        </div>
-        <div class="new-doc-footer">
-          <button id="btnNewDoc" class="preset-link-btn is-danger" type="button">新規キャンバス</button>
         </div>
       </div>
     </aside>
@@ -393,121 +413,133 @@
 
   <!-- 用紙・補助線ポップオーバー -->
   <div id="paperPopover" class="popover" style="width:248px;gap:8px;">
-    <div id="paperGrid" class="paper-grid"></div>
-    <div style="display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px solid var(--border);">
-      <div class="row" style="gap:4px;">
-        <label id="lblPaperBleed" for="paperBleedSlider" style="font-size:11px;color:var(--fg-muted);">滲み</label>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input id="paperBleedSlider" type="range" min="0" max="3" step="0.05" value="0.90" style="width:110px;" aria-label="紙のにじみやすさ" />
-          <span id="paperBleedVal" style="font-size:10px;min-width:34px;text-align:right;font-variant-numeric:tabular-nums;">90%</span>
+    <div class="paper-tabs" role="tablist" aria-label="用紙設定タブ">
+      <button id="paperTabTex" class="paper-tab active" type="button" role="tab" aria-selected="true" aria-controls="paperPaneTex">紙質</button>
+      <button id="paperTabPage" class="paper-tab" type="button" role="tab" aria-selected="false" aria-controls="paperPanePage">ページ・補助線</button>
+    </div>
+
+    <div id="paperPaneTex" class="paper-pane" role="tabpanel" aria-labelledby="paperTabTex">
+      <div id="paperGrid" class="paper-grid"></div>
+      <div style="display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid var(--border);">
+        <div class="row" style="gap:4px;">
+          <label id="lblPaperBleed" for="paperBleedSlider" style="font-size:11px;color:var(--fg-muted);">滲み</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="paperBleedSlider" type="range" min="0" max="3" step="0.05" value="0.90" style="width:110px;" aria-label="紙のにじみやすさ" />
+            <span id="paperBleedVal" style="font-size:10px;min-width:34px;text-align:right;font-variant-numeric:tabular-nums;">90%</span>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--border);">
+        <div class="row">
+          <label style="font-size:11px;">背景色</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="customPaperBg" type="color" value="#F6F1E5" style="width:40px;height:24px;border:1px solid var(--border);border-radius:4px;background:none;padding:1px;cursor:pointer;" />
+            <button id="btnResetPaperBg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;">戻す</button>
+          </div>
+        </div>
+        <div class="row">
+          <label style="font-size:11px;">紙画像</label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button id="btnLoadPaperTex" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;" title="任意の和紙・紙テクスチャ画像を読み込み、その繊維に沿って墨を滲ませます">読込</button>
+            <button id="btnClearPaperTex" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;display:none;" title="カスタム紙画像を解除">解除</button>
+            <input id="paperTexInput" type="file" accept="image/*" style="display:none;" />
+          </div>
         </div>
       </div>
     </div>
-    <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
-      <label>サイズ</label>
-      <div style="display:flex;align-items:center;gap:4px;">
-        <button id="btnOrient" class="icon-btn" type="button" style="width:26px;height:26px;min-width:26px;padding:0;" title="用紙の縦横切替" aria-label="縦横切替">
-          <svg id="orientIcon" class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:15px;height:15px;">
-            <rect id="orientRect" x="2.5" y="7" width="15" height="11" rx="1.8"/>
-            <path d="M17.5 4.2a4.5 4.5 0 0 1 3.8 4.2" stroke-width="1.7"/>
-            <polyline points="19.3 7.2 21.3 8.8 22.4 6.5" stroke-width="1.6"/>
-          </svg>
-        </button>
-        <select id="paperSizePreset" style="padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
-        <option value="default">標準 (1600×1131)</option>
-        <option value="hanshi">半紙 (1350×1800)</option>
-        <option value="hansetsu">半切 (700×2400)</option>
-        <option value="tanzaku">短冊 (420×2040)</option>
-        <option value="shikishi">色紙 (1440×1620)</option>
-        <option value="square">正方形 (1500×1500)</option>
-        <option value="custom">カスタム</option>
-        </select>
-      </div>
-    </div>
-    <div id="customSheetSizeRow" class="row" style="display:none;gap:4px;">
-      <label style="font-size:11px;color:var(--fg-muted);">幅×高</label>
-      <div style="display:flex;align-items:center;gap:4px;">
-        <input id="customSheetW" type="number" min="200" max="4000" step="10" value="1600" style="width:54px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="用紙の幅" />
-        <span style="font-size:11px;color:var(--fg-muted);">×</span>
-        <input id="customSheetH" type="number" min="200" max="4000" step="10" value="1131" style="width:54px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="用紙の高さ" />
-        <button id="btnApplySheetSize" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;" title="サイズを適用">適用</button>
-      </div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--border);">
-      <div class="card-title" id="ttlPaperUnderlay" style="margin:0;font-size:10px;color:var(--fg-muted);">用紙・下絵</div>
+
+    <div id="paperPanePage" class="paper-pane" role="tabpanel" aria-labelledby="paperTabPage" style="display:none;">
       <div class="row">
-        <label style="font-size:11px;">背景色</label>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input id="customPaperBg" type="color" value="#F6F1E5" style="width:40px;height:24px;border:1px solid var(--border);border-radius:4px;background:none;padding:1px;cursor:pointer;" />
-          <button id="btnResetPaperBg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;">戻す</button>
-        </div>
-      </div>
-      <div class="row">
-        <label style="font-size:11px;">紙画像</label>
+        <label>サイズ</label>
         <div style="display:flex;align-items:center;gap:4px;">
-          <button id="btnLoadPaperTex" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;" title="任意の和紙・紙テクスチャ画像を読み込み、その繊維に沿って墨を滲ませます">読込</button>
-          <button id="btnClearPaperTex" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;display:none;" title="カスタム紙画像を解除">解除</button>
-          <input id="paperTexInput" type="file" accept="image/*" style="display:none;" />
+          <button id="btnOrient" class="icon-btn" type="button" style="width:26px;height:26px;min-width:26px;padding:0;" title="用紙の縦横切替" aria-label="縦横切替">
+            <svg id="orientIcon" class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:15px;height:15px;">
+              <rect id="orientRect" x="2.5" y="7" width="15" height="11" rx="1.8"/>
+              <path d="M17.5 4.2a4.5 4.5 0 0 1 3.8 4.2" stroke-width="1.7"/>
+              <polyline points="19.3 7.2 21.3 8.8 22.4 6.5" stroke-width="1.6"/>
+            </svg>
+          </button>
+          <select id="paperSizePreset" style="padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+            <option value="default">標準 (1600×1131)</option>
+            <option value="hanshi">半紙 (1350×1800)</option>
+            <option value="hansetsu">半切 (700×2400)</option>
+            <option value="tanzaku">短冊 (420×2040)</option>
+            <option value="shikishi">色紙 (1440×1620)</option>
+            <option value="square">正方形 (1500×1500)</option>
+            <option value="custom">カスタム</option>
+          </select>
         </div>
       </div>
-      <div class="row">
-        <label style="font-size:11px;">罫紙・お手本</label>
+      <div id="customSheetSizeRow" class="row" style="display:none;gap:4px;">
+        <label style="font-size:11px;color:var(--fg-muted);">幅×高</label>
         <div style="display:flex;align-items:center;gap:4px;">
-          <button id="btnLoadGuideImg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;" title="罫紙・方眼・お手本画像を紙面上に薄く重ねて読み込みます">読込</button>
-          <button id="btnClearGuideImg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;display:none;" title="罫紙画像を解除">解除</button>
-          <input id="guideImgInput" type="file" accept="image/*" style="display:none;" />
-        </div>
-      </div>
-      <div id="guideImgOpacityRow" class="row" style="display:none;">
-        <label style="font-size:11px;">下絵濃さ</label>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input id="guideImgOpacity" type="range" min="10" max="100" step="5" value="45" style="width:92px;" aria-label="罫紙画像の濃さ" />
-          <span id="guideImgOpacityVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">45%</span>
-        </div>
-      </div>
-    </div>
-    <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
-      <label>補助線</label>
-      <select id="guideMode" style="padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
-        <option value="none">なし</option>
-        <option value="keishi-v">罫紙（縦罫）</option>
-        <option value="keishi-h">罫紙（横罫）</option>
-        <option value="mizige">米字格</option>
-        <option value="jiugong">九宮格</option>
-      </select>
-    </div>
-    <div id="guideOptionsBox" style="display:none;flex-direction:column;gap:6px;padding:6px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);">
-      <div id="guideGridRow" class="row" style="gap:4px;">
-        <label style="font-size:11px;color:var(--fg-muted);">列×行</label>
-        <div style="display:flex;align-items:center;gap:4px;">
-          <input id="guideCols" type="number" min="1" max="24" step="1" value="2" style="width:44px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="補助線の列数" />
+          <input id="customSheetW" type="number" min="200" max="4000" step="10" value="1600" style="width:54px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="用紙の幅" />
           <span style="font-size:11px;color:var(--fg-muted);">×</span>
-          <input id="guideRows" type="number" min="1" max="24" step="1" value="2" style="width:44px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="補助線の行数" />
+          <input id="customSheetH" type="number" min="200" max="4000" step="10" value="1131" style="width:54px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="用紙の高さ" />
+          <button id="btnApplySheetSize" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;" title="サイズを適用">適用</button>
         </div>
       </div>
-      <div class="row" style="gap:4px;">
-        <label style="font-size:11px;color:var(--fg-muted);">余白</label>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input id="guideMargin" type="range" min="0" max="20" step="1" value="6" style="width:92px;" aria-label="補助線の余白" />
-          <span id="guideMarginVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">6%</span>
+      <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--border);">
+        <div class="card-title" id="ttlPaperUnderlay" style="margin:0;font-size:10px;color:var(--fg-muted);">下絵・罫紙</div>
+        <div class="row">
+          <label style="font-size:11px;">罫紙・お手本</label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button id="btnLoadGuideImg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 7px;" title="罫紙・方眼・お手本画像を紙面上に薄く重ねて読み込みます">読込</button>
+            <button id="btnClearGuideImg" class="icon-btn" type="button" style="height:24px;font-size:11px;padding:0 6px;display:none;" title="罫紙画像を解除">解除</button>
+            <input id="guideImgInput" type="file" accept="image/*" style="display:none;" />
+          </div>
+        </div>
+        <div id="guideImgOpacityRow" class="row" style="display:none;">
+          <label style="font-size:11px;">下絵濃さ</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="guideImgOpacity" type="range" min="10" max="100" step="5" value="45" style="width:92px;" aria-label="罫紙画像の濃さ" />
+            <span id="guideImgOpacityVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">45%</span>
+          </div>
         </div>
       </div>
-      <div class="row" style="gap:4px;">
-        <label style="font-size:11px;color:var(--fg-muted);">濃さ</label>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input id="guideOpacity" type="range" min="10" max="100" step="5" value="50" style="width:92px;" aria-label="補助線の濃さ" />
-          <span id="guideOpacityVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">50%</span>
-        </div>
-      </div>
-      <div class="row" style="gap:4px;">
-        <label style="font-size:11px;color:var(--fg-muted);">罫色</label>
-        <select id="guideColorMode" style="padding:2px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
-          <option value="auto">自動（標準）</option>
-          <option value="shu">朱（赤）</option>
-          <option value="ai">藍（青）</option>
-          <option value="cha">茶（セピア）</option>
-          <option value="sumi">墨（灰）</option>
+      <div class="row" style="padding-top:6px;border-top:1px solid var(--border);">
+        <label>補助線</label>
+        <select id="guideMode" style="padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+          <option value="none">なし</option>
+          <option value="keishi-v">罫紙（縦罫）</option>
+          <option value="keishi-h">罫紙（横罫）</option>
+          <option value="mizige">米字格</option>
+          <option value="jiugong">九宮格</option>
         </select>
+      </div>
+      <div id="guideOptionsBox" style="display:none;flex-direction:column;gap:6px;padding:6px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);">
+        <div id="guideGridRow" class="row" style="gap:4px;">
+          <label style="font-size:11px;color:var(--fg-muted);">列×行</label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input id="guideCols" type="number" min="1" max="24" step="1" value="2" style="width:44px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="補助線の列数" />
+            <span style="font-size:11px;color:var(--fg-muted);">×</span>
+            <input id="guideRows" type="number" min="1" max="24" step="1" value="2" style="width:44px;height:24px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;font-variant-numeric:tabular-nums;" aria-label="補助線の行数" />
+          </div>
+        </div>
+        <div class="row" style="gap:4px;">
+          <label style="font-size:11px;color:var(--fg-muted);">余白</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="guideMargin" type="range" min="0" max="20" step="1" value="6" style="width:92px;" aria-label="補助線の余白" />
+            <span id="guideMarginVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">6%</span>
+          </div>
+        </div>
+        <div class="row" style="gap:4px;">
+          <label style="font-size:11px;color:var(--fg-muted);">濃さ</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="guideOpacity" type="range" min="10" max="100" step="5" value="50" style="width:92px;" aria-label="補助線の濃さ" />
+            <span id="guideOpacityVal" style="font-size:10px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;">50%</span>
+          </div>
+        </div>
+        <div class="row" style="gap:4px;">
+          <label style="font-size:11px;color:var(--fg-muted);">罫色</label>
+          <select id="guideColorMode" style="padding:2px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
+            <option value="auto">自動（標準）</option>
+            <option value="shu">朱（赤）</option>
+            <option value="ai">藍（青）</option>
+            <option value="cha">茶（セピア）</option>
+            <option value="sumi">墨（灰）</option>
+          </select>
+        </div>
       </div>
     </div>
   </div>

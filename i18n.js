@@ -55,7 +55,7 @@
       optSealHakubun: '白文（白抜き）', optSealShubun: '朱文（線彫り）',
       btnCurveReset: '初期化', btnCustomBrushApply: 'マイ筆', btnCustomBrushSave: '＋保存', btnNewDoc: '新規キャンバス', lblPaperBleed: '滲み', bleed_0: '無', bleed_low: '弱', bleed_std: '標', bleed_high: '強',
       lblInkCap: '墨の持ち', lblDryStr: '掠れ強さ', lblSplatter: '飛沫・粒子拡散',
-      lblSmooth: '手ぶれ補正', lblTiltSens: '傾き感度', lblCurve: '筆圧曲線',
+      lblSmooth: '手ぶれ補正', lblTiltSens: '傾き感度', lblTwistSens: 'ねじり感度', lblCurve: '筆圧曲線',
       lblBgColor: '背景色', lblPaperImg: '紙画像', lblGuideImg: '罫紙・お手本',
       lblUnderlayOp: '下絵濃さ',
       toastTiltCalibrated: '垂直を補正しました（X {x}° / Y {y}°）',
@@ -77,7 +77,17 @@
       hwPressureTip: '実筆圧モード',
       hwPseudoTip: '速度・転折ベースの擬似筆圧モード',
       hwTiltTip: '傾きセンサー対応',
-      swatchTip: '{name}（右クリックで色変更）'
+      hwTwist: 'ねじり',
+      hwTwistTip: 'ねじり（バレル回転）センサー対応',
+      swatchTip: '{name}（右クリックで色変更）',
+      paperTabTex: '紙質',
+      paperTabPage: 'ページ・補助線',
+      newDocTip: 'キャンバスを削除して新規作成（2回押しで確認）',
+      layerColorPopTitle: 'このレイヤーの色',
+      layerColorCustom: '自由色',
+      layerColorChangeTip: 'このレイヤーの色を変更',
+      sealColorChangeTip: '落款の色を変更',
+      sealGlyph: '印'
     },
     en: {
       docTitle: 'bokuseki',
@@ -133,7 +143,7 @@
       optSealHakubun: 'Intaglio (White)', optSealShubun: 'Relief (Red)',
       btnCurveReset: 'Reset', btnCustomBrushApply: 'My Brush', btnCustomBrushSave: '+ Save', btnNewDoc: 'New Canvas', lblPaperBleed: 'Bleed', bleed_0: 'Off', bleed_low: 'Low', bleed_std: 'Std', bleed_high: 'High',
       lblInkCap: 'Ink Capacity', lblDryStr: 'Dryness', lblSplatter: 'Splatter',
-      lblSmooth: 'Stabilizer', lblTiltSens: 'Tilt Sens.', lblCurve: 'Pressure Curve',
+      lblSmooth: 'Stabilizer', lblTiltSens: 'Tilt Sens.', lblTwistSens: 'Twist Sens.', lblCurve: 'Pressure Curve',
       lblBgColor: 'Bg Color', lblPaperImg: 'Paper Img', lblGuideImg: 'Guide Img',
       lblUnderlayOp: 'Img Opacity',
       toastTiltCalibrated: 'Tilt calibrated (X {x}° / Y {y}°)',
@@ -155,7 +165,17 @@
       hwPressureTip: 'Hardware pressure mode',
       hwPseudoTip: 'Speed-based simulated pressure mode',
       hwTiltTip: 'Tilt sensor active',
-      swatchTip: '{name} (Right-click to edit color)'
+      hwTwist: 'Twist',
+      hwTwistTip: 'Barrel rotation (twist) sensor active',
+      swatchTip: '{name} (Right-click to edit color)',
+      paperTabTex: 'Paper',
+      paperTabPage: 'Page & Guide',
+      newDocTip: 'Clear canvas & start new (click twice)',
+      layerColorPopTitle: 'Layer Color',
+      layerColorCustom: 'Custom',
+      layerColorChangeTip: 'Change this layer color',
+      sealColorChangeTip: 'Change seal color',
+      sealGlyph: '印'
     },
     'zh-Hant': {
       docTitle: 'bokuseki',
@@ -211,7 +231,7 @@
       optSealHakubun: '白文（陰刻）', optSealShubun: '朱文（陽刻）',
       btnCurveReset: '重置', btnCustomBrushApply: '自定筆', btnCustomBrushSave: '＋保存', btnNewDoc: '新增畫布', lblPaperBleed: '滲度', bleed_0: '無', bleed_low: '弱', bleed_std: '標', bleed_high: '強',
       lblInkCap: '含墨量', lblDryStr: '飛白強度', lblSplatter: '飛沫擴散',
-      lblSmooth: '防抖', lblTiltSens: '傾斜靈敏度', lblCurve: '筆壓曲線',
+      lblSmooth: '防抖', lblTiltSens: '傾斜靈敏度', lblTwistSens: '旋轉靈敏度', lblCurve: '筆壓曲線',
       lblBgColor: '背景色', lblPaperImg: '紙紋圖片', lblGuideImg: '格線・範本',
       lblUnderlayOp: '底圖濃度',
       toastTiltCalibrated: '已校準垂直（X {x}° / Y {y}°）',
@@ -233,7 +253,17 @@
       hwPressureTip: '真實筆壓模式',
       hwPseudoTip: '速度模擬筆壓模式',
       hwTiltTip: '支援傾斜感測',
-      swatchTip: '{name}（右鍵改色）'
+      hwTwist: '旋轉',
+      hwTwistTip: '支援筆身旋轉（扭轉）感測',
+      swatchTip: '{name}（右鍵改色）',
+      paperTabTex: '紙質',
+      paperTabPage: '頁面・格線',
+      newDocTip: '清除畫布並新建（點擊兩次確認）',
+      layerColorPopTitle: '此圖層顏色',
+      layerColorCustom: '自訂色',
+      layerColorChangeTip: '變更此圖層顏色',
+      sealColorChangeTip: '變更落款顏色',
+      sealGlyph: '印'
     },
     'zh-Hans': {
       docTitle: 'bokuseki',
@@ -289,7 +319,7 @@
       optSealHakubun: '白文（阴刻）', optSealShubun: '朱文（阳刻）',
       btnCurveReset: '重置', btnCustomBrushApply: '自定笔', btnCustomBrushSave: '＋保存', btnNewDoc: '新建画布', lblPaperBleed: '渗度', bleed_0: '无', bleed_low: '弱', bleed_std: '标', bleed_high: '强',
       lblInkCap: '含墨量', lblDryStr: '飞白强度', lblSplatter: '飞沫扩散',
-      lblSmooth: '防抖', lblTiltSens: '倾斜灵敏度', lblCurve: '笔压曲线',
+      lblSmooth: '防抖', lblTiltSens: '倾斜灵敏度', lblTwistSens: '旋转灵敏度', lblCurve: '笔压曲线',
       lblBgColor: '背景色', lblPaperImg: '纸纹图片', lblGuideImg: '格线・范本',
       lblUnderlayOp: '底图浓度',
       toastTiltCalibrated: '已校准垂直（X {x}° / Y {y}°）',
@@ -311,7 +341,17 @@
       hwPressureTip: '真实笔压模式',
       hwPseudoTip: '速度模拟笔压模式',
       hwTiltTip: '支持倾斜传感',
-      swatchTip: '{name}（右键改色）'
+      hwTwist: '旋转',
+      hwTwistTip: '支持笔身旋转（扭转）传感',
+      swatchTip: '{name}（右键改色）',
+      paperTabTex: '纸质',
+      paperTabPage: '页面・格线',
+      newDocTip: '清除画布并新建（点击两次确认）',
+      layerColorPopTitle: '此图层颜色',
+      layerColorCustom: '自定义',
+      layerColorChangeTip: '更改此图层颜色',
+      sealColorChangeTip: '更改落款颜色',
+      sealGlyph: '印'
     }
   };
 
@@ -415,6 +455,8 @@
     };
 
     setTip('btnUndo', 'undo'); setTip('btnRedo', 'redo'); setTip('btnClear', 'clear');
+    const newDocBtn = document.getElementById('btnNewDoc');
+    if (newDocBtn && d.newDocTip) { newDocBtn.title = d.newDocTip; newDocBtn.setAttribute('aria-label', d.newDocTip); }
     setTip('toolPenOnly', 'penOnly'); setTip('toolPaper', 'paperBtn');
     setTip('btnOrient', 'orient'); setTip('btnBrush3D', 'brush3d');
     setTip('btnSettings', 'settings'); setTip('btnExport', 'exportBtn');
@@ -448,14 +490,16 @@
     const infLbl = document.querySelector('label[for="infiniteInk"]');
     if (infLbl && d.infInkTip) { infLbl.title = d.infInkTip; infLbl.setAttribute('aria-label', d.infInkTip); }
 
-    ['tabLayers', 'tabSettings',
+    ['tabLayers', 'tabSettings', 'paperTabTex', 'paperTabPage',
      'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
      'lblHairStiff', 'lblTipLen', 'lblSplitEase', 'metallicToggleText',
-     'btnExportPreset', 'btnImportPreset', 'btnCalTilt', 'btnResetTilt',
+     'btnCalTilt', 'btnResetTilt',
      'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
      'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',
-     'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'btnNewDoc', 'lblPaperBleed',
+     'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'lblPaperBleed',
      'calModalTitle', 'calTabPressure', 'calTabTilt', 'btnCalRetry', 'btnCalClear', 'btnCalApply', 'pseudoCurveNote'].forEach(id => setTxt(id, id));
+    setTxt('btnExportPresetLabel', 'btnExportPreset');
+    setTxt('btnImportPresetLabel', 'btnImportPreset');
     const cHint = document.querySelector('.curve-hint');
     if (cHint && d.curveHint) cHint.textContent = d.curveHint;
     const pSpan = document.querySelector('#hwItemPressure span');
@@ -464,6 +508,8 @@
     if (psSpan && d.hwPseudo) psSpan.textContent = d.hwPseudo;
     const tSpan = document.querySelector('#hwItemTilt span');
     if (tSpan && d.hwTilt) tSpan.textContent = d.hwTilt;
+    const twSpan = document.querySelector('#hwItemTwist > span:last-child');
+    if (twSpan && d.hwTwist) twSpan.textContent = d.hwTwist;
     const tiltPr = document.querySelector('#calPaneTilt .cal-instruction');
     if (tiltPr && d.calTiltPrompt) tiltPr.textContent = d.calTiltPrompt;
     if (typeof updateHardwareAdaptiveUI === 'function') updateHardwareAdaptiveUI();
@@ -536,6 +582,7 @@
     setRowLabel('splatterStrength', 'lblSplatter');
     setRowLabel('smoothLevel', 'lblSmooth');
     setRowLabel('tiltSens', 'lblTiltSens');
+    setRowLabel('twistSens', 'lblTwistSens');
     setRowLabel('customPaperBg', 'lblBgColor');
     setRowLabel('btnLoadPaperTex', 'lblPaperImg');
     setRowLabel('btnLoadGuideImg', 'lblGuideImg');

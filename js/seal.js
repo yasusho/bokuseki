@@ -13,7 +13,7 @@ import { clamp, lerp } from './utils.js';
     const half = size * 0.5;
     const oxC = half + pad;
     const oyC = half + pad;
-    const col = state.color || '#C4362C';
+    const col = state.color || '#CF3A2C';
 
     if (state.sealImg) {
       // カスタム印画像：透過PNGはそのまま、白背景画像は明度からインク部分だけ抜いて現在色で着色
@@ -64,97 +64,195 @@ import { clamp, lerp } from './utils.js';
         ox.fillStyle = '#000';
       } else {
         ox.strokeStyle = col;
-        ox.lineWidth = Math.max(3.5, size * 0.075);
+        ox.lineWidth = Math.max(4, size * 0.088);
         ox.beginPath();
         if (shape === 'circle') {
-          ox.arc(oxC, oyC, half * 0.90, 0, Math.PI * 2);
+          ox.arc(oxC, oyC, half * 0.89, 0, Math.PI * 2);
         } else {
-          const rr = Math.max(3, size * 0.05);
-          ox.roundRect(pad + size * 0.035, pad + size * 0.035, size * 0.93, size * 0.93, rr);
+          const rr = Math.max(3, size * 0.045);
+          ox.roundRect(pad + size * 0.04, pad + size * 0.04, size * 0.92, size * 0.92, rr);
         }
         ox.stroke();
         ox.fillStyle = col;
       }
 
-      // 篆書風フォント優先（端末にあれば使用、無ければ等幅太字系で明朝体を回避）
+      // 篆書風フォント優先＋実描画バウンディングボックス基準で厳密に中央配置
       ox.textAlign = 'center';
-      ox.textBaseline = 'middle';
+      ox.textBaseline = 'alphabetic';
       const fontFam = "'Yuji Syuku','DFTensho-W3','Hiragino Kaku Gothic ProN','Yu Gothic',serif";
+      const drawCenteredChar = (ch, tx, ty) => {
+        const m = ox.measureText(ch);
+        const dx = (Number.isFinite(m.actualBoundingBoxLeft) && Number.isFinite(m.actualBoundingBoxRight))
+          ? (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) * 0.5
+          : 0;
+        const dy = (Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent))
+          ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * 0.5
+          : 0;
+        ox.fillText(ch, tx + dx, ty + dy);
+      };
+
       const chars = Array.from(text);
       if (chars.length === 1) {
-        ox.font = `400 ${Math.round(size * 0.84)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC, oyC + size * 0.03);
+        ox.font = `400 ${Math.round(size * 0.78)}px ${fontFam}`;
+        drawCenteredChar(chars[0], oxC, oyC);
       } else if (chars.length === 2) {
-        ox.font = `400 ${Math.round(size * 0.50)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC, oyC - size * 0.215);
-        ox.fillText(chars[1], oxC, oyC + size * 0.235);
-      } else if (chars.length === 3) {
         ox.font = `400 ${Math.round(size * 0.44)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC + size * 0.22, oyC - size * 0.215);
-        ox.fillText(chars[1], oxC + size * 0.22, oyC + size * 0.225);
-        ox.fillText(chars[2], oxC - size * 0.22, oyC + size * 0.01);
+        drawCenteredChar(chars[0], oxC, oyC - size * 0.215);
+        drawCenteredChar(chars[1], oxC, oyC + size * 0.215);
+      } else if (chars.length === 3) {
+        ox.font = `400 ${Math.round(size * 0.40)}px ${fontFam}`;
+        drawCenteredChar(chars[0], oxC + size * 0.21, oyC - size * 0.21);
+        drawCenteredChar(chars[1], oxC + size * 0.21, oyC + size * 0.21);
+        drawCenteredChar(chars[2], oxC - size * 0.21, oyC);
       } else {
-        ox.font = `400 ${Math.round(size * 0.43)}px ${fontFam}`;
-        ox.fillText(chars[0], oxC + size * 0.215, oyC - size * 0.21);
-        ox.fillText(chars[1], oxC + size * 0.215, oyC + size * 0.225);
-        ox.fillText(chars[2], oxC - size * 0.215, oyC - size * 0.21);
-        ox.fillText(chars[3], oxC - size * 0.215, oyC + size * 0.225);
+        ox.font = `400 ${Math.round(size * 0.39)}px ${fontFam}`;
+        drawCenteredChar(chars[0], oxC + size * 0.205, oyC - size * 0.205);
+        drawCenteredChar(chars[1], oxC + size * 0.205, oyC + size * 0.205);
+        drawCenteredChar(chars[2], oxC - size * 0.205, oyC - size * 0.205);
+        drawCenteredChar(chars[3], oxC - size * 0.205, oyC + size * 0.205);
       }
       ox.restore();
     }
 
-    // 撃辺（げきへん）：外周縁の石彫り欠け・辺欄のゆらぎを不規則に彫り込む
+    // 簡易ハッシュ＆2Dバリューノイズ（印泥の厚みムラ・石の欠け用・超軽量）
+    const seed = Math.random() * 10000;
+    const hash2 = (x, y) => {
+      const s = Math.sin(x * 127.1 + y * 311.7 + seed) * 43758.5453123;
+      return s - Math.floor(s);
+    };
+    const vnoise = (x, y) => {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const a = hash2(ix, iy), b = hash2(ix + 1, iy);
+      const c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+      return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
+    };
+
+    const isCircle = !state.sealImg && state.sealShape === 'circle';
+    const scaleS = Math.max(0.6, size / 96);
+
+    // 1. 撃辺（げきへん）：辺欄・四隅をしっかり欠けさせて石彫りハンコらしい表情を出す
     if (chip > 0.02) {
       ox.save();
       ox.globalCompositeOperation = 'destination-out';
       ox.fillStyle = '#000';
-      const chipCount = Math.round((14 + chip * 44) * Math.max(0.7, size / 96));
-      const isCircle = !state.sealImg && state.sealShape === 'circle';
-      for (let i = 0; i < chipCount; i++) {
-        let ex, ey;
+
+      const notchCount = Math.round(5 + chip * 14);
+      for (let i = 0; i < notchCount; i++) {
+        let ex, ey, inAngle;
+        const isBold = Math.random() < 0.42;
         if (isCircle) {
           const ang = Math.random() * Math.PI * 2;
-          const rr = half * (0.87 + Math.random() * 0.12);
+          const rr = half * 0.96;
           ex = oxC + Math.cos(ang) * rr;
           ey = oyC + Math.sin(ang) * rr;
+          inAngle = ang + Math.PI;
         } else {
           const side = Math.floor(Math.random() * 4);
-          const t = Math.random();
-          const edgeJitter = (Math.random() - 0.35) * size * 0.045;
-          if (side === 0) { ex = pad + t * size; ey = pad + 2 + edgeJitter; }
-          else if (side === 1) { ex = pad + size - 2 - edgeJitter; ey = pad + t * size; }
-          else if (side === 2) { ex = pad + t * size; ey = pad + size - 2 - edgeJitter; }
-          else { ex = pad + 2 + edgeJitter; ey = pad + t * size; }
+          let t = Math.random();
+          if (Math.random() < 0.40) {
+            t = Math.random() < 0.5 ? Math.random() * 0.22 : 0.78 + Math.random() * 0.22;
+          } else {
+            t = 0.14 + Math.random() * 0.72;
+          }
+          if (side === 0) { ex = pad + t * size; ey = pad + 0.5; inAngle = Math.PI * 0.5; }
+          else if (side === 1) { ex = pad + size - 0.5; ey = pad + t * size; inAngle = Math.PI; }
+          else if (side === 2) { ex = pad + t * size; ey = pad + size - 0.5; inAngle = -Math.PI * 0.5; }
+          else { ex = pad + 0.5; ey = pad + t * size; inAngle = 0; }
         }
-        const rw = (1.2 + Math.random() * (2.6 + chip * 5.2)) * Math.max(0.65, size / 96);
-        const rh = (0.9 + Math.random() * (1.8 + chip * 3.4)) * Math.max(0.65, size / 96);
-        ox.globalAlpha = 0.72 + Math.random() * 0.28;
+        const halfW = (isBold ? (1.4 + Math.random() * (2.6 + chip * 4.2)) : (0.65 + Math.random() * (1.2 + chip * 1.8))) * scaleS;
+        const depth = (isBold ? (3.0 + Math.random() * (4.2 + chip * 8.5)) : (1.5 + Math.random() * (2.4 + chip * 4.0))) * scaleS;
+        const skew = (Math.random() - 0.5) * halfW * 1.4;
+        const nx = Math.cos(inAngle), ny = Math.sin(inAngle);
+        const tx = -ny, ty = nx;
+
+        ox.globalAlpha = 0.94 + Math.random() * 0.06;
         ox.beginPath();
-        ox.ellipse(ex, ey, rw, rh, Math.random() * Math.PI, 0, Math.PI * 2);
+        ox.moveTo(ex - tx * halfW - nx * 3, ey - ty * halfW - ny * 3);
+        ox.lineTo(ex + tx * halfW - nx * 3, ey + ty * halfW - ny * 3);
+        ox.lineTo(ex + tx * (halfW * 0.55 + skew * 0.4) + nx * depth * 0.48, ey + ty * (halfW * 0.55 + skew * 0.4) + ny * depth * 0.48);
+        ox.lineTo(ex + tx * skew + nx * depth, ey + ty * skew + ny * depth);
+        ox.lineTo(ex + tx * (-halfW * 0.35 + skew * 0.35) + nx * depth * 0.62, ey + ty * (-halfW * 0.35 + skew * 0.35) + ny * depth * 0.62);
+        ox.closePath();
         ox.fill();
       }
       ox.restore();
     }
 
-    // 印泥と和紙の凹凸による微細な掠れ抜け
-    ox.save();
-    ox.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < Math.round(size * 1.3); i++) {
-      const rx = pad + Math.random() * size;
-      const ry = pad + Math.random() * size;
-      const h = samplePaperHeight(cx - half + rx - pad, cy - half + ry - pad);
-      if (h < 0.34) {
-        ox.globalAlpha = lerp(0.16, 0.50, (0.34 - h) / 0.34);
-        ox.beginPath();
-        ox.arc(rx, ry, 0.5 + Math.random() * 1.3, 0, Math.PI * 2);
-        ox.fill();
+    // 2. 印泥×和紙の転写（縁溜まり・押し圧のムラ・紙目の谷抜けでハンコ感を強調）
+    const img = ox.getImageData(0, 0, off.width, off.height);
+    const d = img.data;
+    const W = off.width;
+    const H = off.height;
+    const pressAngle = Math.random() * Math.PI * 2;
+    const pDx = Math.cos(pressAngle);
+    const pDy = Math.sin(pressAngle);
+    const tiltBias = 0.16 + Math.random() * 0.14;
+
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = (y * W + x) * 4;
+        const a0 = d[idx + 3];
+        if (a0 === 0) continue;
+
+        const nx = (x - oxC) / half;
+        const ny = (y - oyC) / half;
+        const distNorm = isCircle ? Math.hypot(nx, ny) : Math.max(Math.abs(nx), Math.abs(ny));
+
+        if (a0 > 12 && a0 < 245) {
+          const edgeWarp = (vnoise(x * 0.30, y * 0.30) - 0.5) * (80 + chip * 85);
+          if (a0 + edgeWarp < 105) {
+            d[idx + 3] = 0;
+            continue;
+          }
+        }
+
+        const wx = cx - half + (x - pad);
+        const wy = cy - half + (y - pad);
+        const paperH = samplePaperHeight(wx, wy);
+
+        const nLow = vnoise(x * 0.06, y * 0.06);
+        const nMid = vnoise(x * 0.22 + 9.1, y * 0.22 - 4.7);
+        const pressGrad = clamp(1.0 + (nx * pDx + ny * pDy) * tiltBias, 0.72, 1.16);
+        const rimBoost = distNorm > 0.78 ? clamp((distNorm - 0.78) / 0.18, 0, 1) * 0.16 : 0;
+        const inkCov = clamp((paperH * 0.56 + nLow * 0.34 + nMid * 0.16 + rimBoost) * pressGrad - 0.05, 0, 1);
+
+        let alphaMul = 1.0;
+        if (inkCov < 0.26) {
+          alphaMul = lerp(0.06, 0.56, inkCov / 0.26);
+        } else if (inkCov < 0.48) {
+          alphaMul = lerp(0.56, 0.94, (inkCov - 0.26) / 0.22);
+        } else {
+          alphaMul = lerp(0.94, 1.0, (inkCov - 0.48) / 0.52);
+        }
+
+        const shade = lerp(1.07, 0.86, clamp(nLow * 0.55 + rimBoost * 2.4, 0, 1));
+        d[idx] = Math.min(255, Math.max(0, Math.round(d[idx] * shade)));
+        d[idx + 1] = Math.min(255, Math.max(0, Math.round(d[idx + 1] * (shade * 0.96))));
+        d[idx + 2] = Math.min(255, Math.max(0, Math.round(d[idx + 2] * (shade * 0.94))));
+        d[idx + 3] = Math.min(255, Math.max(0, Math.round(a0 * alphaMul)));
       }
     }
-    ox.restore();
+    ox.putImageData(img, 0, 0);
 
+    // ごくわずかな手押しの傾き（±1.5°）を付けて押印＋和紙への油分のにじみ（印泥ハロ）
+    const rot = (Math.random() - 0.5) * 0.052;
+    const bleedR = clamp(size * 0.025, 1.6, 4.0);
     layer.ctx.save();
     layer.ctx.globalCompositeOperation = 'source-over';
-    layer.ctx.drawImage(off, cx - oxC, cy - oyC);
+    layer.ctx.translate(cx, cy);
+    layer.ctx.rotate(rot);
+    layer.ctx.save();
+    layer.ctx.globalAlpha = 0.30;
+    layer.ctx.shadowColor = col;
+    layer.ctx.shadowBlur = bleedR * 2.2;
+    layer.ctx.shadowOffsetX = 0;
+    layer.ctx.shadowOffsetY = 0;
+    layer.ctx.drawImage(off, -oxC, -oyC);
+    layer.ctx.restore();
+    layer.ctx.drawImage(off, -oxC, -oyC);
     layer.ctx.restore();
   }
 

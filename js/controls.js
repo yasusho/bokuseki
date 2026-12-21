@@ -64,6 +64,7 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
           if (!COLORS[idx]) return;
           COLORS[idx].hex = def.hex;
           for (const l of state.layers) {
+            if (l.isSeal) continue;
             const lp = l.paletteIdx != null ? l.paletteIdx : 0;
             if (lp === idx) recolorLayerCanvas(l, def.hex);
           }
@@ -492,6 +493,12 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
       state.tiltSens = Number(e.target.value) / 100;
       el.tiltSensVal.textContent = e.target.value + '%';
     };
+    if (el.twistSens) {
+      el.twistSens.oninput = (e) => {
+        state.twistSens = Number(e.target.value) / 100;
+        if (el.twistSensVal) el.twistSensVal.textContent = e.target.value + '%';
+      };
+    }
     if (el.btnCalTilt) el.btnCalTilt.onclick = calibrateTiltNow;
     if (el.btnResetTilt) el.btnResetTilt.onclick = resetTiltCal;
     loadTiltCal();
@@ -780,6 +787,10 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
         if (state.tool === 'seal') {
           togglePopover(sealPopEl, toolSealEl);
         } else {
+          // 落款ツール切替時のデフォルト色は赤（朱墨・スロット2）
+          if (state.activePaletteIdx == null || state.activePaletteIdx === 0 || state.activePaletteIdx === 1) {
+            selectPaletteSlot(2, false);
+          }
           setTool('seal');
           togglePopover(sealPopEl, toolSealEl);
         }
@@ -918,6 +929,7 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
             splatterStrength: state.splatterStrength,
             smoothLevel: state.smoothLevel,
             tiltSens: state.tiltSens,
+            twistSens: state.twistSens,
             entryStyle: state.entryStyle,
             infiniteInk: !!state.infiniteInk,
             curvePreset: state.curvePreset,
@@ -1001,6 +1013,11 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
               if (Number.isFinite(b.splatterStrength)) state.splatterStrength = clamp(b.splatterStrength, 0, 1);
               if (Number.isFinite(b.smoothLevel)) state.smoothLevel = clamp(b.smoothLevel, 0, 1);
               if (Number.isFinite(b.tiltSens)) state.tiltSens = clamp(b.tiltSens, 0, 1);
+              if (Number.isFinite(b.twistSens)) {
+                state.twistSens = clamp(b.twistSens, 0, 1);
+                if (el.twistSens) el.twistSens.value = String(Math.round(state.twistSens * 100));
+                if (el.twistSensVal) el.twistSensVal.textContent = Math.round(state.twistSens * 100) + '%';
+              }
               if (typeof b.entryStyle === 'string') state.entryStyle = b.entryStyle;
               if (typeof b.infiniteInk === 'boolean') state.infiniteInk = b.infiniteInk;
               if (typeof b.curvePreset === 'string') state.curvePreset = b.curvePreset;
@@ -1194,6 +1211,25 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
     }
     if (el.toolPaper && el.paperPopover) {
       el.toolPaper.onclick = (e) => { e.stopPropagation(); togglePopover(el.paperPopover, el.toolPaper); };
+      const pTabTex = document.getElementById('paperTabTex');
+      const pTabPage = document.getElementById('paperTabPage');
+      const pPaneTex = document.getElementById('paperPaneTex');
+      const pPanePage = document.getElementById('paperPanePage');
+      const setPaperTab = (which) => {
+        const isTex = which === 'tex';
+        if (pTabTex) {
+          pTabTex.classList.toggle('active', isTex);
+          pTabTex.setAttribute('aria-selected', String(isTex));
+        }
+        if (pTabPage) {
+          pTabPage.classList.toggle('active', !isTex);
+          pTabPage.setAttribute('aria-selected', String(!isTex));
+        }
+        if (pPaneTex) pPaneTex.style.display = isTex ? 'flex' : 'none';
+        if (pPanePage) pPanePage.style.display = isTex ? 'none' : 'flex';
+      };
+      if (pTabTex) pTabTex.onclick = () => setPaperTab('tex');
+      if (pTabPage) pTabPage.onclick = () => setPaperTab('page');
     }
 
     // Close hair/tip popovers on selection
@@ -1556,6 +1592,7 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
       pushHistory(false);
       l.ctx.clearRect(0, 0, state.sheetW, state.sheetH);
       l.vectorStrokes = [];
+      l.hasInk = false;
       renderLayerList();
       compositeDisplay(false);
       if (typeof scheduleAutosave === 'function') scheduleAutosave();
@@ -1800,6 +1837,117 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
     });
   }
 
+  function bindEditableSliderValues() {
+    const SPECIAL = {
+      inkCapVal: { scale: 0.01, step: '0.1' },
+      paperBleedVal: { scale: 100, step: '5' },
+    };
+    const targets = document.querySelectorAll(
+      '.slider-val, #paperBleedVal, #guideImgOpacityVal, #guideMarginVal, #guideOpacityVal'
+    );
+    targets.forEach((span) => {
+      if (span.dataset.editableInit === '1') return;
+      const parent = span.parentElement;
+      if (!parent) return;
+      const slider = parent.querySelector('input[type="range"]');
+      if (!slider) return;
+      span.dataset.editableInit = '1';
+      span.classList.add('slider-val-editable');
+      span.setAttribute('role', 'button');
+      span.setAttribute('tabindex', '0');
+      span.title = span.title || 'クリックして直接入力';
+
+      const startEdit = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (span.dataset.editing === '1') return;
+        span.dataset.editing = '1';
+
+        const spec = SPECIAL[span.id] || { scale: 1, step: slider.step || '1' };
+        const scale = spec.scale;
+        const sliderVal = Number(slider.value);
+        const min = slider.min !== '' ? Number(slider.min) : -Infinity;
+        const max = slider.max !== '' ? Number(slider.max) : Infinity;
+        const displayVal = Number.isFinite(sliderVal)
+          ? (scale < 1 ? Number((sliderVal * scale).toFixed(2)) : Math.round(sliderVal * scale))
+          : parseFloat(span.textContent) || 0;
+
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.className = 'slider-val-input';
+        input.value = String(displayVal);
+        if (Number.isFinite(min)) input.min = String(scale < 1 ? Number((min * scale).toFixed(2)) : Math.round(min * scale));
+        if (Number.isFinite(max)) input.max = String(scale < 1 ? Number((max * scale).toFixed(2)) : Math.round(max * scale));
+        input.step = spec.step;
+        input.style.width = Math.max(span.offsetWidth + 8, 42) + 'px';
+        input.setAttribute('aria-label', slider.getAttribute('aria-label') || '数値入力');
+
+        let finished = false;
+        const cleanup = () => {
+          span.style.display = '';
+          span.dataset.editing = '';
+          if (input.parentNode) input.parentNode.removeChild(input);
+        };
+
+        const commit = () => {
+          if (finished) return;
+          finished = true;
+          const parsed = Number(input.value);
+          if (Number.isFinite(parsed) && input.value.trim() !== '') {
+            let nextSlider = parsed / scale;
+            nextSlider = clamp(nextSlider, min, max);
+            const sStep = slider.step && slider.step !== 'any' ? Number(slider.step) : 1;
+            if (Number.isFinite(sStep) && sStep > 0) {
+              nextSlider = Math.round(nextSlider / sStep) * sStep;
+              const dec = (String(sStep).split('.')[1] || '').length;
+              nextSlider = Number(nextSlider.toFixed(dec));
+            }
+            slider.value = String(nextSlider);
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            slider.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          cleanup();
+        };
+
+        const cancel = () => {
+          if (finished) return;
+          finished = true;
+          cleanup();
+        };
+
+        input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        input.addEventListener('mousedown', (ev) => ev.stopPropagation());
+        input.addEventListener('click', (ev) => ev.stopPropagation());
+        input.addEventListener('keydown', (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            commit();
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            cancel();
+          }
+        });
+        input.addEventListener('blur', commit);
+
+        span.style.display = 'none';
+        span.insertAdjacentElement('afterend', input);
+        input.focus();
+        input.select();
+      };
+
+      span.addEventListener('pointerdown', (e) => e.stopPropagation());
+      span.addEventListener('click', startEdit);
+      span.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          startEdit(e);
+        }
+      });
+    });
+  }
+
   function initControls() {
     const ctrl = {};
     bindPaletteControls();
@@ -1809,6 +1957,7 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
     bindPopoverAndToolControls(ctrl);
     bindLayerAndTopActions(ctrl);
     bindGlobalEvents(ctrl);
+    bindEditableSliderValues();
   }
 
 
