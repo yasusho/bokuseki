@@ -100,6 +100,13 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
         if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
       };
     }
+    const metallicToggleEl = el.metallicToggle;
+    if (metallicToggleEl) {
+      metallicToggleEl.checked = !!state.metallic;
+      metallicToggleEl.onchange = (e) => {
+        state.metallic = !!e.target.checked;
+      };
+    }
 
     // Paper grid
   }
@@ -833,20 +840,57 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
         };
       }
     }
-    // JSON 環境プリセット 書き出し・読込
+    // JSON 環境プリセット 書き出し・読込（v2: 落款・印画像・背景画像・下敷き画像・マイ筆リスト対応）
+    const CUSTOM_BRUSHES_KEY = 'bokuseki_custom_brushes_v2';
+    const imgToDataUrl = (img) => {
+      if (!img) return null;
+      if (typeof img.src === 'string' && img.src.startsWith('data:')) return img.src;
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) return null;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0);
+        return c.toDataURL('image/png');
+      } catch (_) {
+        return null;
+      }
+    };
+    const loadImgFromDataUrl = (src, cb) => {
+      if (typeof src !== 'string' || !src.startsWith('data:image/')) return;
+      const img = new Image();
+      img.onload = () => cb(img);
+      img.src = src;
+    };
+    const syncSealImgRows = (hasImg) => {
+      ['sealTextRow', 'sealShapeRow', 'sealStyleRow'].forEach(id => {
+        const r = document.getElementById(id);
+        if (r) r.style.display = hasImg ? 'none' : '';
+      });
+      if (el.btnClearSealImg) el.btnClearSealImg.style.display = hasImg ? '' : 'none';
+    };
+
     const btnExportPresetEl = el.btnExportPreset;
     const btnImportPresetEl = el.btnImportPreset;
     const presetFileInputEl = el.presetFileInput;
     if (btnExportPresetEl) {
       btnExportPresetEl.onclick = () => {
+        let customBrushes = [];
+        try {
+          const parsed = JSON.parse(localStorage.getItem(CUSTOM_BRUSHES_KEY) || '[]');
+          if (Array.isArray(parsed)) customBrushes = parsed;
+        } catch (_) {}
         const preset = {
           app: 'bokuseki',
-          version: 1,
+          version: 2,
           colors: COLORS.map(c => ({ name: c.name, hex: c.hex })),
           paper: {
             paperId: state.paperId,
             paperBleed: getPaperAbsorb(),
             customBg: state.customBg || null,
+            customPaperImgData: imgToDataUrl(state.customPaperImg),
             paperSizePreset: state.paperSizePreset || 'default',
             sheetW: state.sheetW,
             sheetH: state.sheetH,
@@ -856,7 +900,9 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
             guideRows: state.guideRows,
             guideMargin: state.guideMargin,
             guideOpacity: state.guideOpacity,
-            guideColorMode: state.guideColorMode
+            guideColorMode: state.guideColorMode,
+            guideImgData: imgToDataUrl(state.guideImg),
+            guideImgOpacity: state.guideImgOpacity
           },
           brush: {
             brushSize: state.brushSize,
@@ -866,14 +912,27 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
             tipLengthRatio: state.tipLengthRatio,
             splitStrength: state.splitStrength,
             sheenStrength: state.sheenStrength,
+            metallic: !!state.metallic,
             inkCapacity: state.inkCapacity,
             dryStrength: state.dryStrength,
             splatterStrength: state.splatterStrength,
             smoothLevel: state.smoothLevel,
             tiltSens: state.tiltSens,
+            entryStyle: state.entryStyle,
+            infiniteInk: !!state.infiniteInk,
+            curvePreset: state.curvePreset,
             pressureCurve: state.pressureCurve,
             pressureCal: state.pressureCal
-          }
+          },
+          seal: {
+            sealText: state.sealText,
+            sealShape: state.sealShape,
+            sealStyle: state.sealStyle,
+            sealSize: state.sealSize,
+            sealChip: state.sealChip,
+            sealImgData: imgToDataUrl(state.sealImg)
+          },
+          customBrushes
         };
         const blob = new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -894,9 +953,16 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
         reader.onload = () => {
           try {
             const data = JSON.parse(String(reader.result || '{}'));
+            if (!data || data.app !== 'bokuseki' || data.version !== 2) {
+              showToast('非対応のJSON形式です');
+              return;
+            }
             if (Array.isArray(data.colors)) {
               data.colors.forEach((c, idx) => {
                 if (idx < COLORS.length && c && typeof c.hex === 'string') {
+                  if (typeof c.name === 'string' && c.name.trim()) {
+                    COLORS[idx].name = c.name.trim().slice(0, 24);
+                  }
                   applyPaletteSlotColor(idx, c.hex);
                 }
               });
@@ -926,11 +992,18 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
                 if (gEl) gEl.value = String(Math.round(state.sheenStrength * 100));
                 if (gvEl) gvEl.textContent = Math.round(state.sheenStrength * 100) + '%';
               }
+              if (typeof b.metallic === 'boolean') {
+                state.metallic = b.metallic;
+                if (el.metallicToggle) el.metallicToggle.checked = b.metallic;
+              }
               if (Number.isFinite(b.inkCapacity)) state.inkCapacity = clamp(b.inkCapacity, 0.3, 2.5);
               if (Number.isFinite(b.dryStrength)) state.dryStrength = clamp(b.dryStrength, 0, 1);
               if (Number.isFinite(b.splatterStrength)) state.splatterStrength = clamp(b.splatterStrength, 0, 1);
               if (Number.isFinite(b.smoothLevel)) state.smoothLevel = clamp(b.smoothLevel, 0, 1);
               if (Number.isFinite(b.tiltSens)) state.tiltSens = clamp(b.tiltSens, 0, 1);
+              if (typeof b.entryStyle === 'string') state.entryStyle = b.entryStyle;
+              if (typeof b.infiniteInk === 'boolean') state.infiniteInk = b.infiniteInk;
+              if (typeof b.curvePreset === 'string') state.curvePreset = b.curvePreset;
               if (Array.isArray(b.pressureCurve) && b.pressureCurve.length >= 2 && b.pressureCurve.length <= 9) {
                 state.pressureCurve = b.pressureCurve;
                 drawPressureCurve();
@@ -938,14 +1011,16 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
               if (b.pressureCal !== undefined) {
                 state.pressureCal = sanitizePressureCal(b.pressureCal);
                 savePressureCal();
+                drawPressureCurve();
                 updateHardwareAdaptiveUI();
               }
+              if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
               bus.emit('brush:changed');
             }
             if (data.paper && typeof data.paper === 'object') {
               const p = data.paper;
               if (p.paperId) state.paperId = p.paperId;
-      if (Number.isFinite(p.paperBleed)) { state.paperBleed = clamp(p.paperBleed, 0, 3); syncPaperBleedUI(); }
+              if (Number.isFinite(p.paperBleed)) { state.paperBleed = clamp(p.paperBleed, 0, 3); syncPaperBleedUI(); }
               if (p.customBg !== undefined) state.customBg = p.customBg;
               if (p.guideMode) {
                 state.guideMode = p.guideMode;
@@ -956,13 +1031,78 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
               if (Number.isFinite(p.guideMargin)) state.guideMargin = clamp(p.guideMargin, 0, 0.22);
               if (Number.isFinite(p.guideOpacity)) state.guideOpacity = clamp(p.guideOpacity, 0.08, 1.0);
               if (p.guideColorMode) state.guideColorMode = p.guideColorMode;
+              if (Number.isFinite(p.guideImgOpacity)) state.guideImgOpacity = clamp(p.guideImgOpacity, 0.05, 1.0);
               if (typeof syncGuideOptionsUI === 'function') syncGuideOptionsUI();
+              if (p.customPaperImgData === null) {
+                state.customPaperImg = null;
+                if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = 'none';
+              } else if (typeof p.customPaperImgData === 'string') {
+                loadImgFromDataUrl(p.customPaperImgData, (img) => {
+                  state.customPaperImg = img;
+                  if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = '';
+                  renderPaper();
+                  compositeDisplay(false);
+                });
+              }
+              if (p.guideImgData === null) {
+                state.guideImg = null;
+                if (el.btnClearGuideImg) el.btnClearGuideImg.style.display = 'none';
+              } else if (typeof p.guideImgData === 'string') {
+                loadImgFromDataUrl(p.guideImgData, (img) => {
+                  state.guideImg = img;
+                  if (el.btnClearGuideImg) el.btnClearGuideImg.style.display = '';
+                  renderPaper();
+                  compositeDisplay(false);
+                });
+              }
               if (Number.isFinite(p.sheetW) && Number.isFinite(p.sheetH)) {
                 applySheetDimensions(p.sheetW, p.sheetH, p.paperSizePreset || 'custom');
               } else {
                 renderPaper();
                 compositeDisplay(false);
               }
+            }
+            if (data.seal && typeof data.seal === 'object') {
+              const s = data.seal;
+              if (typeof s.sealText === 'string') {
+                state.sealText = s.sealText;
+                if (el.sealText) el.sealText.value = s.sealText;
+              }
+              if (typeof s.sealShape === 'string') {
+                state.sealShape = s.sealShape;
+                if (el.sealShape) el.sealShape.value = s.sealShape;
+              }
+              if (typeof s.sealStyle === 'string') {
+                state.sealStyle = s.sealStyle;
+                if (el.sealStyle) el.sealStyle.value = s.sealStyle;
+              }
+              if (Number.isFinite(s.sealSize)) {
+                state.sealSize = clamp(Math.round(s.sealSize), 36, 240);
+                if (el.sealSize) el.sealSize.value = String(state.sealSize);
+                if (el.sealSizeVal) el.sealSizeVal.textContent = String(state.sealSize);
+              }
+              if (Number.isFinite(s.sealChip)) {
+                state.sealChip = clamp(s.sealChip, 0, 1);
+                const pct = Math.round(state.sealChip * 100);
+                if (el.sealChip) el.sealChip.value = String(pct);
+                if (el.sealChipVal) el.sealChipVal.textContent = pct + '%';
+              }
+              if (s.sealImgData === null) {
+                state.sealImg = null;
+                syncSealImgRows(false);
+              } else if (typeof s.sealImgData === 'string') {
+                loadImgFromDataUrl(s.sealImgData, (img) => {
+                  state.sealImg = img;
+                  syncSealImgRows(true);
+                });
+              }
+            }
+            if (Array.isArray(data.customBrushes)) {
+              const valid = data.customBrushes.filter(it => it && it.id && it.name && it.data);
+              try {
+                localStorage.setItem(CUSTOM_BRUSHES_KEY, JSON.stringify(valid));
+              } catch (_) {}
+              bus.emit('customBrushes:changed');
             }
             showToast('環境プリセット(JSON)を読み込みました');
           } catch (err) {
@@ -1096,6 +1236,20 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
       state.tipLengthRatio = p.tip;
       state.splitStrength = p.split;
       state.sheenStrength = p.sheen;
+      // 毛質プリセットに連動して表現カーブを更新（入力段の state.pressureCal は保持）
+      const hs = clamp(p.hair, 0, 1);
+      const a = hs <= 0.5 ? CURVE_PRESETS.langhao : CURVE_PRESETS.jianhao;
+      const b = hs <= 0.5 ? CURVE_PRESETS.jianhao : CURVE_PRESETS.yanghao;
+      const k = hs <= 0.5 ? hs * 2 : (hs - 0.5) * 2;
+      state.pressureCurve = [
+        { x: lerp(a[0].x, b[0].x, k), y: lerp(a[0].y, b[0].y, k) },
+        { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) }
+      ];
+      state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
+      document.querySelectorAll('[data-curve]').forEach(btn => {
+        const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
+        btn.classList.toggle('active', Math.abs(hs - target) <= 0.08);
+      });
       if (el.brushSize) el.brushSize.value = String(p.size);
       updateBrushSizeDot();
       if (el.inkDensity) el.inkDensity.value = String(Math.round(p.density * 100));
@@ -1118,6 +1272,7 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
         b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - p.water) < 0.08);
       });
       updateHairTipRailUI();
+      drawPressureCurve();
       bus.emit('brush:changed');
       setRackActive(rackId);
       if (notify) {

@@ -73,13 +73,22 @@
     return new TextDecoder().decode(bytes);
   }
 
-  function encodeShareHash(payload) {
-    return '#cfg=' + encodeBase64Url(JSON.stringify(payload));
+  function encodeBrushHash(payload) {
+    return '#brush=' + encodeBase64Url(JSON.stringify(payload));
   }
 
-  function decodeShareHash(hash) {
-    if (!hash || !hash.startsWith('#cfg=')) return null;
-    return JSON.parse(decodeBase64Url(hash.slice(5)));
+  function decodeBrushHash(hash) {
+    if (!hash || !hash.startsWith('#brush=')) return null;
+    return JSON.parse(decodeBase64Url(hash.slice(7)));
   }
 
-export { LEGACY_LS_KEY, openWorkspaceDB, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeBase64Url, decodeBase64Url, encodeShareHash, decodeShareHash };
+  function encodePaletteHash(payload) {
+    return '#palette=' + encodeBase64Url(JSON.stringify(payload));
+  }
+
+  function decodePaletteHash(hash) {
+    if (!hash || !hash.startsWith('#palette=')) return null;
+    return JSON.parse(decodeBase64Url(hash.slice(9)));
+  }
+
+export { LEGACY_LS_KEY, openWorkspaceDB, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeBase64Url, decodeBase64Url, encodeBrushHash, decodeBrushHash, encodePaletteHash, decodePaletteHash };

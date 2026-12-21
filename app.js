@@ -4,7 +4,7 @@
 //       7.URL共有コーデック / 8.多言語連携
   import { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus } from './js/utils.js';
 import { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline as _smoothResampleSpline } from './js/spline.js';
-import { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeShareHash, decodeShareHash } from './js/storage.js';
+import { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeBrushHash, decodeBrushHash, encodePaletteHash, decodePaletteHash } from './js/storage.js';
 import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure } from './js/pressure.js';
 import { createPaperEngine, getGuideStrokeColor as _getGuideStrokeColor, drawPaperGuides as _drawPaperGuides } from './js/paper.js';
 import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/brush-tip.js';
@@ -106,6 +106,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     tipLengthRatio: 0.50,
     splitStrength: 0.50,
     sheenStrength: 0.50,
+    metallic: false,
     activePaletteIdx: 0,
     sealText: '墨',
     sealShape: 'square',
@@ -117,6 +118,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     paperId: 'hanshi',
     paperBleed: 0.90,
     zoom: 1.0,
+    panX: 0,
+    panY: 0,
     paperSizePreset: 'default',
     guideMode: 'none',
     guideCols: 2,
@@ -157,6 +160,64 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   const bleedCtx = bleedCanvas.getContext('2d');
   const strokeCompCanvas = document.createElement('canvas');
   const strokeCompCtx = strokeCompCanvas.getContext('2d');
+  const sheenBufCanvas = document.createElement('canvas');
+  const sheenBufCtx = sheenBufCanvas.getContext('2d');
+  let _metallicGoldPat = null;
+  let _metallicSilverPat = null;
+  function getMetallicPattern(ctx, isGold) {
+    if (isGold && _metallicGoldPat) return _metallicGoldPat;
+    if (!isGold && _metallicSilverPat) return _metallicSilverPat;
+    const sz = 256;
+    const c = document.createElement('canvas');
+    c.width = sz;
+    c.height = sz;
+    const x = c.getContext('2d');
+    if (!x) return null;
+    // 1) 縞模様（ワードアート風）を避け、金泥・銀泥らしい穏やかな雲状のムラ（面の色調変化）を敷く
+    x.fillStyle = isGold ? '#B8913E' : '#9CA3AC';
+    x.fillRect(0, 0, sz, sz);
+    let seed = isGold ? 2027 : 7202;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let i = 0; i < 42; i++) {
+      const gx = rnd() * sz;
+      const gy = rnd() * sz;
+      const gr = 28 + rnd() * 56;
+      const bright = rnd() > 0.45;
+      const rg = x.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      if (isGold) {
+        rg.addColorStop(0, bright ? 'rgba(238,208,132,0.22)' : 'rgba(116,84,24,0.18)');
+        rg.addColorStop(1, 'rgba(184,145,62,0)');
+      } else {
+        rg.addColorStop(0, bright ? 'rgba(236,242,248,0.24)' : 'rgba(84,92,102,0.18)');
+        rg.addColorStop(1, 'rgba(156,163,172,0)');
+      }
+      x.fillStyle = rg;
+      x.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+    }
+    // 2) 紙面に沈む微細な泥粒子（大部分は穏やかな光沢、ごく一部だけ繊細にきらめく）
+    for (let i = 0; i < 900; i++) {
+      const px = rnd() * sz;
+      const py = rnd() * sz;
+      const r = 0.4 + rnd() * 0.85;
+      const spark = rnd();
+      if (spark > 0.96) {
+        x.globalAlpha = 0.36 + rnd() * 0.28;
+        x.fillStyle = isGold ? '#FFF4CE' : '#F8FBFF';
+      } else if (spark > 0.55) {
+        x.globalAlpha = 0.10 + rnd() * 0.14;
+        x.fillStyle = isGold ? '#E5C470' : '#D5DCE4';
+      } else {
+        x.globalAlpha = 0.08 + rnd() * 0.12;
+        x.fillStyle = isGold ? '#7D5B1C' : '#646C76';
+      }
+      x.fillRect(px, py, r, r);
+    }
+    x.globalAlpha = 1.0;
+    const pat = ctx.createPattern(c, 'repeat');
+    if (isGold) _metallicGoldPat = pat;
+    else _metallicSilverPat = pat;
+    return pat;
+  }
   const strokeMaskCanvas = document.createElement('canvas');
   const strokeMaskCtx = strokeMaskCanvas.getContext('2d');
   const strokeCrossCanvas = document.createElement('canvas');
@@ -334,18 +395,111 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       strokeCompCtx.globalAlpha = crossAlpha;
       strokeCompCtx.drawImage(strokeCrossCanvas, 0, 0);
     }
+
+    // ストローク一括の「つややかな墨（油煙墨のしっとりした濡れ照り）」＆「金彩・銀彩（金泥・銀泥の落ち着いた粒子光沢）」
+    // → プラスチック風のベベル輪郭を避け、柔らかい面光沢と微細な色調ムラで自然に仕上げる
+    const sheenG = clamp(state.sheenStrength != null ? state.sheenStrength : 0.50, 0, 1);
+    const glossT = Math.max(0, (sheenG - 0.5) * 2);
+    const isMetallic = !!state.metallic;
+    if (glossT > 0.03 || isMetallic) {
+      const w = strokeCompCanvas.width;
+      const h = strokeCompCanvas.height;
+      const [cr, cg, cb] = hexToRgbTuple(state.color);
+      const isGold = isMetallic && (cr > 110 && cg > 70 && cr > cb + 20);
+      const waterNorm = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
+      const effGloss = isMetallic
+        ? clamp(0.35 + sheenG * 0.65, 0.35, 1.0)
+        : (glossT * lerp(0.55, 1.0, clamp(state.inkDensity * 1.15, 0, 1)) * lerp(1.0, 0.72, clamp((waterNorm - 0.85) / 0.65, 0, 1)));
+
+      if (effGloss > 0.04 && w > 0 && h > 0) {
+        if (sheenBufCanvas.width !== w || sheenBufCanvas.height !== h) {
+          sheenBufCanvas.width = w;
+          sheenBufCanvas.height = h;
+        }
+
+        if (isMetallic) {
+          // 金彩・銀彩：選択色の個性を残しつつ、金泥・銀泥の雲状ムラ＆微細粒子を穏やかに馴染ませる
+          const pat = getMetallicPattern(strokeCompCtx, isGold);
+          if (pat) {
+            strokeCompCtx.globalCompositeOperation = 'source-atop';
+            strokeCompCtx.globalAlpha = clamp(0.42 + sheenG * 0.30, 0.42, 0.72);
+            strokeCompCtx.fillStyle = pat;
+            strokeCompCtx.fillRect(0, 0, w, h);
+
+            // ごく軽いソフトライトで金属の奥行きだけ足す
+            strokeCompCtx.globalCompositeOperation = 'soft-light';
+            strokeCompCtx.globalAlpha = clamp(0.28 + sheenG * 0.24, 0.28, 0.52);
+            strokeCompCtx.fillStyle = pat;
+            strokeCompCtx.fillRect(0, 0, w, h);
+          }
+
+          // 極細・低主張のやわらかい縁ハイライト（プラスチック感を出さない程度に留める）
+          const shift = lerp(1.6, 3.0, clamp(0.4 + sheenG * 0.6, 0.4, 1.0));
+          sheenBufCtx.save();
+          sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
+          sheenBufCtx.clearRect(0, 0, w, h);
+          sheenBufCtx.globalCompositeOperation = 'source-over';
+          sheenBufCtx.globalAlpha = 1.0;
+          sheenBufCtx.drawImage(strokeCanvas, 0, 0);
+          sheenBufCtx.globalCompositeOperation = 'destination-out';
+          sheenBufCtx.drawImage(strokeCanvas, shift, shift);
+          sheenBufCtx.globalCompositeOperation = 'source-in';
+          sheenBufCtx.fillStyle = isGold ? '#FFF0C2' : '#EEF4FA';
+          sheenBufCtx.fillRect(0, 0, w, h);
+          sheenBufCtx.restore();
+
+          strokeCompCtx.globalCompositeOperation = 'source-atop';
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.26, 0, 0.28);
+          strokeCompCtx.drawImage(sheenBufCanvas, 1.4, 1.4);
+        } else {
+          // つややかな墨（油煙墨）：
+          // 1) まず濡れた漆黒の芯をわずかに締めて「深い照り」の土台を作る
+          strokeCompCtx.globalCompositeOperation = 'source-atop';
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.28, 0, 0.28);
+          strokeCompCtx.fillStyle = state.color;
+          strokeCompCtx.fillRect(0, 0, w, h);
+
+          // 2) 白フチに見えないよう内側にぼかした柔らかいシルク状の光沢（blur + 低〜中アルファ）
+          const shift = lerp(2.2, 4.4, glossT);
+          sheenBufCtx.save();
+          sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
+          sheenBufCtx.clearRect(0, 0, w, h);
+          sheenBufCtx.globalCompositeOperation = 'source-over';
+          sheenBufCtx.globalAlpha = 1.0;
+          sheenBufCtx.drawImage(strokeCanvas, 0, 0);
+          sheenBufCtx.globalCompositeOperation = 'destination-out';
+          sheenBufCtx.drawImage(strokeCanvas, shift, shift);
+          sheenBufCtx.globalCompositeOperation = 'source-in';
+          const isWarm = (cr > cb + 35);
+          sheenBufCtx.fillStyle = isWarm ? '#F7E7CE' : '#C9D6EC';
+          sheenBufCtx.fillRect(0, 0, w, h);
+          sheenBufCtx.restore();
+
+          strokeCompCtx.globalCompositeOperation = 'source-atop';
+          strokeCompCtx.save();
+          if ('filter' in strokeCompCtx) {
+            strokeCompCtx.filter = `blur(${lerp(1.2, 2.6, glossT).toFixed(1)}px)`;
+          }
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.34, 0, 0.36);
+          strokeCompCtx.drawImage(sheenBufCanvas, 2.0, 2.0);
+          strokeCompCtx.restore();
+
+          // 3) 最も厚い部分だけに細く上品なハイライトの芯をそっと乗せる
+          strokeCompCtx.globalCompositeOperation = 'source-atop';
+          strokeCompCtx.globalAlpha = clamp(effGloss * 0.20, 0, 0.22);
+          strokeCompCtx.drawImage(sheenBufCanvas, 1.5, 1.5);
+        }
+      }
+    }
     strokeCompCtx.restore();
     return strokeAlpha;
   }
 
   function compositeDisplay(includeActiveStroke) {
     if (!displayCtx) return;
-    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
-    const cssW = parseFloat(el.displayCanvas.style.width) || state.sheetW;
-    const cssH = parseFloat(el.displayCanvas.style.height) || state.sheetH;
-    const scaleX = (cssW > 0 ? cssW : state.sheetW) / state.sheetW;
-    const scaleY = (cssH > 0 ? cssH : state.sheetH) / state.sheetH;
-    displayCtx.setTransform(dpr * scaleX, 0, 0, dpr * scaleY, 0, 0);
+    const scaleX = el.displayCanvas.width / Math.max(1, state.sheetW);
+    const scaleY = el.displayCanvas.height / Math.max(1, state.sheetH);
+    displayCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     displayCtx.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in displayCtx) displayCtx.imageSmoothingQuality = includeActiveStroke ? 'low' : 'high';
     displayCtx.globalCompositeOperation = 'source-over';
@@ -459,19 +613,24 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       { x: 1, y: 1 }
     ];
   }
-  function applyCalibrationToCurve(cal) {
-    const pts = buildCalibratedCurvePoints(cal);
-    if (!pts) return;
-    state.pressureCurve = pts;
-    state.curvePreset = 'custom';
-    document.querySelectorAll('[data-curve]').forEach(btn => btn.classList.remove('active'));
+  function applyCalibrationToCurve(_cal) {
+    // 入力段（state.pressureCal）は表現段（state.pressureCurve / hairSoftness）と分離して保持する
     drawPressureCurve();
     renderBrush3D();
+  }
+  function evalCalibratedPressure(rawP) {
+    const x = clamp(rawP, 0, 1);
+    if (!state.pressureCal) return x;
+    const calPts = buildCalibratedCurvePoints(state.pressureCal);
+    if (!calPts) return x;
+    const calTangents = buildMonotoneTangents(calPts);
+    return clamp(evalMonotoneSpline(calPts, calTangents, x), 0, 1);
   }
   function evalPressureCurve(x) {
     const pts = ensureSplineCurve();
     const tangents = buildMonotoneTangents(pts);
-    return clamp(evalMonotoneSpline(pts, tangents, clamp(x, 0, 1)), 0.05, 1.0);
+    const calibrated = evalCalibratedPressure(x);
+    return clamp(evalMonotoneSpline(pts, tangents, calibrated), 0.05, 1.0);
   }
 
 
@@ -522,15 +681,33 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const pts = ensureSplineCurve();
     const tangents = buildMonotoneTangents(pts);
     const toPx = (pt) => ({ x: pad + pt.x * iw, y: pad + (1 - pt.y) * ih });
+    const steps = Math.max(48, Math.round(iw * 0.6));
 
-    // 曲線本体
+    // キャリブレーション有効時は、補正前の表現カーブを破線で表示
+    if (state.pressureCal) {
+      ctx.strokeStyle = 'rgba(110, 102, 92, 0.42)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const sx = s / steps;
+        const sy = evalMonotoneSpline(pts, tangents, sx);
+        const px = toPx({ x: sx, y: sy });
+        if (s === 0) ctx.moveTo(px.x, px.y);
+        else ctx.lineTo(px.x, px.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 曲線本体（入力段の筆圧補正を合成した実効カーブ）
     ctx.strokeStyle = '#1F1D1B';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    const steps = Math.max(48, Math.round(iw * 0.6));
     for (let s = 0; s <= steps; s++) {
       const sx = s / steps;
-      const sy = evalMonotoneSpline(pts, tangents, sx);
+      const u = evalCalibratedPressure(sx);
+      const sy = evalMonotoneSpline(pts, tangents, u);
       const px = toPx({ x: sx, y: sy });
       if (s === 0) ctx.moveTo(px.x, px.y);
       else ctx.lineTo(px.x, px.y);
@@ -1201,30 +1378,150 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
   }
 
+  const VIEW_ZOOM_MIN = 0.25;
+  const VIEW_ZOOM_MAX = 8.0;
+  const MAX_DISPLAY_DIM = 3072;
+  let viewBaseScale = 1.0;
+  let viewBaseCssW = 800;
+  let viewBaseCssH = 600;
+  let crispRedrawTimer = null;
+  let lastBackingResScale = 0;
+  let isSpaceDown = false;
+  let isPanning = false;
+  let isPinching = false;
+
+  function clampPan(px, py, z) {
+    const rect = el.stage ? el.stage.getBoundingClientRect() : { width: 800, height: 600 };
+    const scaledW = viewBaseCssW * z;
+    const scaledH = viewBaseCssH * z;
+    const minVisible = Math.min(80, Math.min(scaledW, scaledH) * 0.45);
+    const maxX = Math.max(0, (rect.width + scaledW) * 0.5 - minVisible);
+    const maxY = Math.max(0, (rect.height + scaledH) * 0.5 - minVisible);
+    return {
+      x: clamp(Number.isFinite(px) ? px : 0, -maxX, maxX),
+      y: clamp(Number.isFinite(py) ? py : 0, -maxY, maxY),
+    };
+  }
+
+  function applyViewTransform(animate = false) {
+    const z = clamp(Number.isFinite(state.zoom) ? state.zoom : 1.0, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
+    state.zoom = z;
+    const clamped = clampPan(state.panX, state.panY, z);
+    state.panX = clamped.x;
+    state.panY = clamped.y;
+    if (el.frame) {
+      if (animate) {
+        el.frame.classList.add('zoom-anim');
+      } else {
+        el.frame.classList.remove('zoom-anim');
+      }
+      el.frame.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${z.toFixed(4)})`;
+    }
+    const zLbl = el.btnZoomReset;
+    if (zLbl) zLbl.textContent = Math.round(z * 100) + '%';
+    const zPill = el.zoomPill;
+    if (zPill) {
+      const moved = Math.abs(state.panX) > 2 || Math.abs(state.panY) > 2;
+      zPill.classList.toggle('active-zoom', Math.abs(z - 1.0) > 0.005 || moved);
+    }
+  }
+
+  function renderDisplayBacking(z = state.zoom, force = false) {
+    if (!force && (isPinching || isPanning || (typeof drawing !== 'undefined' && drawing))) return;
+    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    // 段階的な解像度バケットにして頻繁なキャンバス再確保・チラつきを防ぐ
+    const rawScale = clamp(z, 1.0, 4.0);
+    const resScale = rawScale <= 1.25 ? 1.0 : rawScale <= 2.0 ? 1.75 : rawScale <= 3.0 ? 2.5 : 3.5;
+    if (!force && lastBackingResScale === resScale && el.displayCanvas.width > 0) return;
+    let bufW = Math.max(1, Math.round(viewBaseCssW * resScale * dpr));
+    let bufH = Math.max(1, Math.round(viewBaseCssH * resScale * dpr));
+    const maxSide = Math.max(bufW, bufH);
+    if (maxSide > MAX_DISPLAY_DIM) {
+      const shrink = MAX_DISPLAY_DIM / maxSide;
+      bufW = Math.max(1, Math.round(bufW * shrink));
+      bufH = Math.max(1, Math.round(bufH * shrink));
+    }
+    if (el.displayCanvas.width !== bufW || el.displayCanvas.height !== bufH) {
+      el.displayCanvas.width = bufW;
+      el.displayCanvas.height = bufH;
+    }
+    lastBackingResScale = resScale;
+    displayCtx.setTransform(bufW / state.sheetW, 0, 0, bufH / state.sheetH, 0, 0);
+    compositeDisplay(typeof drawing !== 'undefined' && drawing && state.tool === 'brush');
+  }
+
+  function scheduleCrispRedraw() {
+    if (crispRedrawTimer) clearTimeout(crispRedrawTimer);
+    crispRedrawTimer = setTimeout(() => {
+      crispRedrawTimer = null;
+      renderDisplayBacking(state.zoom, false);
+    }, 220);
+  }
+
   function fitCanvas() {
     const rect = el.stage ? el.stage.getBoundingClientRect() : { width: 800, height: 600 };
     const availW = Math.max(240, rect.width - 32);
     const availH = Math.max(200, rect.height - 32);
-    const baseScale = Math.min(availW / state.sheetW, availH / state.sheetH, 1.25);
-    const z = clamp(Number.isFinite(state.zoom) ? state.zoom : 1.0, 0.5, 4.0);
-    state.zoom = z;
-    const scale = baseScale * z;
-    const zLbl = el.btnZoomReset;
-    if (zLbl) zLbl.textContent = Math.round(z * 100) + '%';
-    const zPill = el.zoomPill;
-    if (zPill) zPill.classList.toggle('active-zoom', Math.abs(z - 1.0) > 0.005);
-    const cssW = Math.max(120, Math.round(state.sheetW * scale));
-    const cssH = Math.max(90, Math.round(state.sheetH * scale));
-    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    viewBaseScale = Math.min(availW / state.sheetW, availH / state.sheetH, 1.25);
+    viewBaseCssW = Math.max(120, Math.round(state.sheetW * viewBaseScale));
+    viewBaseCssH = Math.max(90, Math.round(state.sheetH * viewBaseScale));
 
-    el.frame.style.width = cssW + 'px';
-    el.frame.style.height = cssH + 'px';
-    el.displayCanvas.style.width = cssW + 'px';
-    el.displayCanvas.style.height = cssH + 'px';
-    el.displayCanvas.width = Math.max(1, Math.round(cssW * dpr));
-    el.displayCanvas.height = Math.max(1, Math.round(cssH * dpr));
-    displayCtx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
-    compositeDisplay(typeof drawing !== 'undefined' && drawing && state.tool === 'brush');
+    el.frame.style.width = viewBaseCssW + 'px';
+    el.frame.style.height = viewBaseCssH + 'px';
+    el.displayCanvas.style.width = viewBaseCssW + 'px';
+    el.displayCanvas.style.height = viewBaseCssH + 'px';
+    applyViewTransform(false);
+    renderDisplayBacking(state.zoom, true);
+  }
+
+  function zoomTo(nextZoom, clientX = null, clientY = null, animate = false) {
+    const prevZ = clamp(Number.isFinite(state.zoom) ? state.zoom : 1.0, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
+    const newZ = clamp(nextZoom, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
+    if (Math.abs(newZ - prevZ) < 0.0005 && !animate) return;
+    if (clientX != null && clientY != null && el.stage) {
+      const rect = el.stage.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const ratio = newZ / prevZ;
+      state.panX = dx - (dx - state.panX) * ratio;
+      state.panY = dy - (dy - state.panY) * ratio;
+    } else {
+      const ratio = newZ / prevZ;
+      state.panX *= ratio;
+      state.panY *= ratio;
+    }
+    state.zoom = newZ;
+    applyViewTransform(animate);
+    scheduleCrispRedraw();
+  }
+
+  function resetView() {
+    state.zoom = 1.0;
+    state.panX = 0;
+    state.panY = 0;
+    applyViewTransform(true);
+    scheduleCrispRedraw();
+  }
+
+  function cancelActiveStroke() {
+    if (!drawing) return;
+    const pid = activePointerId;
+    drawing = false;
+    activePointerId = null;
+    rawPoints = [];
+    lastPoint = null;
+    lastErased = null;
+    if (pid != null) {
+      try { el.displayCanvas.releasePointerCapture(pid); } catch (_) {}
+    }
+    strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeHasCross = false;
+    compositeDisplay(false);
   }
 
   function getCanvasCoords(e) {
@@ -1455,8 +1752,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       : clamp(1.0 - (press - 0.46) * (0.35 + 0.92 * reserveFactor), 0.30, 1.36);
 
     // 和紙の凹凸（谷＝paperHが低い場所ほど乾燥時に掠れが強く出る）
+    // 光沢スライダーが低い（松煙墨・ざらつき）ほど紙目の影響を受けやすく、高い（油煙墨・つや）ほど膠で谷を埋めて滑らかに乗る
+    const sheenGTooth = clamp(state.sheenStrength != null ? state.sheenStrength : 0.50, 0, 1);
+    const matteToothT = Math.max(0, (0.5 - sheenGTooth) * 2);
+    const glossToothT = Math.max(0, (sheenGTooth - 0.5) * 2);
     const paperH = samplePaperHeight(x, y);
-    const toothMod = lerp(1.38, 0.72, paperH);
+    const toothMod = lerp(lerp(1.38, 1.85, matteToothT), lerp(0.72, 0.88, glossToothT), paperH);
 
     const waterDryBias = Math.pow(clamp((0.36 - water) / 0.36, 0, 1), 1.2) * 0.60;
     const dryWaterMod = lerp(1.92, 0.22, water);
@@ -1465,7 +1766,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const rawDry = state.infiniteInk
       ? (waterDryBias * 0.72 + speedDry * lerp(0.55, 0.12, water) + exitBoost * lerp(0.85, 0.30, water))
       : (waterDryBias + Math.pow(inkDeficit, 1.0) * 1.28 + (effInk < 0.80 || water < 0.35 ? speedDry * 0.72 : speedDry * 0.14) + exitBoost);
-    const dry = clamp(rawDry * pressHold * Math.max(0.25, state.dryStrength) * dryWaterMod * effEntryMask * toothMod, 0, 1.0);
+    const sheenDryScale = lerp(1.0 + matteToothT * 0.32, 1.0 - glossToothT * 0.28, glossToothT > 0 ? 1 : 0);
+    const dry = clamp(rawDry * pressHold * Math.max(0.25, state.dryStrength) * dryWaterMod * effEntryMask * toothMod * sheenDryScale, 0, 1.0);
 
     // 4段階チップの連続ブレンド（潤→中→渇→極渇）
     const stagePos = dry * 3.0;
@@ -1673,41 +1975,39 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
     }
 
-    // 濃墨・低水量の照り（膠・油煙の光沢：筆圧が乗り遅く置かれた芯にだけ青紫／温白の艶ハイライトが乗る）
-    // 光沢スライダー: 0=松煙墨（しっとり・艶なし）〜50=従来 〜100=油煙墨（テカテカ：発生条件を緩め、強度・上限を拡大）
+    // 墨質の両極表現：
+    //   光沢 0 (松煙墨・ざらつき): 紙目に沿った微細な炭素粒の抜け・マットな肌理を加える
+    //   光沢 100 (油煙墨・つややか): 深い漆黒の濡れ芯＋細くシャープな反射リッジを乗せる（霧っぽい青白ボケを防ぐ）
     const sheenG = clamp(state.sheenStrength != null ? state.sheenStrength : 0.50, 0, 1);
+    const matteT = Math.max(0, (0.5 - sheenG) * 2);
     const sheenT = Math.max(0, (sheenG - 0.5) * 2);
-    const sheenInk = clamp((state.inkDensity - lerp(0.62, 0.40, sheenT)) / (1 - lerp(0.62, 0.40, sheenT)), 0, 1);
-    const sheenDryHi = lerp(0.52, 0.85, sheenT);
-    const sheenDry = clamp((sheenDryHi - water) / sheenDryHi, 0, 1);
-    const sheenMul = sheenG <= 0.5 ? sheenG * 2.0 : 1.0 + (sheenG - 0.5) * 4.0;
-    const sheenStrength = sheenInk * sheenDry * sheenMul * clamp(effInk, 0, 1) * exhaustFade * (1.0 - dry * 0.55);
-    if (sheenStrength > 0.14 && radius >= 4.0) {
-      const slowBoost = lerp(1.22, 0.62, clamp(speed / 900, 0, 1));
-      const pressBoost = clamp(0.55 + press * 0.75, 0.4, 1.3);
-      const sAlpha = clamp(0.08 + sheenStrength * 0.17 * (1 + sheenT * 0.8) * slowBoost * pressBoost, 0.04, lerp(0.28, 0.55, sheenT));
-      // 左上45°からの斜光を想定した細長い光沢リッジ（油煙墨らしい微かな青紫〜銀光）
-      const sx = x + sideShiftX - radius * 0.16;
-      const sy = y + sideShiftY - radius * 0.18;
-      const sr = Math.max(2.0, radius * 0.56);
-      const [cr, cg, cb] = hexToRgbTuple(state.color);
-      const isWarmColor = (cr > cb + 35);
-      const sheenRgb = isWarmColor ? '255,244,225' : '188,198,224';
+
+    if (matteT > 0.08 && radius >= 2.6 && inkVal > 0.10) {
+      const grainStrength = matteT * lerp(1.25, 0.55, paperH) * lerp(1.0, 0.55, water * 0.5);
+      const holeCount = Math.min(18, Math.max(2, Math.round(radius * 0.42 * grainStrength)));
+      const seedBase = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
       sCtx.save();
-      sCtx.globalCompositeOperation = 'screen';
-      const sg = sCtx.createRadialGradient(sx, sy, 0.2, sx, sy, sr);
-      sg.addColorStop(0, `rgba(${sheenRgb},${sAlpha.toFixed(3)})`);
-      sg.addColorStop(0.48, `rgba(${sheenRgb},${(sAlpha * 0.42).toFixed(3)})`);
-      sg.addColorStop(1, `rgba(${sheenRgb},0)`);
-      sCtx.fillStyle = sg;
-      sCtx.translate(sx, sy);
-      sCtx.rotate(angle);
-      sCtx.scale(1.35, 0.58);
-      sCtx.beginPath();
-      sCtx.arc(0, 0, sr, 0, Math.PI * 2);
-      sCtx.fill();
+      sCtx.globalCompositeOperation = 'destination-out';
+      for (let gi = 0; gi < holeCount; gi++) {
+        const s1 = Math.sin((seedBase + gi * 1.618) * 91.7 + x * 0.17) * 43758.5453;
+        const s2 = Math.sin((seedBase + gi * 2.414) * 53.3 + y * 0.23) * 43758.5453;
+        const u1 = s1 - Math.floor(s1);
+        const u2 = s2 - Math.floor(s2);
+        const ga = u1 * Math.PI * 2;
+        const gd = Math.sqrt(u2) * radius * 1.05;
+        const gx = x + sideShiftX + Math.cos(ga) * gd;
+        const gy = y + sideShiftY + Math.sin(ga) * gd;
+        const gr = 0.55 + (u1 * 0.95 + (1 - paperH) * 0.65) * (0.65 + matteT * 0.55);
+        sCtx.globalAlpha = clamp(0.16 + grainStrength * 0.30 * (0.5 + u2 * 0.5), 0.10, 0.58);
+        sCtx.beginPath();
+        sCtx.arc(gx, gy, gr, 0, Math.PI * 2);
+        sCtx.fill();
+      }
       sCtx.restore();
     }
+
+    // 注: 油煙墨の連続した艶ハイライト（メニスカス反射）は composeActiveStrokeBuffer() で
+    // ストローク全体に対して一括合成するため、スタンプごとの screen 楕円重ねは行わない。
 
     // 墨溜まり（筆を止めた／遅い入筆・転折・収筆箇所に濃い基墨がわずかに溜まる）
     if (speed < 240 && inkVal > 0.25 && radius >= 3.0) {
@@ -1881,6 +2181,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   let strokeStartInk = 1.0;
   let tipLagX = null;
   let tipLagY = null;
+  let tipVelX = 0;
+  let tipVelY = 0;
+  let tipPhysT = null;
   let rafPending = false;
   const wetDiffusionEngine = createWetDiffusionEngine({
     state,
@@ -2340,14 +2643,36 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const targetX = lerp(coords.x, fx, clamp(0.22 + smoothFactor * 0.52, 0.22, 0.74));
     const targetY = lerp(coords.y, fy, clamp(0.22 + smoothFactor * 0.52, 0.22, 0.74));
 
-    // 穂先のしなり（遅れを抑えてペン先に追従させる）
+    // 穂先の2Dバネ・ダンパー弾性物理（軽量な半陰的オイラー法：毛質・穂長・筆圧摩擦に連動）
     if (tipLagX === null || tipLagY === null) {
       tipLagX = targetX;
       tipLagY = targetY;
+      tipVelX = 0;
+      tipVelY = 0;
+      tipPhysT = tSec;
     } else {
-      const follow = clamp(0.84 - fp * 0.16, 0.62, 0.86);
-      tipLagX = lerp(tipLagX, targetX, follow);
-      tipLagY = lerp(tipLagY, targetY, follow);
+      const dt = clamp(tipPhysT != null ? (tSec - tipPhysT) : 0.016, 0.002, 0.04);
+      tipPhysT = tSec;
+      const flex = lerp(0.55, 1.55, state.hairSoftness) * lerp(0.75, 1.38, state.tipLengthRatio);
+      const maxLag = clamp(state.brushSize * (0.14 + 0.28 * flex), 3, 52);
+      const stiffness = lerp(220, 62, clamp(flex * 0.65, 0, 1)) * lerp(1.18, 0.72, fp);
+      const damping = lerp(26, 12, clamp(flex * 0.65, 0, 1));
+      const ax = (targetX - tipLagX) * stiffness - tipVelX * damping;
+      const ay = (targetY - tipLagY) * stiffness - tipVelY * damping;
+      tipVelX += ax * dt;
+      tipVelY += ay * dt;
+      tipLagX += tipVelX * dt;
+      tipLagY += tipVelY * dt;
+      const ldx = tipLagX - targetX;
+      const ldy = tipLagY - targetY;
+      const ldist = Math.hypot(ldx, ldy);
+      if (ldist > maxLag && ldist > 0.001) {
+        const s = maxLag / ldist;
+        tipLagX = targetX + ldx * s;
+        tipLagY = targetY + ldy * s;
+        tipVelX *= 0.5;
+        tipVelY *= 0.5;
+      }
     }
 
     // Shiftキー押下時のみ縦横の直線ロック
@@ -2512,6 +2837,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   const stampRakkanSeal = (layer, cx, cy) => _stampRakkanSeal(layer, cx, cy, state, samplePaperHeight);
 
   function onPointerDown(e) {
+    if (isSpaceDown || isPanning || isPinching) return;
     if (state.penOnly && e.pointerType !== 'pen') return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
@@ -2807,20 +3133,28 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function recolorLayerCanvas(layer, newHex) {
     if (!layer || !layer.canvas) return;
+    const w = layer.canvas.width;
+    const h = layer.canvas.height;
     const c = document.createElement('canvas');
-    c.width = layer.canvas.width;
-    c.height = layer.canvas.height;
+    c.width = w;
+    c.height = h;
     const cx = c.getContext('2d');
     cx.drawImage(layer.canvas, 0, 0);
     cx.globalCompositeOperation = 'source-in';
     cx.fillStyle = newHex;
-    cx.fillRect(0, 0, c.width, c.height);
-    layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+    cx.fillRect(0, 0, w, h);
+    layer.ctx.save();
+    layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    layer.ctx.globalCompositeOperation = 'source-over';
+    layer.ctx.globalAlpha = 1.0;
+    layer.ctx.clearRect(0, 0, w, h);
     layer.ctx.drawImage(c, 0, 0);
+    layer.ctx.restore();
     layer.paletteColor = newHex;
     if (layer.vectorStrokes) {
       layer.vectorStrokes = layer.vectorStrokes.map(s => ({ ...s, color: newHex }));
     }
+    baseCompDirty = true;
   }
 
   function syncSwatchGridUI() {
@@ -3009,67 +3343,219 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   } catch (_) {}
   applyLanguage(initialLang);
 
-  // Custom brush preset (localStorage)
-  const CUSTOM_BRUSH_KEY = 'bokuseki_custom_brush_v1';
+  // Custom brush presets (localStorage, multi-slot named)
+  const CUSTOM_BRUSHES_KEY = 'bokuseki_custom_brushes_v2';
   const btnCustomSave = el.btnCustomBrushSave;
-  const btnCustomApply = el.btnCustomBrushApply;
-  const syncCustomBrushUI = () => {
-    if (!btnCustomApply) return;
-    let has = false;
-    try { has = !!localStorage.getItem(CUSTOM_BRUSH_KEY); } catch (_) {}
-    btnCustomApply.style.display = has ? 'inline-flex' : 'none';
+  const customBrushListEl = el.customBrushList;
+  let activeCustomBrushId = null;
+
+  const captureCurrentBrushPreset = () => ({
+    v: 2,
+    size: state.brushSize,
+    density: state.inkDensity,
+    water: state.waterAmount,
+    hair: state.hairSoftness,
+    tip: state.tipLengthRatio,
+    split: state.splitStrength,
+    sheen: state.sheenStrength,
+    metallic: !!state.metallic,
+    inkCapacity: state.inkCapacity,
+    dryStrength: state.dryStrength,
+    splatterStrength: state.splatterStrength,
+    smoothLevel: state.smoothLevel,
+    tiltSens: state.tiltSens,
+    entryStyle: state.entryStyle,
+    infiniteInk: !!state.infiniteInk,
+    curvePreset: state.curvePreset,
+    pressureCurve: Array.isArray(state.pressureCurve)
+      ? state.pressureCurve.map(pt => ({ x: Number(pt.x), y: Number(pt.y) }))
+      : null
+  });
+
+  const loadCustomBrushes = () => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_BRUSHES_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.filter(it => it && it.id && it.name && it.data);
+      }
+    } catch (_) {}
+    return [];
   };
+
+  const saveCustomBrushes = (arr) => {
+    try {
+      localStorage.setItem(CUSTOM_BRUSHES_KEY, JSON.stringify(arr));
+    } catch (_) {}
+  };
+
+  const applyCustomBrushData = (p) => {
+    if (!p || typeof p !== 'object') return;
+    if (Number.isFinite(p.size)) state.brushSize = clamp(p.size, 6, 240);
+    if (Number.isFinite(p.density)) state.inkDensity = clamp(p.density, 0.2, 1.0);
+    if (Number.isFinite(p.water)) state.waterAmount = clamp(p.water, 0, 1.5);
+    if (Number.isFinite(p.hair)) state.hairSoftness = clamp(p.hair, 0, 1);
+    if (Number.isFinite(p.tip)) state.tipLengthRatio = clamp(p.tip, 0, 1);
+    if (Number.isFinite(p.split)) state.splitStrength = clamp(p.split, 0, 1);
+    if (Number.isFinite(p.sheen)) state.sheenStrength = clamp(p.sheen, 0, 1);
+    if (typeof p.metallic === 'boolean') state.metallic = p.metallic;
+    if (Number.isFinite(p.inkCapacity)) state.inkCapacity = clamp(p.inkCapacity, 0.3, 2.5);
+    if (Number.isFinite(p.dryStrength)) state.dryStrength = clamp(p.dryStrength, 0, 1);
+    if (Number.isFinite(p.splatterStrength)) state.splatterStrength = clamp(p.splatterStrength, 0, 1);
+    if (Number.isFinite(p.smoothLevel)) state.smoothLevel = clamp(p.smoothLevel, 0, 1);
+    if (Number.isFinite(p.tiltSens)) state.tiltSens = clamp(p.tiltSens, 0, 1);
+    if (typeof p.entryStyle === 'string') state.entryStyle = p.entryStyle;
+    if (typeof p.infiniteInk === 'boolean') state.infiniteInk = p.infiniteInk;
+    if (Array.isArray(p.pressureCurve) && p.pressureCurve.length >= 2 && p.pressureCurve.length <= 9) {
+      state.pressureCurve = p.pressureCurve.map(pt => ({ x: clamp(Number(pt.x) || 0, 0, 1), y: clamp(Number(pt.y) || 0, 0, 1) }));
+      if (typeof p.curvePreset === 'string') state.curvePreset = p.curvePreset;
+    }
+
+    if (el.brushSize) el.brushSize.value = String(state.brushSize);
+    updateBrushSizeDot();
+    if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+    if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
+    if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+    if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
+    if (el.splitSlider) el.splitSlider.value = String(Math.round(state.splitStrength * 100));
+    if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';
+    if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
+    if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
+    if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
+    if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
+    if (el.hairSoftnessVal) el.hairSoftnessVal.textContent = Math.round(state.hairSoftness * 100) + '%';
+    if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
+    if (el.tipLengthVal) el.tipLengthVal.textContent = Math.round(state.tipLengthRatio * 100) + '%';
+    if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
+    if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
+    if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
+    if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
+    if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
+    if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
+    if (el.smoothLevel) el.smoothLevel.value = String(Math.round(state.smoothLevel * 100));
+    if (el.smoothLevelVal) el.smoothLevelVal.textContent = Math.round(state.smoothLevel * 100) + '%';
+    if (el.tiltSens) el.tiltSens.value = String(Math.round(state.tiltSens * 100));
+    if (el.tiltSensVal) el.tiltSensVal.textContent = Math.round(state.tiltSens * 100) + '%';
+
+    document.querySelectorAll('.ink-shade-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.06);
+    });
+    document.querySelectorAll('.water-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - state.waterAmount) < 0.08);
+    });
+    document.querySelectorAll('[data-curve]').forEach(btn => {
+      const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
+      btn.classList.toggle('active', state.curvePreset !== 'custom' && Math.abs(state.hairSoftness - target) <= 0.08);
+    });
+    document.querySelectorAll('.brush-rack-btn').forEach(b => b.classList.remove('active'));
+    if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
+    drawPressureCurve();
+    renderBrush3D();
+    bus.emit('brush:changed');
+  };
+
+  const renderCustomBrushList = () => {
+    if (!customBrushListEl) return;
+    const list = loadCustomBrushes();
+    customBrushListEl.innerHTML = '';
+    list.forEach((item) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'brush-my-chip' + (item.id === activeCustomBrushId ? ' active' : '');
+      chip.title = `${item.name} を呼び出す`;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'brush-my-name';
+      nameSpan.textContent = item.name;
+      chip.appendChild(nameSpan);
+
+      const delBtn = document.createElement('span');
+      delBtn.className = 'brush-my-del';
+      delBtn.textContent = '×';
+      delBtn.title = `${item.name} を削除`;
+      delBtn.setAttribute('role', 'button');
+      delBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const next = loadCustomBrushes().filter(x => x.id !== item.id);
+        saveCustomBrushes(next);
+        if (activeCustomBrushId === item.id) activeCustomBrushId = null;
+        renderCustomBrushList();
+        showToast(`「${item.name}」を削除しました`);
+      };
+      chip.appendChild(delBtn);
+
+      chip.onclick = () => {
+        activeCustomBrushId = item.id;
+        applyCustomBrushData(item.data);
+        renderCustomBrushList();
+        showToast(`「${item.name}」を呼び出しました`);
+      };
+      customBrushListEl.appendChild(chip);
+    });
+  };
+
+  const saveRowEl = el.customBrushSaveRow;
+  const nameInputEl = el.customBrushNameInput;
+  const btnSaveConfirm = el.btnCustomBrushSaveConfirm;
+  const btnSaveCancel = el.btnCustomBrushSaveCancel;
+
+  const closeSaveRow = () => {
+    if (saveRowEl) saveRowEl.hidden = true;
+  };
+  const openSaveRow = () => {
+    if (!saveRowEl || !nameInputEl) return;
+    const list = loadCustomBrushes();
+    const activeItem = activeCustomBrushId ? list.find(x => x.id === activeCustomBrushId) : null;
+    nameInputEl.value = activeItem ? activeItem.name : `マイ筆 ${list.length + 1}`;
+    saveRowEl.hidden = false;
+    setTimeout(() => {
+      nameInputEl.focus();
+      nameInputEl.select();
+    }, 0);
+  };
+  const commitSaveRow = () => {
+    const list = loadCustomBrushes();
+    const defaultName = `マイ筆 ${list.length + 1}`;
+    const raw = nameInputEl ? nameInputEl.value : '';
+    const name = raw.trim().slice(0, 20) || defaultName;
+    const data = captureCurrentBrushPreset();
+    const existing = list.find(x => x.name === name);
+    if (existing) {
+      existing.data = data;
+      activeCustomBrushId = existing.id;
+    } else {
+      const entry = { id: 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name, data };
+      list.push(entry);
+      activeCustomBrushId = entry.id;
+    }
+    saveCustomBrushes(list);
+    closeSaveRow();
+    renderCustomBrushList();
+    showToast(`「${name}」を保存しました`);
+  };
+
   if (btnCustomSave) {
     btnCustomSave.onclick = () => {
-      const data = {
-        size: state.brushSize, density: state.inkDensity, water: state.waterAmount,
-        hair: state.hairSoftness, tip: state.tipLengthRatio,
-        split: state.splitStrength, sheen: state.sheenStrength
-      };
-      try {
-        localStorage.setItem(CUSTOM_BRUSH_KEY, JSON.stringify(data));
-        syncCustomBrushUI();
-        showToast(t('toastCustomBrushSaved'));
-      } catch (_) {}
+      if (saveRowEl && !saveRowEl.hidden) closeSaveRow();
+      else openSaveRow();
     };
   }
-  if (btnCustomApply) {
-    btnCustomApply.onclick = () => {
-      try {
-        const p = JSON.parse(localStorage.getItem(CUSTOM_BRUSH_KEY) || 'null');
-        if (!p) return;
-        state.brushSize = p.size ?? state.brushSize;
-        state.inkDensity = p.density ?? state.inkDensity;
-        state.waterAmount = p.water ?? state.waterAmount;
-        state.hairSoftness = p.hair ?? state.hairSoftness;
-        state.tipLengthRatio = p.tip ?? state.tipLengthRatio;
-        state.splitStrength = p.split ?? state.splitStrength;
-        state.sheenStrength = p.sheen ?? state.sheenStrength;
-        if (el.brushSize) el.brushSize.value = String(state.brushSize);
-        updateBrushSizeDot();
-        if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
-        if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
-        if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
-        if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
-        const spS = el.splitSlider, spV = el.splitStrengthVal;
-        if (spS) spS.value = String(Math.round(state.splitStrength * 100));
-        if (spV) spV.textContent = Math.round(state.splitStrength * 100) + '%';
-        const shS = el.sheenSlider, shV = el.sheenStrengthVal;
-        if (shS) shS.value = String(Math.round(state.sheenStrength * 100));
-        if (shV) shV.textContent = Math.round(state.sheenStrength * 100) + '%';
-        const hrS = el.hairSlider, hrV = el.hairSoftnessVal;
-        if (hrS) hrS.value = String(Math.round(state.hairSoftness * 100));
-        if (hrV) hrV.textContent = Math.round(state.hairSoftness * 100) + '%';
-        const tpS = el.tipSlider, tpV = el.tipLengthVal;
-        if (tpS) tpS.value = String(Math.round(state.tipLengthRatio * 100));
-        if (tpV) tpV.textContent = Math.round(state.tipLengthRatio * 100) + '%';
-        document.querySelectorAll('.brush-rack-btn').forEach(b => b.classList.remove('active'));
-        bus.emit('brush:changed');
-        showToast(t('toastCustomBrushLoaded'));
-      } catch (_) {}
-    };
+  if (btnSaveConfirm) btnSaveConfirm.onclick = commitSaveRow;
+  if (btnSaveCancel) btnSaveCancel.onclick = closeSaveRow;
+  if (nameInputEl) {
+    nameInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commitSaveRow(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSaveRow(); }
+    });
   }
-  syncCustomBrushUI();
+  document.querySelectorAll('.brush-rack-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      activeCustomBrushId = null;
+      renderCustomBrushList();
+    });
+  });
+  bus.on('customBrushes:changed', renderCustomBrushList);
+  renderCustomBrushList();
 
   // Debounced IndexedDB workspace autosave (preserves both raster PNG and vectorStrokes)
   let autosaveTimer = null;
@@ -3152,7 +3638,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         }
       };
       const img = new Image();
-      img.onload = () => { cx.drawImage(img, 0, 0); l.hasInk = true; done(); };
+      img.onload = () => { cx.drawImage(img, 0, 0); restored[idx].hasInk = true; done(); };
       img.onerror = done;
       img.src = ld.data;
     });
@@ -3222,35 +3708,215 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     };
   }
 
-  // Canvas zoom controls (pill buttons, Ctrl+wheel, Ctrl+0/+/-)
-  const setZoom = (next) => {
-    const clamped = clamp(Math.round(next * 100) / 100, 0.5, 4.0);
-    if (Math.abs(clamped - state.zoom) < 0.001) return;
-    state.zoom = clamped;
-    fitCanvas();
+  // Canvas zoom & pan controls (GPU transform, cursor/pinch anchored, Space/middle drag, 2-finger touch, wheel pan)
+  const zoomStep = (dir) => {
+    const z = state.zoom;
+    const factor = dir > 0 ? 1.25 : 1 / 1.25;
+    zoomTo(z * factor, null, null, true);
   };
   const btnZoomInEl = el.btnZoomIn;
   const btnZoomOutEl = el.btnZoomOut;
   const btnZoomResetEl = el.btnZoomReset;
-  if (btnZoomInEl) btnZoomInEl.onclick = () => setZoom(state.zoom + (state.zoom >= 2 ? 0.5 : 0.25));
-  if (btnZoomOutEl) btnZoomOutEl.onclick = () => setZoom(state.zoom - (state.zoom > 2 ? 0.5 : 0.25));
-  if (btnZoomResetEl) btnZoomResetEl.onclick = () => setZoom(1.0);
+  if (btnZoomInEl) btnZoomInEl.onclick = () => zoomStep(1);
+  if (btnZoomOutEl) btnZoomOutEl.onclick = () => zoomStep(-1);
+  if (btnZoomResetEl) btnZoomResetEl.onclick = () => resetView();
+
+  const normalizeWheelDelta = (e, val) => {
+    if (e.deltaMode === 1) return val * 16;
+    if (e.deltaMode === 2) return val * window.innerHeight;
+    return val;
+  };
+
   if (el.stage) {
+    // Wheel / trackpad pinch zoom & 2-finger scroll pan
     el.stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const dy = normalizeWheelDelta(e, e.deltaY);
+      const dx = normalizeWheelDelta(e, e.deltaX);
       if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        setZoom(state.zoom * factor);
+        // Smooth exponential zoom anchored at cursor (works for both mouse notches and trackpad pinch)
+        const clampedDy = clamp(dy, -220, 220);
+        const factor = Math.exp(-clampedDy * 0.0045);
+        zoomTo(state.zoom * factor, e.clientX, e.clientY, false);
+      } else {
+        // Natural pan (Shift+wheel scrolls horizontally when deltaX is 0)
+        const moveX = (e.shiftKey && Math.abs(dx) < 0.01) ? dy : dx;
+        const moveY = (e.shiftKey && Math.abs(dx) < 0.01) ? 0 : dy;
+        state.panX -= moveX;
+        state.panY -= moveY;
+        applyViewTransform(false);
       }
     }, { passive: false });
+
+    // Space+drag and middle-mouse drag panning + 2-finger touch pinch/pan (start-anchored for zero drift)
+    let panPointerId = null;
+    let panStartX = 0;
+    let panStartY = 0;
+    let panOriginX = 0;
+    let panOriginY = 0;
+    const activeTouches = new Map();
+    let pinchStartDist = 0;
+    let pinchStartMidX = 0;
+    let pinchStartMidY = 0;
+    let pinchStartZoom = 1.0;
+    let pinchStartPanX = 0;
+    let pinchStartPanY = 0;
+
+    const getTouchPair = () => {
+      const vals = Array.from(activeTouches.values());
+      if (vals.length < 2) return null;
+      return [vals[0], vals[1]];
+    };
+
+    const initPinchAnchor = () => {
+      const pair = getTouchPair();
+      if (!pair) return false;
+      pinchStartDist = Math.max(12, Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y));
+      pinchStartMidX = (pair[0].x + pair[1].x) * 0.5;
+      pinchStartMidY = (pair[0].y + pair[1].y) * 0.5;
+      pinchStartZoom = clamp(Number.isFinite(state.zoom) ? state.zoom : 1.0, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
+      pinchStartPanX = state.panX;
+      pinchStartPanY = state.panY;
+      return true;
+    };
+
+    const startMousePan = (e) => {
+      isPanning = true;
+      panPointerId = e.pointerId;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      panOriginX = state.panX;
+      panOriginY = state.panY;
+      el.stage.classList.add('panning');
+      try { el.stage.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    const endMousePan = (e) => {
+      if (!isPanning || (e && e.pointerId !== panPointerId)) return;
+      isPanning = false;
+      panPointerId = null;
+      el.stage.classList.remove('panning');
+      try { if (e) el.stage.releasePointerCapture(e.pointerId); } catch (_) {}
+      scheduleCrispRedraw();
+    };
+
+    el.stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size >= 2) {
+          cancelActiveStroke();
+          isPinching = true;
+          initPinchAnchor();
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
+      if (e.button === 1 || (isSpaceDown && e.button === 0)) {
+        startMousePan(e);
+      }
+    }, true);
+
+    const onStagePointerMove = (e) => {
+      if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (isPinching && activeTouches.size >= 2) {
+          e.preventDefault();
+          const pair = getTouchPair();
+          if (pair && pinchStartDist >= 12) {
+            const dist = Math.max(12, Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y));
+            const midX = (pair[0].x + pair[1].x) * 0.5;
+            const midY = (pair[0].y + pair[1].y) * 0.5;
+            const newZ = clamp(pinchStartZoom * (dist / pinchStartDist), VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
+            const rect = el.stage.getBoundingClientRect();
+            const cx = rect.left + rect.width * 0.5;
+            const cy = rect.top + rect.height * 0.5;
+            // アンカー点（ピンチ開始時の中点）が現在の指の中点に追従するよう直接計算
+            const startDx = pinchStartMidX - cx;
+            const startDy = pinchStartMidY - cy;
+            const ratio = newZ / pinchStartZoom;
+            const curDx = midX - cx;
+            const curDy = midY - cy;
+            state.zoom = newZ;
+            state.panX = curDx - (startDx - pinchStartPanX) * ratio;
+            state.panY = curDy - (startDy - pinchStartPanY) * ratio;
+            applyViewTransform(false);
+          }
+        }
+        return;
+      }
+      if (isPanning && e.pointerId === panPointerId) {
+        e.preventDefault();
+        state.panX = panOriginX + (e.clientX - panStartX);
+        state.panY = panOriginY + (e.clientY - panStartY);
+        applyViewTransform(false);
+      }
+    };
+
+    const endTouch = (e) => {
+      if (!e || e.pointerType !== 'touch') return;
+      if (!activeTouches.has(e.pointerId)) return;
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2 && isPinching) {
+        isPinching = false;
+        pinchStartDist = 0;
+        scheduleCrispRedraw();
+      } else if (activeTouches.size >= 2 && isPinching) {
+        initPinchAnchor();
+      }
+    };
+
+    window.addEventListener('pointermove', onStagePointerMove, true);
+    window.addEventListener('pointerup', (e) => {
+      endTouch(e);
+      endMousePan(e);
+    }, true);
+    window.addEventListener('pointercancel', (e) => {
+      endTouch(e);
+      endMousePan(e);
+    }, true);
+    window.addEventListener('blur', () => {
+      activeTouches.clear();
+      isPinching = false;
+      pinchStartDist = 0;
+    });
+    el.stage.addEventListener('auxclick', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
   }
+
   window.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (e.key === '=' || e.key === '+') { e.preventDefault(); setZoom(state.zoom + 0.25); }
-    else if (e.key === '-') { e.preventDefault(); setZoom(state.zoom - 0.25); }
-    else if (e.key === '0') { e.preventDefault(); setZoom(1.0); }
+    if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!isSpaceDown) {
+        isSpaceDown = true;
+        if (el.stage) el.stage.classList.add('pan-ready');
+      }
+      return;
+    }
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomStep(1); }
+    else if (e.key === '-') { e.preventDefault(); zoomStep(-1); }
+    else if (e.key === '0') { e.preventDefault(); resetView(); }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      isSpaceDown = false;
+      if (el.stage) el.stage.classList.remove('pan-ready');
+    }
+  });
+  window.addEventListener('blur', () => {
+    isSpaceDown = false;
+    isPanning = false;
+    isPinching = false;
+    if (el.stage) {
+      el.stage.classList.remove('pan-ready');
+      el.stage.classList.remove('panning');
+    }
   });
 
   // Keep zoom pill clear of right drawer
@@ -3468,9 +4134,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const clearCal = () => {
       state.pressureCal = null;
       savePressureCal();
-      const base = CURVE_PRESETS.jianhao;
-      state.pressureCurve = base.map(pt => ({ x: pt.x, y: pt.y }));
-      state.curvePreset = 'jianhao';
       drawPressureCurve();
       renderBrush3D();
       updateHardwareAdaptiveUI();
@@ -3518,21 +4181,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   } else {
     window.addEventListener('resize', () => drawPressureCurve());
   }
-  // URLハッシュ（#cfg=...）で筆・紙・補助線・筆圧曲線をサーバーレス共有
-  (function initUrlShare() {
-    const btnShare = el.btnCopyShareUrl;
+  // URLハッシュ（#brush=...）で筆設定のみをサーバーレス共有
+  (function initBrushUrlShare() {
+    const btnShareBrush = el.btnShareBrushUrl;
     const r2 = (v) => Math.round(Number(v) * 100) / 100;
     const r3 = (v) => Math.round(Number(v) * 1000) / 1000;
 
-    function buildSharePayload() {
+    function buildBrushSharePayload() {
       const pts = (typeof ensureSplineCurve === 'function') ? ensureSplineCurve() : state.pressureCurve;
-      const out = {
-        p: state.paperId,
-        b: r2(state.paperBleed),
-        o: state.orientation,
-        g: state.guideMode,
-        gc: state.guideCols,
-        gr: state.guideRows,
+      return {
         bs: Math.round(state.brushSize),
         id: r2(state.inkDensity),
         wa: r2(state.waterAmount),
@@ -3540,58 +4197,114 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         tl: r2(state.tipLengthRatio),
         sp: r2(state.splitStrength),
         sh: r2(state.sheenStrength),
+        mt: state.metallic ? 1 : 0,
         ic: r2(state.inkCapacity),
         dr: r2(state.dryStrength),
         sl: r2(state.splatterStrength),
         sm: r2(state.smoothLevel),
         ts: r2(state.tiltSens),
+        es: typeof state.entryStyle === 'string' ? state.entryStyle : 'auto',
+        inf: state.infiniteInk ? 1 : 0,
+        cp: typeof state.curvePreset === 'string' ? state.curvePreset : 'jianhao',
         pc: Array.isArray(pts) ? pts.map((pt) => [r3(pt.x), r3(pt.y)]) : undefined
       };
-      if (state.customBg) out.bg = state.customBg;
-      return out;
     }
-    function applySharePayload(d) {
+
+    function applyBrushSharePayload(d) {
       if (!d || typeof d !== 'object') return false;
-      if (typeof d.p === 'string') state.paperId = d.p;
-      if (Number.isFinite(d.b)) { state.paperBleed = clamp(d.b, 0, 3); if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI(); }
-      if (typeof d.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(d.bg)) state.customBg = d.bg;
-      if (d.o === 'landscape' || d.o === 'portrait') state.orientation = d.o;
-      if (typeof d.g === 'string') {
-        state.guideMode = d.g;
-        if (el.guideMode) el.guideMode.value = d.g;
-      }
-      if (Number.isFinite(d.gc)) state.guideCols = clamp(Math.round(d.gc), 1, 24);
-      if (Number.isFinite(d.gr)) state.guideRows = clamp(Math.round(d.gr), 1, 24);
-      if (Number.isFinite(d.bs)) {
-        state.brushSize = clamp(d.bs, 6, 240);
-        if (el.brushSize) el.brushSize.value = String(state.brushSize);
-        if (typeof updateBrushSizeDot === 'function') updateBrushSizeDot();
-      }
+      if (Number.isFinite(d.bs)) state.brushSize = clamp(d.bs, 6, 240);
       if (Number.isFinite(d.id)) state.inkDensity = clamp(d.id, 0.2, 1.0);
       if (Number.isFinite(d.wa)) state.waterAmount = clamp(d.wa, 0, 1.5);
       if (Number.isFinite(d.hs)) state.hairSoftness = clamp(d.hs, 0, 1);
       if (Number.isFinite(d.tl)) state.tipLengthRatio = clamp(d.tl, 0, 1);
       if (Number.isFinite(d.sp)) state.splitStrength = clamp(d.sp, 0, 1);
       if (Number.isFinite(d.sh)) state.sheenStrength = clamp(d.sh, 0, 1);
+      if (d.mt === 0 || d.mt === 1 || typeof d.mt === 'boolean') state.metallic = Boolean(d.mt);
       if (Number.isFinite(d.ic)) state.inkCapacity = clamp(d.ic, 0.3, 2.5);
       if (Number.isFinite(d.dr)) state.dryStrength = clamp(d.dr, 0, 1);
       if (Number.isFinite(d.sl)) state.splatterStrength = clamp(d.sl, 0, 1);
       if (Number.isFinite(d.sm)) state.smoothLevel = clamp(d.sm, 0, 1);
       if (Number.isFinite(d.ts)) state.tiltSens = clamp(d.ts, 0, 1);
+      if (typeof d.es === 'string') state.entryStyle = d.es;
+      if (d.inf === 0 || d.inf === 1 || typeof d.inf === 'boolean') state.infiniteInk = Boolean(d.inf);
+      if (typeof d.cp === 'string') state.curvePreset = d.cp;
       if (Array.isArray(d.pc) && d.pc.length >= 2 && d.pc.length <= 9) {
         const parsed = d.pc
           .filter((pair) => Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1]))
           .map((pair) => ({ x: clamp(pair[0], 0, 1), y: clamp(pair[1], 0, 1) }));
         if (parsed.length >= 2) state.pressureCurve = parsed;
       }
+
+      if (el.brushSize) el.brushSize.value = String(state.brushSize);
+      if (typeof updateBrushSizeDot === 'function') updateBrushSizeDot();
+      if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+      if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
+      if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+      if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
+      if (el.splitSlider) el.splitSlider.value = String(Math.round(state.splitStrength * 100));
+      if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';
+      if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
+      if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
+      if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
+      if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
+      if (el.hairSoftnessVal) el.hairSoftnessVal.textContent = Math.round(state.hairSoftness * 100) + '%';
+      if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
+      if (el.tipLengthVal) el.tipLengthVal.textContent = Math.round(state.tipLengthRatio * 100) + '%';
+      if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
+      if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
+      if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
+      if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
+      if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
+      if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
+      if (el.smoothLevel) el.smoothLevel.value = String(Math.round(state.smoothLevel * 100));
+      if (el.smoothLevelVal) el.smoothLevelVal.textContent = Math.round(state.smoothLevel * 100) + '%';
+      if (el.tiltSens) el.tiltSens.value = String(Math.round(state.tiltSens * 100));
+      if (el.tiltSensVal) el.tiltSensVal.textContent = Math.round(state.tiltSens * 100) + '%';
+
+      document.querySelectorAll('.ink-shade-btn').forEach(b => {
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.06);
+      });
+      document.querySelectorAll('.water-btn').forEach(b => {
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - state.waterAmount) < 0.08);
+      });
+      document.querySelectorAll('[data-curve]').forEach(btn => {
+        const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
+        btn.classList.toggle('active', state.curvePreset !== 'custom' && Math.abs(state.hairSoftness - target) <= 0.08);
+      });
+      document.querySelectorAll('.brush-rack-btn').forEach(b => b.classList.remove('active'));
       if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
       if (typeof drawPressureCurve === 'function') drawPressureCurve();
-      if (typeof renderPaper === 'function') renderPaper();
+      if (typeof renderBrush3D === 'function') renderBrush3D();
+      bus.emit('brush:changed');
       return true;
     }
-    async function copyShareUrl() {
-      const encoded = toBase64Url(JSON.stringify(buildSharePayload()));
-      const hash = '#cfg=' + encoded;
+
+    function buildPaletteSharePayload() {
+      return {
+        c: COLORS.map(c => c.hex),
+        n: COLORS.map(c => c.name || ''),
+        a: Number.isFinite(state.activePaletteIdx) ? state.activePaletteIdx : 0
+      };
+    }
+
+    function applyPaletteSharePayload(d) {
+      if (!d || typeof d !== 'object' || !Array.isArray(d.c)) return false;
+      let applied = false;
+      d.c.forEach((hex, idx) => {
+        if (idx >= COLORS.length || typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+        if (Array.isArray(d.n) && typeof d.n[idx] === 'string' && d.n[idx].trim()) {
+          COLORS[idx].name = d.n[idx].trim().slice(0, 24);
+        }
+        applyPaletteSlotColor(idx, hex);
+        applied = true;
+      });
+      if (applied && Number.isFinite(d.a)) {
+        selectPaletteSlot(clamp(Math.round(d.a), 0, COLORS.length - 1), false);
+      }
+      return applied;
+    }
+
+    async function writeHashAndCopy(hash, toastOk) {
       try { history.replaceState(null, '', hash); } catch (_) { location.hash = hash; }
       const url = location.href.split('#')[0] + hash;
       try {
@@ -3607,19 +4320,38 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           document.execCommand('copy');
           document.body.removeChild(ta);
         }
-        showToast(t('toastShareCopied') || '共有URLをコピーしました');
+        showToast(toastOk);
       } catch (_) {
         showToast('URLを更新しました（アドレスバーからコピーしてください）');
       }
     }
-    if (btnShare) btnShare.onclick = copyShareUrl;
 
-    // 起動時に共有ハッシュ（#cfg=...）があれば自動復元
-    if (location.hash && location.hash.startsWith('#cfg=')) {
+    const copyBrushShareUrl = () => writeHashAndCopy(
+      encodeBrushHash(buildBrushSharePayload()),
+      '筆の共有リンクをコピーしました'
+    );
+    const copyPaletteShareUrl = () => writeHashAndCopy(
+      encodePaletteHash(buildPaletteSharePayload()),
+      'パレットの共有リンクをコピーしました'
+    );
+
+    if (btnShareBrush) btnShareBrush.onclick = copyBrushShareUrl;
+    const btnSharePalette = el.btnSharePaletteUrl;
+    if (btnSharePalette) btnSharePalette.onclick = copyPaletteShareUrl;
+
+    // 起動時に共有ハッシュ（#brush=... または #palette=...）があれば自動復元
+    if (location.hash && location.hash.startsWith('#brush=')) {
       try {
-        const parsed = decodeShareHash(location.hash);
-        if (parsed && applySharePayload(parsed)) {
-          showToast(t('toastShareLoaded') || '共有URLの設定を読み込みました');
+        const parsed = decodeBrushHash(location.hash);
+        if (parsed && applyBrushSharePayload(parsed)) {
+          showToast('共有された筆設定を読み込みました');
+        }
+      } catch (_) {}
+    } else if (location.hash && location.hash.startsWith('#palette=')) {
+      try {
+        const parsed = decodePaletteHash(location.hash);
+        if (parsed && applyPaletteSharePayload(parsed)) {
+          showToast('共有されたパレットを読み込みました');
         }
       } catch (_) {}
     }

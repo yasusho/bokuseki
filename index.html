@@ -224,10 +224,6 @@
         </div>
 
         <div class="preset-footer">
-          <button id="btnCopyShareUrl" class="share-primary-btn" type="button">
-            <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/share-url.svg');"></span>
-            <span>共有URLをコピー</span>
-          </button>
           <div class="preset-grid">
             <button id="btnExportPreset" class="preset-btn" type="button">JSON保存</button>
             <button id="btnImportPreset" class="preset-btn" type="button">JSON読込</button>
@@ -297,15 +293,27 @@
 
   <!-- 毛質・穂長ポップオーバー -->
   <div id="hairTipPopover" class="popover" style="top:auto;bottom:24px;width:236px;gap:9px;">
-    <div id="brushRackGrid" class="brush-rack-grid" aria-label="筆プリセット">
-      <button class="brush-rack-btn active" type="button" data-rack="chufude" title="中筆（1）— 兼毫・中鋒・標準 38px">中筆</button>
-      <button class="brush-rack-btn" type="button" data-rack="kofude" title="小筆（2）— 狼毫・短鋒・細字 14px">小筆</button>
-      <button class="brush-rack-btn" type="button" data-rack="kana" title="仮名（3）— 狼毫・長鋒・繊細 18px">仮名</button>
-      <button class="brush-rack-btn" type="button" data-rack="tenrei" title="篆隷（4）— 羊毫・短鋒・均質 44px">篆隷</button>
-    </div>
-    <div style="display:flex;justify-content:flex-end;gap:4px;margin-top:-3px;">
-      <button id="btnCustomBrushApply" class="icon-btn" type="button" style="height:21px;font-size:10px;padding:0 8px;display:none;" title="保存したマイ筆を呼び出す">マイ筆</button>
-      <button id="btnCustomBrushSave" class="icon-btn" type="button" style="height:21px;font-size:10px;padding:0 7px;opacity:0.82;" title="現在の筆設定をマイ筆として保存">＋保存</button>
+    <div class="brush-rack-head">
+      <div id="brushRackGrid" class="brush-rack-grid" aria-label="筆プリセット">
+        <button class="brush-rack-btn active" type="button" data-rack="chufude" title="中筆（1）— 兼毫・中鋒・標準 38px">中筆</button>
+        <button class="brush-rack-btn" type="button" data-rack="kofude" title="小筆（2）— 狼毫・短鋒・細字 14px">小筆</button>
+        <button class="brush-rack-btn" type="button" data-rack="kana" title="仮名（3）— 狼毫・長鋒・繊細 18px">仮名</button>
+        <button class="brush-rack-btn" type="button" data-rack="tenrei" title="篆隷（4）— 羊毫・短鋒・均質 44px">篆隷</button>
+      </div>
+      <div class="brush-rack-actions">
+        <div id="customBrushList" class="custom-brush-list" aria-label="保存したマイ筆"></div>
+        <div class="brush-rack-utils">
+          <button id="btnCustomBrushSave" class="brush-util-btn" type="button" title="現在の筆設定を名前付きで保存">＋保存</button>
+          <button id="btnShareBrushUrl" class="brush-util-btn brush-util-icon" type="button" title="この筆設定だけの共有リンクをコピー" aria-label="筆の共有リンクをコピー">
+            <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/share-url.svg');"></span>
+          </button>
+        </div>
+      </div>
+      <div id="customBrushSaveRow" class="custom-brush-save-row" hidden>
+        <input id="customBrushNameInput" class="custom-brush-name-input" type="text" maxlength="20" placeholder="筆の名前" aria-label="筆の名前" />
+        <button id="btnCustomBrushSaveConfirm" class="brush-save-confirm-btn" type="button">保存</button>
+        <button id="btnCustomBrushSaveCancel" class="brush-util-btn brush-util-icon" type="button" title="キャンセル" aria-label="キャンセル">×</button>
+      </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
     <div id="hairPopover" style="display:flex;flex-direction:column;gap:8px;">
@@ -578,7 +586,18 @@
           <button id="btnResetPalette" class="icon-btn" type="button" style="width:24px;height:22px;padding:0;flex-shrink:0;" title="初期色に戻す" aria-label="初期色に戻す">
             <span class="ico ico-mask" style="width:12px;height:12px;--ico-url:url('assets/icons/reset-palette.svg');"></span>
           </button>
-          <span class="ico ico-mask" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0;opacity:0.78;margin-left:2px;--ico-url:url('assets/icons/sheen.svg');"></span>
+          <button id="btnSharePaletteUrl" class="icon-btn" type="button" style="width:24px;height:22px;padding:0;flex-shrink:0;" title="パレットの共有リンクをコピー" aria-label="パレット共有">
+            <span class="ico ico-mask" style="width:12px;height:12px;--ico-url:url('assets/icons/share-url.svg');"></span>
+          </button>
+          <span style="flex:1;"></span>
+          <label class="metallic-toggle" title="金彩・銀彩（金泥・銀泥のメタリック質感を有効化）">
+            <input id="metallicToggle" type="checkbox" />
+            <span class="metallic-dot" aria-hidden="true"></span>
+            <span>金彩・銀彩</span>
+          </label>
+        </div>
+        <div class="row" style="gap:6px;margin-top:6px;">
+          <span class="ico ico-mask" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0;opacity:0.78;--ico-url:url('assets/icons/sheen.svg');"></span>
           <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;min-width:0;" title="光沢" aria-label="光沢"/>
           <span id="sheenStrengthVal" class="slider-val" style="min-width:26px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;">50%</span>
         </div>

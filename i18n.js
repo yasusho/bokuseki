@@ -434,8 +434,6 @@
      'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',
      'btnCurveReset', 'btnCustomBrushApply', 'btnCustomBrushSave', 'btnNewDoc', 'lblPaperBleed',
      'calModalTitle', 'calTabPressure', 'calTabTilt', 'btnCalRetry', 'btnCalClear', 'btnCalApply', 'pseudoCurveNote'].forEach(id => setTxt(id, id));
-    const shareSpan = document.querySelector('#btnCopyShareUrl span');
-    if (shareSpan && d.btnCopyShareUrl) shareSpan.textContent = d.btnCopyShareUrl;
     const cHint = document.querySelector('.curve-hint');
     if (cHint && d.curveHint) cHint.textContent = d.curveHint;
     const pSpan = document.querySelector('#hwItemPressure span');
