@@ -167,7 +167,7 @@ function createWetDiffusionEngine(deps) {
           W[idx] = a * initWaterScale * dwellMul;
           rendered[idx] = a;
         }
-        if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] > 32) {
+        if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] >= 12) {
           if (Math.abs(bgPix[p4] - cr) > 28 || Math.abs(bgPix[p4 + 1] - cg) > 28 || Math.abs(bgPix[p4 + 2] - cb) > 28) {
             hasSameLayerMix = true;
           }
@@ -334,7 +334,7 @@ function createWetDiffusionEngine(deps) {
             // 同一レイヤー上に「別の色」があるピクセルのみ6波長 Kubelka-Munk 減法混色（同色はアルファ合成のみ）
             if (bgPix) {
               const bgA = bgPix[p4 + 3];
-              if (bgA > 32) {
+              if (bgA >= 12) {
                 const bgr = bgPix[p4], bgg = bgPix[p4 + 1], bgb = bgPix[p4 + 2];
                 const diff = Math.abs(bgr - baseR) + Math.abs(bgg - baseG) + Math.abs(bgb - baseB);
                 if (diff > 36) {

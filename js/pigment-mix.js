@@ -170,16 +170,22 @@ const _mixOut = [0, 0, 0];
  * @param {number} srcOpacity 0..1
  * @param {boolean} isOpaqueSrc 胡粉など不透明顔料か
  */
-export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOpaqueSrc = false) {
+export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOpaqueSrc = false, srcRgb = null) {
   const op = clamp(srcOpacity, 0, 1);
   if (op <= 0.0005) return;
+  const hasExactSrc = Array.isArray(srcRgb) && srcRgb.length === 3;
+  const er = hasExactSrc ? (srcRgb[0] | 0) : 0;
+  const eg = hasExactSrc ? (srcRgb[1] | 0) : 0;
+  const eb = hasExactSrc ? (srcRgb[2] | 0) : 0;
   const len = dstData.length;
   for (let p = 0; p < len; p += 4) {
     const saU8 = srcData[p + 3];
     if (saU8 === 0) continue;
     const sa = (saU8 / 255) * op;
     const daU8 = dstData[p + 3];
-    const sr = srcData[p], sg = srcData[p + 1], sb = srcData[p + 2];
+    const sr = hasExactSrc ? er : srcData[p];
+    const sg = hasExactSrc ? eg : srcData[p + 1];
+    const sb = hasExactSrc ? eb : srcData[p + 2];
 
     if (daU8 === 0) {
       dstData[p] = sr;
@@ -203,14 +209,18 @@ export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOp
       dstData[p + 2] = (dstData[p + 2] * wDst + sb * wSrc + 0.5) | 0;
       dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
     } else {
-      // 同色（丸め誤差含む）は混色パスを通さず、純粋なアルファ合成（Porter-Duff）で重ねる
+      // 同色または極低アルファ（premultiplied丸め誤差が大きい画素: <12/255 ≈ 5%）は純粋なアルファ合成で重ねる
       const dr = dstData[p] - sr;
       const dg = dstData[p + 1] - sg;
       const db = dstData[p + 2] - sb;
-      if ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36) {
-        dstData[p] = sr;
-        dstData[p + 1] = sg;
-        dstData[p + 2] = sb;
+      const sameCol = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36;
+      const lowAlphaNoise = daU8 < 12 || (!hasExactSrc && saU8 < 12);
+      if (sameCol || lowAlphaNoise) {
+        if (sameCol || sa >= da) {
+          dstData[p] = sr;
+          dstData[p + 1] = sg;
+          dstData[p + 2] = sb;
+        }
         dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
       } else {
         // 異色のみ光学濃度比で6波長 Kubelka-Munk 減法混色
@@ -229,7 +239,7 @@ export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOp
  * 同一レイヤー上にストロークを確定描画する際、既存インクとの重なりを Kubelka-Munk 減法混色で合成する。
  */
 export function commitStrokePigment(layerCtx, strokeCanvas, strokeAlpha, bbox, opts = {}) {
-  const { useLight = false } = opts;
+  const { useLight = false, srcRgb = null } = opts;
   const cw = layerCtx.canvas.width;
   const ch = layerCtx.canvas.height;
   if (useLight) {
@@ -252,7 +262,7 @@ export function commitStrokePigment(layerCtx, strokeCanvas, strokeAlpha, bbox, o
   const dstImg = layerCtx.getImageData(sx, sy, bw, bh);
   const srcCtx = strokeCanvas.getContext('2d', { willReadFrequently: true });
   const srcImg = srcCtx.getImageData(sx, sy, bw, bh);
-  blendRgbaPigmentInPlace(dstImg.data, srcImg.data, strokeAlpha, false);
+  blendRgbaPigmentInPlace(dstImg.data, srcImg.data, strokeAlpha, false, srcRgb);
   layerCtx.putImageData(dstImg, sx, sy);
 }
 
@@ -368,11 +378,17 @@ export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {})
           inkA[idx] = outA;
           inkOpaque[idx] = 1;
         } else {
-          // 同色（丸め誤差含む）は混色パスを通さず純粋なアルファ合成で重ねる
           const dr = inkR[idx] - sr;
           const dg = inkG[idx] - sg;
           const db = inkB[idx] - sb;
-          if ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36) {
+          const sameCol = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36;
+          const lowAlphaNoise = da < 0.047 || saU8 < 12;
+          if (sameCol || lowAlphaNoise) {
+            if (!sameCol && sa >= da) {
+              inkR[idx] = sr;
+              inkG[idx] = sg;
+              inkB[idx] = sb;
+            }
             inkA[idx] = outA;
           } else {
             const t = sa / (da + sa);

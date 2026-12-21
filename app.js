@@ -3520,7 +3520,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const strokeBbox = Number.isFinite(cMinX)
         ? { sx: cMinX - cPad, sy: cMinY - cPad, ex: cMaxX + cPad, ey: cMaxY + cPad }
         : null;
-      commitStrokePigment(layer.ctx, strokeCompCanvas, strokeAlpha, strokeBbox, { useLight: useLightBleed });
+      commitStrokePigment(layer.ctx, strokeCompCanvas, strokeAlpha, strokeBbox, { useLight: useLightBleed, srcRgb: hexToRgbTuple(state.color) });
 
       // SVG書き出し用に可変幅アウトライン用ストロークを記録（入り抜きを正確に反映）
       if (!layer.vectorStrokes) layer.vectorStrokes = [];
