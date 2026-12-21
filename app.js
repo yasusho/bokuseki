@@ -4282,7 +4282,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
       await idbClearWorkspace();
       stopAllWetDiffusion();
+      const prevLayer = getActiveLayer();
+      const prevPaletteIdx = (prevLayer && !prevLayer.isSeal && Number.isFinite(prevLayer.paletteIdx)) ? prevLayer.paletteIdx : 0;
+      const prevPaletteColor = (prevLayer && !prevLayer.isSeal && prevLayer.paletteColor) ? prevLayer.paletteColor : null;
       const freshLayer = createLayer('墨層 1');
+      freshLayer.paletteIdx = prevPaletteIdx;
+      freshLayer.paletteColor = prevPaletteColor;
       state.layers = [freshLayer];
       state.activeLayerId = freshLayer.id;
       state.customBg = null;

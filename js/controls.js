@@ -1527,7 +1527,11 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         showToast('筆枠を既定の4枠に戻しました');
       };
     }
-    renderBrushRack();
+    if (!location.hash || !location.hash.startsWith('#brush=')) {
+      applyBrushRackPreset(activeRackId, false);
+    } else {
+      renderBrushRack();
+    }
 
     // Close popovers on outside click
     document.addEventListener('pointerdown', (e) => {
