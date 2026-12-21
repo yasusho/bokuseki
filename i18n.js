@@ -351,9 +351,9 @@
   }
 
   const COLOR_NAME_MAP = {
-    en: { '油煙': 'Soot Black', '青墨': 'Blue-Black', '朱墨': 'Vermilion', '黄土': 'Yellow Ochre', '藍': 'Indigo', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
-    'zh-Hant': { '油煙': '油煙', '黄土': '黃土', '藍': '藍', '緑青': '綠青', '自由色': '自訂色' },
-    'zh-Hans': { '油煙': '油烟', '黄土': '黄土', '藍': '蓝', '緑青': '绿青', '自由色': '自定义色' }
+    en: { '油煙': 'Soot Black', '青墨': 'Blue-Black', '朱墨': 'Vermilion', '臙脂': 'Crimson', '黄土': 'Yellow Ochre', '藍': 'Indigo', '紫': 'Violet', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
+    'zh-Hant': { '油煙': '油煙', '臙脂': '臙脂', '黄土': '黃土', '紫': '紫', '藍': '藍', '緑青': '綠青', '自由色': '自訂色' },
+    'zh-Hans': { '油煙': '油烟', '臙脂': '胭脂', '黄土': '黄土', '紫': '紫', '藍': '蓝', '緑青': '绿青', '自由色': '自定义色' }
   };
   function colorName(lang, name) {
     const m = COLOR_NAME_MAP[lang];

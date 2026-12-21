@@ -9,6 +9,7 @@ import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPs
 import { createPaperEngine, getGuideStrokeColor as _getGuideStrokeColor, drawPaperGuides as _drawPaperGuides } from './js/paper.js';
 import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/brush-tip.js';
 import { createWetDiffusionEngine } from './js/diffusion.js';
+import { isOpaqueLightColor, commitStrokePigment, compositeSheetPigment } from './js/pigment-mix.js';
 import { stampRakkanSeal as _stampRakkanSeal } from './js/seal.js';
 import { createControlsBinder } from './js/controls.js';
 import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
@@ -32,13 +33,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   const DEFAULT_COLORS = [
     { name: '油煙', hex: '#141210' },
-    { name: '青墨', hex: '#1D2C3A' },
-    { name: '朱墨', hex: '#C63B2D' },
-    { name: '黄土', hex: '#C9953B' },
-    { name: '藍',   hex: '#21466E' },
-    { name: '緑青', hex: '#2D6E59' },
-    { name: '代赭', hex: '#8A452C' },
-    { name: '胡粉', hex: '#F4EFE4' }
+    { name: '青墨', hex: '#26394A' },
+    { name: '朱墨', hex: '#CF3A2C' },
+    { name: '臙脂', hex: '#A62B47' },
+    { name: '黄土', hex: '#E0AC2B' },
+    { name: '緑青', hex: '#2B7A5B' },
+    { name: '藍',   hex: '#1F5288' },
+    { name: '紫',   hex: '#62467E' },
+    { name: '代赭', hex: '#984B2F' },
+    { name: '胡粉', hex: '#F7F3EA' }
   ];
   const COLORS = DEFAULT_COLORS.map(c => ({ ...c }));
 
@@ -322,7 +325,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     // 同一ストローク内の自己交差をBeer-Lambert則（二重減衰なし）で自然に重ねて濃くする
     // 例: 淡墨(0.24)→交差部で実効約0.42、中墨(0.62)→約0.85、濃墨は過度なベタ黒化を抑えて重みを出す
     const paper = getCurrentPaper();
-    const lightInk = paper.dark || hexLuminance(state.color) > 0.55;
+    const lightInk = isOpaqueLightColor(state.color, paper.dark);
     const dBase = clamp(state.inkDensity, 0.14, 1.0);
     const wFactor = lerp(0.88, 1.18, clamp(state.waterAmount / 1.5, 0, 1));
     const crossAlpha = clamp((1.0 - (1.0 - dBase) * (1.0 - dBase)) * wFactor * 0.72, 0.22, 0.68);
@@ -349,46 +352,23 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     displayCtx.globalAlpha = 1.0;
 
     const compPaper = getCurrentPaper();
-    if (includeActiveStroke) {
-      if (baseCompDirty || baseCompCanvas.width !== state.sheetW || baseCompCanvas.height !== state.sheetH) {
-        if (baseCompCanvas.width !== state.sheetW || baseCompCanvas.height !== state.sheetH) {
-          baseCompCanvas.width = state.sheetW;
-          baseCompCanvas.height = state.sheetH;
-        }
-        baseCompCtx.setTransform(1, 0, 0, 1, 0, 0);
-        baseCompCtx.globalCompositeOperation = 'source-over';
-        baseCompCtx.globalAlpha = 1.0;
-        baseCompCtx.drawImage(paperCanvas, 0, 0);
-        for (const l of state.layers) {
-          if (!l.visible) continue;
-          const slotHex = (COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color;
-          const chosenBlend = l.blend || 'multiply';
-          const isLightLayerInk = (chosenBlend === 'multiply') && (compPaper.dark || hexLuminance(slotHex) > 0.55);
-          baseCompCtx.globalCompositeOperation = isLightLayerInk ? 'source-over' : chosenBlend;
-          baseCompCtx.globalAlpha = clamp(l.opacity, 0, 1);
-          baseCompCtx.drawImage(l.canvas, 0, 0);
-        }
-        baseCompCtx.globalCompositeOperation = 'source-over';
-        baseCompCtx.globalAlpha = 1.0;
-        baseCompDirty = false;
+    const resolveLayerHex = (l) => (COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color;
+    const needRebuildBase = !includeActiveStroke || baseCompDirty || baseCompCanvas.width !== state.sheetW || baseCompCanvas.height !== state.sheetH;
+    if (needRebuildBase) {
+      if (baseCompCanvas.width !== state.sheetW || baseCompCanvas.height !== state.sheetH) {
+        baseCompCanvas.width = state.sheetW;
+        baseCompCanvas.height = state.sheetH;
       }
-      displayCtx.drawImage(baseCompCanvas, 0, 0);
-    } else {
-      baseCompDirty = true;
-      displayCtx.drawImage(paperCanvas, 0, 0);
-      for (const l of state.layers) {
-        if (!l.visible) continue;
-        const slotHex = (COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color;
-        const chosenBlend = l.blend || 'multiply';
-        const isLightLayerInk = (chosenBlend === 'multiply') && (compPaper.dark || hexLuminance(slotHex) > 0.55);
-        displayCtx.globalCompositeOperation = isLightLayerInk ? 'source-over' : chosenBlend;
-        displayCtx.globalAlpha = clamp(l.opacity, 0, 1);
-        displayCtx.drawImage(l.canvas, 0, 0);
-      }
+      compositeSheetPigment(baseCompCtx, paperCanvas, state.layers, {
+        isDarkPaper: compPaper.dark,
+        resolveLayerHex,
+      });
+      baseCompDirty = false;
     }
+    displayCtx.drawImage(baseCompCanvas, 0, 0);
 
     if (includeActiveStroke) {
-      const useLightBleed = compPaper.dark || hexLuminance(state.color) > 0.55;
+      const useLightBleed = isOpaqueLightColor(state.color, compPaper.dark);
       const strokeAlpha = composeActiveStrokeBuffer();
       displayCtx.globalCompositeOperation = useLightBleed ? 'source-over' : 'multiply';
       displayCtx.globalAlpha = strokeAlpha;
@@ -2730,14 +2710,22 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
       const layer = getActiveLayer();
       const paper = getCurrentPaper();
-      const useLightBleed = paper.dark || hexLuminance(state.color) > 0.55;
+      const useLightBleed = isOpaqueLightColor(state.color, paper.dark);
 
       const strokeAlpha = composeActiveStrokeBuffer();
-      layer.ctx.save();
-      layer.ctx.globalCompositeOperation = useLightBleed ? 'source-over' : 'multiply';
-      layer.ctx.globalAlpha = strokeAlpha;
-      layer.ctx.drawImage(strokeCompCanvas, 0, 0);
-      layer.ctx.restore();
+      let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
+      for (let i = 0; i < rawPoints.length; i++) {
+        const pt = rawPoints[i];
+        if (pt.x < cMinX) cMinX = pt.x;
+        if (pt.x > cMaxX) cMaxX = pt.x;
+        if (pt.y < cMinY) cMinY = pt.y;
+        if (pt.y > cMaxY) cMaxY = pt.y;
+      }
+      const cPad = Math.ceil(state.brushSize * 1.6 + 48);
+      const strokeBbox = Number.isFinite(cMinX)
+        ? { sx: cMinX - cPad, sy: cMinY - cPad, ex: cMaxX + cPad, ey: cMaxY + cPad }
+        : null;
+      commitStrokePigment(layer.ctx, strokeCompCanvas, strokeAlpha, strokeBbox, { useLight: useLightBleed });
 
       // SVG書き出し用に可変幅アウトライン用ストロークを記録
       if (!layer.vectorStrokes) layer.vectorStrokes = [];

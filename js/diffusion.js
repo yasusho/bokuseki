@@ -1,5 +1,6 @@
 // 和紙毛細管セルラー拡散エンジン（滲みリアルタイム計算・軽量版）
-import { clamp, lerp, hexToRgbTuple, mixPigmentChannel } from './utils.js';
+import { clamp, lerp, hexToRgbTuple } from './utils.js';
+import { mixPigmentRgb } from './pigment-mix.js';
 
 function createWetDiffusionEngine(deps) {
   const {
@@ -16,6 +17,7 @@ function createWetDiffusionEngine(deps) {
   } = deps;
 
   const activeWetJobs = [];
+  const _mixRgbTmp = [0, 0, 0];
   let wetRafId = null;
 
   function stopAllWetDiffusion() {
@@ -84,15 +86,11 @@ function createWetDiffusionEngine(deps) {
     tmpCtx.drawImage(strokeCanvas, sx, sy, bw, bh, 0, 0, gw, gh);
     const strokePix = tmpCtx.getImageData(0, 0, gw, gh).data;
 
-    // 表示中レイヤーの既存色を参照（黄＋青→緑など色版をまたいだ湿潤境界でもKubelka-Munk減法混色）
+    // 同一レイヤー上の既存色のみを参照（異レイヤー間は compositeSheetPigment が非破壊で減法混色する）
     let bgPix = null;
     if (!opts.useLight) {
       tmpCtx.clearRect(0, 0, gw, gh);
-      for (let li = 0; li < state.layers.length; li++) {
-        const ol = state.layers[li];
-        if (!ol.visible) continue;
-        tmpCtx.drawImage(ol.canvas, sx, sy, bw, bh, 0, 0, gw, gh);
-      }
+      tmpCtx.drawImage(layer.canvas, sx, sy, bw, bh, 0, 0, gw, gh);
       bgPix = tmpCtx.getImageData(0, 0, gw, gh).data;
     }
 
@@ -294,14 +292,15 @@ function createWetDiffusionEngine(deps) {
           if (a255 >= 1) {
             rendered[i] = curI;
             let mr = baseR, mg = baseG, mb = baseB;
-            // 同一レイヤー上に別色がある場合は高速Kubelka-Munk減法混色（黄+青→緑など）
+            // 同一レイヤー上に別色がある場合は専用6波長 Kubelka-Munk 減法混色
             if (bgPix) {
               const bgA = bgPix[p4 + 3];
               if (bgA > 20) {
                 const mixT = clamp((bgA / 255) * (0.34 + job.waterGain * 0.16), 0, 0.52);
-                mr = mixPigmentChannel(baseR, bgPix[p4], mixT);
-                mg = mixPigmentChannel(baseG, bgPix[p4 + 1], mixT);
-                mb = mixPigmentChannel(baseB, bgPix[p4 + 2], mixT);
+                mixPigmentRgb(baseR, baseG, baseB, bgPix[p4], bgPix[p4 + 1], bgPix[p4 + 2], mixT, _mixRgbTmp);
+                mr = _mixRgbTmp[0];
+                mg = _mixRgbTmp[1];
+                mb = _mixRgbTmp[2];
               }
             }
             const isDarkMix = bgPix ? ((mr * 0.2126 + mg * 0.7152 + mb * 0.0722) < 95) : isBaseDark;

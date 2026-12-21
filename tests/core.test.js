@@ -2,6 +2,7 @@
 // 実行: node tests/core.test.js
 import assert from 'assert';
 import * as U from '../js/utils.js';
+import * as PM from '../js/pigment-mix.js';
 import * as S from '../js/spline.js';
 import * as P from '../js/pressure.js';
 
@@ -40,5 +41,26 @@ assert.deepStrictEqual(seen, [1]);
 // Kubelka-Munk subtractive pigment mixing (Yellow + Blue -> Green)
 const [gr, gg, gb] = U.mixPigmentRgb(201, 149, 59, 33, 70, 110, 0.5); // 黄土 + 藍
 assert.ok(gg > gr && gg > gb, `expected green-dominant mix, got rgb(${gr},${gg},${gb})`);
+
+
+// --- pigment-mix.js (専用6波長スペクトル Kubelka-Munk 混色) ---
+{
+  const yBlue = PM.mixPigmentRgb(242, 208, 36, 30, 86, 160, 0.5);
+  assert.ok(yBlue[1] > yBlue[0] && yBlue[1] > yBlue[2], `鮮黄+青は緑優勢になるべき: ${yBlue}`);
+
+  const odoAi = PM.mixPigmentRgb(201, 149, 59, 33, 70, 110, 0.5);
+  assert.ok(odoAi[1] > odoAi[0] && odoAi[1] > odoAi[2], `黄土+藍は緑優勢になるべき: ${odoAi}`);
+
+  const shuOdo = PM.mixPigmentRgb(198, 59, 45, 201, 149, 59, 0.5);
+  assert.ok(shuOdo[0] > shuOdo[1] && shuOdo[1] > shuOdo[2], `朱墨+黄土は橙になるべき: ${shuOdo}`);
+
+  const same = PM.mixPigmentRgb(201, 149, 59, 201, 149, 59, 0.5);
+  assert.deepStrictEqual(same, [201, 149, 59], '同色混色は完全一致すべき');
+
+  const dst = new Uint8ClampedArray([242, 208, 36, 220]);
+  const src = new Uint8ClampedArray([30, 86, 160, 220]);
+  PM.blendRgbaPigmentInPlace(dst, src, 1.0, false);
+  assert.ok(dst[1] > dst[0] && dst[1] > dst[2], `RGBA混色でも黄+青は緑優勢になるべき: ${Array.from(dst)}`);
+}
 
 console.log('core.test.js PASS (utils / spline / pressure)');

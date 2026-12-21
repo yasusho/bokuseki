@@ -1,6 +1,7 @@
 // UIイベント配線モジュール（パレット・用紙・筆・スライダー・ポップオーバー・レイヤー・全体イベント）
 import { clamp, lerp } from './utils.js';
 import { CURVE_PRESETS, sanitizePressureCal } from './pressure.js';
+import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from './pigment-mix.js';
 
   function createControlsBinder(ctx) {
     const { bus, state, el, t, COLORS, DEFAULT_COLORS, PAPERS } = ctx;
@@ -1300,11 +1301,11 @@ import { CURVE_PRESETS, sanitizePressureCal } from './pressure.js';
       pushHistory(true);
       const upper = state.layers[idx];
       const lower = state.layers[idx - 1];
-      lower.ctx.save();
-      lower.ctx.globalCompositeOperation = upper.blend || 'multiply';
-      lower.ctx.globalAlpha = upper.opacity;
-      lower.ctx.drawImage(upper.canvas, 0, 0);
-      lower.ctx.restore();
+      const upperHex = (COLORS[upper.paletteIdx != null ? upper.paletteIdx : 0]?.hex) || upper.paletteColor || state.color;
+      mergeLayersPigment(lower.ctx, upper.canvas, upper.opacity, {
+        blend: upper.blend || 'multiply',
+        isOpaque: isOpaqueLightColor(upperHex, getCurrentPaper().dark),
+      });
       state.layers.splice(idx, 1);
       state.activeLayerId = lower.id;
       renderLayerList();
@@ -1410,15 +1411,10 @@ import { CURVE_PRESETS, sanitizePressureCal } from './pressure.js';
       out.width = state.sheetW;
       out.height = state.sheetH;
       const octx = out.getContext('2d');
-      octx.drawImage(paperCanvas, 0, 0);
-      for (const l of state.layers) {
-        if (!l.visible) continue;
-        octx.save();
-        octx.globalCompositeOperation = l.blend || 'multiply';
-        octx.globalAlpha = l.opacity;
-        octx.drawImage(l.canvas, 0, 0);
-        octx.restore();
-      }
+      compositeSheetPigment(octx, paperCanvas, state.layers, {
+        isDarkPaper: getCurrentPaper().dark,
+        resolveLayerHex: (l) => (COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color,
+      });
       const a = document.createElement('a');
       a.download = 'bokuseki.png';
       a.href = out.toDataURL('image/png');

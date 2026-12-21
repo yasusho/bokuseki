@@ -860,12 +860,13 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
 }
 .swatch-grid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px 8px;
+  justify-items: center;
 }
 .swatch {
-  width: 100%;
-  aspect-ratio: 1;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 1px solid rgba(20, 18, 16, 0.14);
   box-shadow: none;
