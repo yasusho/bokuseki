@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "bokuseki",
+  "short_name": "bokuseki",
+  "description": "ブラウザ即起動のデジタル毛筆アプリ「bokuseki」。マウス・指でも書ける擬似筆圧、ペン補正、URL共有（筆・紙・補助線）対応。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F4EE",
+  "theme_color": "#F7F4EE",
+  "icons": [
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
