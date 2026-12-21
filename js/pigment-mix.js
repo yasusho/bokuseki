@@ -203,13 +203,24 @@ export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOp
       dstData[p + 2] = (dstData[p + 2] * wDst + sb * wSrc + 0.5) | 0;
       dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
     } else {
-      // 減法混色: 既存顔料と新規顔料を光学濃度比で6波長 Kubelka-Munk 混合
-      const t = sa / (da + sa);
-      mixPigmentRgb(dstData[p], dstData[p + 1], dstData[p + 2], sr, sg, sb, t, _mixOut);
-      dstData[p] = _mixOut[0];
-      dstData[p + 1] = _mixOut[1];
-      dstData[p + 2] = _mixOut[2];
-      dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
+      // 同色（丸め誤差含む）は混色パスを通さず、純粋なアルファ合成（Porter-Duff）で重ねる
+      const dr = dstData[p] - sr;
+      const dg = dstData[p + 1] - sg;
+      const db = dstData[p + 2] - sb;
+      if ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36) {
+        dstData[p] = sr;
+        dstData[p + 1] = sg;
+        dstData[p + 2] = sb;
+        dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
+      } else {
+        // 異色のみ光学濃度比で6波長 Kubelka-Munk 減法混色
+        const t = sa / (da + sa);
+        mixPigmentRgb(dstData[p], dstData[p + 1], dstData[p + 2], sr, sg, sb, t, _mixOut);
+        dstData[p] = _mixOut[0];
+        dstData[p + 1] = _mixOut[1];
+        dstData[p + 2] = _mixOut[2];
+        dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
+      }
     }
   }
 }
@@ -357,12 +368,20 @@ export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {})
           inkA[idx] = outA;
           inkOpaque[idx] = 1;
         } else {
-          const t = sa / (da + sa);
-          mixPigmentRgb(inkR[idx], inkG[idx], inkB[idx], sr, sg, sb, t, _mixOut);
-          inkR[idx] = _mixOut[0];
-          inkG[idx] = _mixOut[1];
-          inkB[idx] = _mixOut[2];
-          inkA[idx] = outA;
+          // 同色（丸め誤差含む）は混色パスを通さず純粋なアルファ合成で重ねる
+          const dr = inkR[idx] - sr;
+          const dg = inkG[idx] - sg;
+          const db = inkB[idx] - sb;
+          if ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36) {
+            inkA[idx] = outA;
+          } else {
+            const t = sa / (da + sa);
+            mixPigmentRgb(inkR[idx], inkG[idx], inkB[idx], sr, sg, sb, t, _mixOut);
+            inkR[idx] = _mixOut[0];
+            inkG[idx] = _mixOut[1];
+            inkB[idx] = _mixOut[2];
+            inkA[idx] = outA;
+          }
         }
       }
     }

@@ -167,8 +167,8 @@ function createWetDiffusionEngine(deps) {
           W[idx] = a * initWaterScale * dwellMul;
           rendered[idx] = a;
         }
-        if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] > 24) {
-          if (Math.abs(bgPix[p4] - cr) > 14 || Math.abs(bgPix[p4 + 1] - cg) > 14 || Math.abs(bgPix[p4 + 2] - cb) > 14) {
+        if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] > 32) {
+          if (Math.abs(bgPix[p4] - cr) > 28 || Math.abs(bgPix[p4 + 1] - cg) > 28 || Math.abs(bgPix[p4 + 2] - cb) > 28) {
             hasSameLayerMix = true;
           }
         }
@@ -319,35 +319,31 @@ function createWetDiffusionEngine(deps) {
           }
           const curW = W[i];
           const wetFade = clamp(curW / 0.16, 0, 1);
-          // 高周波の繊維毛羽立ち変調（整数ハッシュ＋既存capLocalで追加バッファゼロ）
-          let h = Math.imul((job.sx + x * 2) | 0, 374761393) ^ Math.imul((job.sy + y * 2) | 0, 668265263);
-          h = Math.imul(h ^ (h >>> 13), 1274126177);
-          const fiberRand = ((h ^ (h >>> 16)) >>> 0) / 4294967295;
           const cap = capLocal[i];
-          const fiberMul = lerp(0.76, 1.24, cap) * (0.86 + fiberRand * 0.28);
-          if (delta * fiberMul <= 0.0022) {
-            pix[p4 + 3] = 0;
-            continue;
-          }
-          // 縁溜まり（コーヒーリング効果）を強化し、多水・淡墨で繊細な濃い滲み際を出す
-          const pinDist = Math.abs(curW - 0.105) / 0.075;
+          // 格子ムラが出る白ノイズ(fiberRand)を撤廃し、和紙毛細管マップのみで滑らかに表現
+          const fiberMul = lerp(0.84, 1.16, cap);
+          // 縁溜まりは穏やか・広めのバンドにして硬い円弧の境界を防ぐ
+          const pinDist = Math.abs(curW - 0.11) / 0.11;
           const pinBand = pinDist < 1.0 ? (1.0 - pinDist * pinDist) : 0.0;
-          const pinStrength = 0.34 * clamp(job.waterGain, 0.35, 1.35);
-          const pinMul = 1.0 + pinBand * pinStrength * (0.60 + cap * 0.65);
-          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.44);
+          const pinMul = 1.0 + pinBand * 0.10 * (0.65 + cap * 0.55);
+          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.36);
           const a255 = (alpha * 255) | 0;
           if (a255 >= 1) {
             rendered[i] = curI;
             let mr = baseR, mg = baseG, mb = baseB;
-            // 同一レイヤー上に別色がある場合は専用6波長 Kubelka-Munk 減法混色
+            // 同一レイヤー上に「別の色」があるピクセルのみ6波長 Kubelka-Munk 減法混色（同色はアルファ合成のみ）
             if (bgPix) {
               const bgA = bgPix[p4 + 3];
-              if (bgA > 20) {
-                const mixT = clamp((bgA / 255) * (0.34 + job.waterGain * 0.16), 0, 0.52);
-                mixPigmentRgb(baseR, baseG, baseB, bgPix[p4], bgPix[p4 + 1], bgPix[p4 + 2], mixT, _mixRgbTmp);
-                mr = _mixRgbTmp[0];
-                mg = _mixRgbTmp[1];
-                mb = _mixRgbTmp[2];
+              if (bgA > 32) {
+                const bgr = bgPix[p4], bgg = bgPix[p4 + 1], bgb = bgPix[p4 + 2];
+                const diff = Math.abs(bgr - baseR) + Math.abs(bgg - baseG) + Math.abs(bgb - baseB);
+                if (diff > 36) {
+                  const mixT = clamp((bgA / 255) * (0.34 + job.waterGain * 0.16), 0, 0.52);
+                  mixPigmentRgb(baseR, baseG, baseB, bgr, bgg, bgb, mixT, _mixRgbTmp);
+                  mr = _mixRgbTmp[0];
+                  mg = _mixRgbTmp[1];
+                  mb = _mixRgbTmp[2];
+                }
               }
             }
             // 滲み縁は人工的な色味シフトを掛けず、その色自身の薄い濃度（alpha）で自然に広げる
