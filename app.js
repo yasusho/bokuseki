@@ -875,8 +875,28 @@
         let dragging = false;
         let dropTargetId = null;
         let dropAbove = false;
+        const isTouch = e.pointerType === 'touch';
+        let cancelled = false;
+        let pressTimer = null;
+        const onTouchMove = (ev) => { if (dragging && ev.cancelable) ev.preventDefault(); };
+        if (isTouch) {
+          // タッチは長押しでドラッグ開始（通常のスワイプはリストのスクロールに使う）
+          pressTimer = setTimeout(() => {
+            dragging = true;
+            item.classList.add('dragging');
+            if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
+          }, 350);
+          window.addEventListener('touchmove', onTouchMove, { passive: false });
+        }
         const onMove = (ev) => {
-          if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
+          if (isTouch && !dragging) {
+            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+              clearTimeout(pressTimer);
+              cancelled = true;
+            }
+            return;
+          }
+          if (!isTouch && !dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
             dragging = true;
             item.classList.add('dragging');
           }
@@ -894,12 +914,16 @@
             dropTargetId = null;
           }
         };
-        const onUp = () => {
+        const onUp = (ev) => {
+          clearTimeout(pressTimer);
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
           window.removeEventListener('pointercancel', onUp);
+          window.removeEventListener('touchmove', onTouchMove);
           item.classList.remove('dragging');
           clearDropMarks();
+          if (ev && ev.type === 'pointercancel' && !dragging) return;
+          if (cancelled) return;
           if (dragging && dropTargetId && dropTargetId !== l.id) {
             const fromIdx = state.layers.findIndex(x => x.id === l.id);
             const toIdx = state.layers.findIndex(x => x.id === dropTargetId);
@@ -916,6 +940,15 @@
               }
             }
           } else if (!dragging) {
+            // タッチのダブルタップでリネーム
+            const now = Date.now();
+            if (isTouch && renderLayerList._lastTap && renderLayerList._lastTap.id === l.id && now - renderLayerList._lastTap.t < 350) {
+              renderLayerList._lastTap = null;
+              const nm = el.layerList.querySelector('.layer-item[data-layer-id="' + l.id + '"] .layer-name');
+              if (nm && nm.ondblclick) nm.ondblclick(new Event('dblclick'));
+              return;
+            }
+            renderLayerList._lastTap = { id: l.id, t: now };
             if (state.activeLayerId !== l.id) {
               state.activeLayerId = l.id;
               selectPaletteSlot(l.paletteIdx != null ? l.paletteIdx : 0, false);
@@ -1016,7 +1049,35 @@
       const colorDot = document.createElement('span');
       colorDot.className = 'layer-color-dot';
       colorDot.style.background = slotHexForRow;
-      item.append(eyeBtn, thumb, colorDot, textCol);
+      const moveWrap = document.createElement('div');
+      moveWrap.className = 'layer-move-btns';
+      const mkMove = (dir) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'layer-move-btn';
+        b.setAttribute('aria-label', dir > 0 ? '上へ' : '下へ');
+        b.title = dir > 0 ? '上へ' : '下へ';
+        b.innerHTML = dir > 0
+          ? '<svg viewBox="0 0 10 10"><path d="M2 6.5 5 3.5 8 6.5"/></svg>'
+          : '<svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
+        const from = state.layers.findIndex(x => x.id === l.id);
+        const to = from + dir;
+        b.disabled = to < 0 || to >= total;
+        b.onpointerdown = (e) => e.stopPropagation();
+        b.onclick = (e) => {
+          e.stopPropagation();
+          if (b.disabled) return;
+          pushHistory(true);
+          const [moved] = state.layers.splice(from, 1);
+          state.layers.splice(to, 0, moved);
+          renderLayerList();
+          compositeDisplay(false);
+          if (typeof scheduleAutosave === 'function') scheduleAutosave();
+        };
+        return b;
+      };
+      moveWrap.append(mkMove(1), mkMove(-1));
+      item.append(eyeBtn, thumb, colorDot, textCol, moveWrap);
       el.layerList.appendChild(item);
     }
 
@@ -2823,9 +2884,6 @@
     renderLayerList();
     if (opts.composite) compositeDisplay(false);
     if (opts.save) scheduleAutosave();
-  });
-  bus.on('brush:changed', () => {
-    bus.emit('brush:changed');
   });
   bus.on('paper:changed', (opts = {}) => {
     renderPaper();

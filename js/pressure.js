@@ -1,4 +1,4 @@
-// 筆圧カーブ・毛質・穂長・擬似筆圧の純粋関数群
+﻿// 筆圧カーブ・毛質・穂長・擬似筆圧の純粋関数群
 (function (global) {
   'use strict';
 
@@ -52,11 +52,15 @@
   function stepPseudoPressure(prev, sample) {
     const { x, y, tSec, viewScale, isMouse } = sample;
     const rawDt = prev.lastT != null ? Math.max(0, tSec - prev.lastT) : 0.016;
+    // 極小dtのサンプルは速度が暴れるため、状態を進めず前回値を返す（距離は次回に蓄積）
+    if (prev.lastT != null && rawDt < 0.005) {
+      return { pressure: prev.pressure != null ? prev.pressure : prev.smoothP, next: prev };
+    }
     const dxRaw = prev.lastX != null ? (x - prev.lastX) : 0;
     const dyRaw = prev.lastY != null ? (y - prev.lastY) : 0;
     const dist = Math.hypot(dxRaw, dyRaw);
     const instSpeed = (dist * viewScale) / Math.max(rawDt, 0.008);
-    const speedAlpha = 1 - Math.exp(-rawDt / 0.048);
+    const speedAlpha = 1 - Math.exp(-rawDt / 0.070);
     const prevSpeed = prev.smoothSpeed;
     const smoothSpeed = lerp(prev.smoothSpeed, instSpeed, speedAlpha);
 
@@ -88,7 +92,7 @@
     let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.96 : 1.00));
 
     const accel = (smoothSpeed - prevSpeed) / Math.max(rawDt, 0.012);
-    const accelBias = clamp(-accel / 8000, -0.09, 0.08);
+    const accelBias = clamp(-accel / 12000, -0.06, 0.05);
     targetP = clamp(targetP + accelBias + turnBoost, pLow, pHigh);
 
     const heldSec = prev.startT != null ? Math.max(0, tSec - prev.startT) : 0;
@@ -111,13 +115,19 @@
       : (isMouse ? 0.080 : 0.085);
     const alpha = 1 - Math.exp(-rawDt / pTau);
     const smoothP = lerp(prev.smoothP, targetP, alpha);
-    const pressure = clamp(smoothP, pLow, pHigh);
+    // 2段目の平滑化 + 変化率制限で階段状・ギザギザを抑える
+    const prevOut = prev.pressure != null ? prev.pressure : prev.smoothP;
+    const alpha2 = 1 - Math.exp(-rawDt / 0.030);
+    let out = lerp(prevOut, smoothP, alpha2);
+    const maxStep = 2.2 * Math.max(rawDt, 0.008);
+    out = prevOut + clamp(out - prevOut, -maxStep, maxStep);
+    const pressure = clamp(out, pLow, pHigh);
 
     return {
       pressure,
       next: {
         lastX: x, lastY: y, lastT: tSec, startT: prev.startT,
-        smoothP, smoothSpeed, prevSpeed, prevUx, prevUy, hasDir, turnBoost
+        smoothP, pressure, smoothSpeed, prevSpeed, prevUx, prevUy, hasDir, turnBoost
       }
     };
   }

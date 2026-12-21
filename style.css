@@ -996,6 +996,11 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   cursor: grab;
   position: relative;
   overflow: hidden;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  min-height: 40px;
   transition: background 0.16s ease, opacity 0.14s ease, box-shadow 0.16s ease;
 }
 .layer-item:hover {
@@ -1097,6 +1102,8 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   letter-spacing: 0.02em;
 }
 .layer-rename-input {
+  -webkit-user-select: text;
+  user-select: text;
   width: 100%;
   font-size: 12px;
   padding: 1px 5px;
@@ -1147,6 +1154,10 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
 .layer-move-btn:disabled {
   opacity: 0.2;
   cursor: default;
+}
+@media (pointer: coarse) {
+  .layer-move-btns { opacity: 0.7; }
+  .layer-move-btn { width: 28px; height: 18px; }
 }
 .layer-palette-btn {
   width: 14px;
