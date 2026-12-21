@@ -455,11 +455,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         : (glossT * lerp(0.55, 1.0, clamp(state.inkDensity * 1.15, 0, 1)) * lerp(1.0, 0.72, clamp((waterNorm - 0.85) / 0.65, 0, 1)));
 
       if (effGloss > 0.04 && w > 0 && h > 0) {
-        if (sheenBufCanvas.width !== w || sheenBufCanvas.height !== h) {
-          sheenBufCanvas.width = w;
-          sheenBufCanvas.height = h;
-        }
-
         if (isMetallic) {
           // 箔（全色対応・シームレス）：選択色そのものを基調にきらめく色箔を重ねる
           const pat = getMetallicPattern(strokeCompCtx, state.color);
@@ -470,52 +465,64 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
             strokeCompCtx.fillRect(0, 0, w, h);
           }
 
-          // 箔の縁にだけ軽く光が返るハイライト（1パス）
-          const shift = lerp(1.6, 2.8, clamp(0.4 + sheenG * 0.6, 0.4, 1.0));
-          sheenBufCtx.save();
-          sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
-          sheenBufCtx.clearRect(0, 0, w, h);
-          sheenBufCtx.globalCompositeOperation = 'source-over';
-          sheenBufCtx.globalAlpha = 1.0;
-          sheenBufCtx.drawImage(strokeCanvas, 0, 0);
-          sheenBufCtx.globalCompositeOperation = 'destination-out';
-          sheenBufCtx.drawImage(strokeCanvas, shift, shift);
-          sheenBufCtx.globalCompositeOperation = 'source-in';
-          const isWarmRim = (cr > cb + 18);
-          sheenBufCtx.fillStyle = isWarmRim ? '#FFF6CC' : '#FFFFFF';
-          sheenBufCtx.fillRect(0, 0, w, h);
-          sheenBufCtx.restore();
+          // ストローク中はフルサイズsheenBufの多重描画を省いて60fpsを保ち、確定時に高品質エッジハイライトを掛ける
+          if (!drawing) {
+            if (sheenBufCanvas.width !== w || sheenBufCanvas.height !== h) {
+              sheenBufCanvas.width = w;
+              sheenBufCanvas.height = h;
+            }
+            const shift = lerp(1.6, 2.8, clamp(0.4 + sheenG * 0.6, 0.4, 1.0));
+            sheenBufCtx.save();
+            sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
+            sheenBufCtx.clearRect(0, 0, w, h);
+            sheenBufCtx.globalCompositeOperation = 'source-over';
+            sheenBufCtx.globalAlpha = 1.0;
+            sheenBufCtx.drawImage(strokeCanvas, 0, 0);
+            sheenBufCtx.globalCompositeOperation = 'destination-out';
+            sheenBufCtx.drawImage(strokeCanvas, shift, shift);
+            sheenBufCtx.globalCompositeOperation = 'source-in';
+            const isWarmRim = (cr > cb + 18);
+            sheenBufCtx.fillStyle = isWarmRim ? '#FFF6CC' : '#FFFFFF';
+            sheenBufCtx.fillRect(0, 0, w, h);
+            sheenBufCtx.restore();
 
-          strokeCompCtx.globalCompositeOperation = 'source-atop';
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.34, 0, 0.36);
-          strokeCompCtx.drawImage(sheenBufCanvas, 1.2, 1.2);
+            strokeCompCtx.globalCompositeOperation = 'source-atop';
+            strokeCompCtx.globalAlpha = clamp(effGloss * 0.34, 0, 0.36);
+            strokeCompCtx.drawImage(sheenBufCanvas, 1.2, 1.2);
+          }
         } else {
-          // つややかな墨（油煙墨）：軽量＆大人しい濡れ照り（ctx.filter:blurを使わず60fpsを維持）
+          // つややかな墨（油煙墨）：軽量＆大人しい濡れ照り（ストローク中はエッジ光沢パスを確定時へ回して軽量化）
           strokeCompCtx.globalCompositeOperation = 'source-atop';
           strokeCompCtx.globalAlpha = clamp(effGloss * 0.22, 0, 0.22);
           strokeCompCtx.fillStyle = state.color;
           strokeCompCtx.fillRect(0, 0, w, h);
 
-          const shift = lerp(2.2, 4.2, glossT);
-          sheenBufCtx.save();
-          sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
-          sheenBufCtx.clearRect(0, 0, w, h);
-          sheenBufCtx.globalCompositeOperation = 'source-over';
-          sheenBufCtx.globalAlpha = 1.0;
-          sheenBufCtx.drawImage(strokeCanvas, 0, 0);
-          sheenBufCtx.globalCompositeOperation = 'destination-out';
-          sheenBufCtx.drawImage(strokeCanvas, shift, shift);
-          sheenBufCtx.globalCompositeOperation = 'source-in';
-          const isWarm = (cr > cb + 35);
-          sheenBufCtx.fillStyle = isWarm ? '#E9DAC2' : '#BAC7DE';
-          sheenBufCtx.fillRect(0, 0, w, h);
-          sheenBufCtx.restore();
+          if (!drawing) {
+            if (sheenBufCanvas.width !== w || sheenBufCanvas.height !== h) {
+              sheenBufCanvas.width = w;
+              sheenBufCanvas.height = h;
+            }
+            const shift = lerp(2.2, 4.2, glossT);
+            sheenBufCtx.save();
+            sheenBufCtx.setTransform(1, 0, 0, 1, 0, 0);
+            sheenBufCtx.clearRect(0, 0, w, h);
+            sheenBufCtx.globalCompositeOperation = 'source-over';
+            sheenBufCtx.globalAlpha = 1.0;
+            sheenBufCtx.drawImage(strokeCanvas, 0, 0);
+            sheenBufCtx.globalCompositeOperation = 'destination-out';
+            sheenBufCtx.drawImage(strokeCanvas, shift, shift);
+            sheenBufCtx.globalCompositeOperation = 'source-in';
+            const isWarm = (cr > cb + 35);
+            sheenBufCtx.fillStyle = isWarm ? '#E9DAC2' : '#BAC7DE';
+            sheenBufCtx.fillRect(0, 0, w, h);
+            sheenBufCtx.restore();
 
-          strokeCompCtx.globalCompositeOperation = 'source-atop';
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.14, 0, 0.16);
-          strokeCompCtx.drawImage(sheenBufCanvas, 2.2, 2.2);
-          strokeCompCtx.globalAlpha = clamp(effGloss * 0.10, 0, 0.12);
-          strokeCompCtx.drawImage(sheenBufCanvas, 1.4, 1.4);
+            strokeCompCtx.globalCompositeOperation = 'source-atop';
+            strokeCompCtx.globalAlpha = clamp(effGloss * 0.14, 0, 0.16);
+            strokeCompCtx.drawImage(sheenBufCanvas, 2.2, 2.2);
+            strokeCompCtx.globalAlpha = clamp(effGloss * 0.10, 0, 0.12);
+            strokeCompCtx.drawImage(sheenBufCanvas, 1.4, 1.4);
+          }
         }
       }
     }
@@ -794,9 +801,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     });
   }
 
+  let _lastInkRingPct = -1;
   function updateInkUI() {
     const pct = state.infiniteInk ? 100 : Math.round(state.bellyInk * 100);
-    if (el.inkRingArc) {
+    if (el.inkRingArc && pct !== _lastInkRingPct) {
+      _lastInkRingPct = pct;
       const circum = 114.35;
       el.inkRingArc.style.strokeDashoffset = String(circum * (1 - pct / 100));
     }
@@ -1720,38 +1729,38 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const maxWidth = state.brushSize * hair.maxW * tip.rangeScale;
     let w = lerp(tipFloor, Math.max(tipFloor + 2, maxWidth), pResp) * speedFactor;
 
-    // 起筆（入り）：蔵鋒は滑らかに収めて入り、通常は軽い入筆のみごく控えめに馴染ませる（強い打ち込みは潰さない）
+    // 起筆（入り）：蔵鋒は滑らかに収めて入り、軽い入筆は穂先からスッと入って強い打ち込みはしっかり残す
     if (state.entryStyle === 'zangfeng') {
       const entryLen = Math.max(18, state.brushSize * 0.72);
       if (dist < entryLen) {
         const t = clamp(dist / entryLen, 0, 1);
-        w *= lerp(0.62, 1.0, t * t * (3 - 2 * t));
+        w *= lerp(0.48, 1.0, t * t * (3 - 2 * t));
       }
-    } else if (pressure < 0.55) {
-      const entryLen = Math.max(10, state.brushSize * 0.36);
+    } else if (pressure < 0.65) {
+      const entryLen = Math.max(14, state.brushSize * 0.48);
       if (dist < entryLen) {
         const t = clamp(dist / entryLen, 0, 1);
-        const lightBias = clamp((0.55 - pressure) / 0.40, 0, 1);
-        w *= lerp(1.0 - 0.16 * lightBias, 1.0, t * t * (3 - 2 * t));
+        const lightBias = clamp((0.65 - pressure) / 0.50, 0, 1);
+        w *= lerp(1.0 - 0.62 * lightBias, 1.0, t * t * (3 - 2 * t));
       }
     }
 
-    // 終筆（抜き）：閾値の段差（650/820）を廃止し、速度と「ゆっくり筆を浮かせる圧抜け」の両方を連続的に反映
+    // 終筆（抜き）：速度と「ゆっくり筆を浮かせる圧抜け」の両方を連続的に反映し、先端まで綺麗に絞る
     const refSpeed = exitSpeed != null ? exitSpeed : speed;
-    const sRaw = clamp((refSpeed - 420) / 630, 0, 1);
+    const sRaw = clamp((refSpeed - 280) / 560, 0, 1);
     const exitSpeedBlend = sRaw * sRaw * (3 - 2 * sRaw);
     const exitLiftBlend = clamp(exitLift, 0, 1);
-    const exitBlend = Math.max(exitSpeedBlend, exitLiftBlend * 0.85);
+    const exitBlend = Math.max(exitSpeedBlend, exitLiftBlend);
     if (exitBlend > 0.01) {
-      const exitLen = Math.max(24, state.brushSize * lerp(0.95, 1.55, exitBlend) * tip.elongScale);
+      const exitLen = Math.max(26, state.brushSize * lerp(0.95, 1.65, exitBlend) * tip.elongScale);
       if (distToEnd < exitLen) {
         const t = clamp(distToEnd / exitLen, 0, 1);
-        const minTipScale = lerp(1.0, 0.08, exitBlend);
-        const curveExp = lerp(1.12, 1.62, exitBlend);
+        const minTipScale = lerp(1.0, 0.03, exitBlend);
+        const curveExp = lerp(1.12, 1.72, exitBlend);
         w *= lerp(minTipScale, 1.0, Math.pow(t, curveExp));
       }
     }
-    return Math.max(1.2, w);
+    return Math.max(0.45, w);
   }
 
   function computeBristleProfile(count) {
@@ -2080,15 +2089,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     // 同一ストロークの自己交差・折り返し検出（弧長差のある再接近や鋭い折れを Beer-Lambert 濃度で crossCtx へ重ね描き）
     const minArcGap = Math.max(14, w * 0.95);
     let isCrossing = false;
-    for (let i = 0; i < strokePastPts.length; i++) {
-      const pp = strokePastPts[i];
-      if (distFromStart - pp.dist < minArcGap) continue;
-      const hitR = (w + pp.w) * 0.48;
-      const dxC = x - pp.x;
-      const dyC = y - pp.y;
-      if (dxC * dxC + dyC * dyC <= hitR * hitR) {
-        isCrossing = true;
-        break;
+    if (distFromStart >= minArcGap) {
+      for (let i = 0; i < strokePastPts.length; i++) {
+        const pp = strokePastPts[i];
+        if (distFromStart - pp.dist < minArcGap) break;
+        const hitR = (w + pp.w) * 0.48;
+        const dxC = x - pp.x;
+        const dyC = y - pp.y;
+        if (dxC * dxC + dyC * dyC <= hitR * hitR) {
+          isCrossing = true;
+          break;
+        }
       }
     }
     if (isCrossing && bCtx) {
@@ -2220,17 +2231,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
   }
 
-  // 起筆の打ち込み（斜め43°で紙面に当てたティアドロップ）
+  // 起筆の打ち込み（斜め43°で紙面に当てたティアドロップ。軽入筆時は穂先から細く入れる）
   function drawEntryDab(sCtx, bCtx, pt, w, inkT) {
     initBristleAt(pt, w);
+    const ep = clamp(pt.p != null ? pt.p : 0.6, 0.08, 1);
+    const dabScale = lerp(0.42, 0.96, Math.pow(ep, 0.72));
     stampFootprint(
       sCtx, bCtx,
       pt.x, pt.y,
-      w * 0.96,
+      w * dabScale,
       bristleAngle,
       inkT,
       0,
-      pt.p != null ? pt.p : 0.6,
+      ep,
       0,
       9999,
       0,
@@ -2326,7 +2339,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       count++;
     }
     const exitSpeed = count > 0 ? sumSpeed / count : 0;
-    const isFastExit = exitSpeed > 600;
+    const isFastExit = exitSpeed > 420;
 
     const pts = smoothResampleSpline(points, 2.0);
     const totalDist = pts[pts.length - 1].dist || 1;
@@ -2338,7 +2351,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const pv = pts[i].p != null ? pts[i].p : 0.5;
       if (pv > tailPeakP) tailPeakP = pv;
     }
-    const exitLift = clamp((tailPeakP - lastP - 0.09) / 0.44, 0, 1);
+    const exitLift = clamp((tailPeakP - lastP - 0.05) / 0.34, 0, 1);
 
     const widths = pts.map((p, idx) => {
       const distToEnd = Math.max(0, totalDist - p.dist);
@@ -3250,6 +3263,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
             p: lerp(prevPt.p, pt.p, t),
             tx: lerp(prevPt.tx || 0, pt.tx || 0, t),
             ty: lerp(prevPt.ty || 0, pt.ty || 0, t),
+            tw: pt.hasTw ? pt.tw : 0,
+            hasTw: pt.hasTw,
             t: lerp(prevPt.t, pt.t, t),
             speed: lerp(prevPt.speed || pt.speed, pt.speed, t),
             dist: lerp(prevPt.dist || 0, pt.dist, t)
@@ -3325,15 +3340,28 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         : null;
       commitStrokePigment(layer.ctx, strokeCompCanvas, strokeAlpha, strokeBbox, { useLight: useLightBleed });
 
-      // SVG書き出し用に可変幅アウトライン用ストロークを記録
+      // SVG書き出し用に可変幅アウトライン用ストロークを記録（入り抜きを正確に反映）
       if (!layer.vectorStrokes) layer.vectorStrokes = [];
       const vPts = [];
+      const vTailStart = Math.max(1, rawPoints.length - Math.min(6, Math.max(2, Math.floor(rawPoints.length * 0.25))));
+      let vSumSpeed = 0, vCount = 0;
+      for (let i = vTailStart; i < rawPoints.length; i++) { vSumSpeed += rawPoints[i].speed || 0; vCount++; }
+      const vExitSpeed = vCount > 0 ? vSumSpeed / vCount : 0;
+      const vLastP = rawPoints[rawPoints.length - 1].p != null ? rawPoints[rawPoints.length - 1].p : 0.5;
+      const vLiftStart = Math.max(0, rawPoints.length - Math.min(18, Math.max(4, Math.floor(rawPoints.length * 0.30))));
+      let vPeakP = vLastP;
+      for (let i = vLiftStart; i < rawPoints.length; i++) {
+        const pv = rawPoints[i].p != null ? rawPoints[i].p : 0.5;
+        if (pv > vPeakP) vPeakP = pv;
+      }
+      const vExitLift = clamp((vPeakP - vLastP - 0.09) / 0.44, 0, 1);
+      const totalVDist = rawPoints[rawPoints.length - 1].dist || 0;
       const stepKeep = Math.max(1, Math.floor(rawPoints.length / 260));
       for (let i = 0; i < rawPoints.length; i++) {
         if (i !== 0 && i !== rawPoints.length - 1 && (i % stepKeep) !== 0) continue;
         const p = rawPoints[i];
-        const distToEnd = Math.max(0, (rawPoints[rawPoints.length - 1].dist || 0) - (p.dist || 0));
-        const w = Math.max(1.2, computeWidth(p.p != null ? p.p : 0.5, p.speed || 0, p.dist || 0, distToEnd, i === rawPoints.length - 1, p.speed || 0));
+        const distToEnd = Math.max(0, totalVDist - (p.dist || 0));
+        const w = Math.max(0.35, computeWidth(p.p != null ? p.p : 0.5, p.speed || 0, p.dist || 0, distToEnd, i === rawPoints.length - 1, vExitSpeed, vExitLift));
         vPts.push({ x: Number(p.x.toFixed(2)), y: Number(p.y.toFixed(2)), w: Number(w.toFixed(2)) });
       }
       if (vPts.length >= 1) {
@@ -3372,6 +3400,20 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
 
   function setTool(tool) {
+    const prevTool = state.tool;
+    if (prevTool !== 'seal' && tool === 'seal') {
+      // 落款ツールへ入る前の筆色を記憶し、黒系（油煙/青墨）なら自動で朱墨(2)へ切替
+      state._preSealPaletteIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
+      if (state.activePaletteIdx == null || state.activePaletteIdx === 0 || state.activePaletteIdx === 1) {
+        selectPaletteSlot(2, false);
+      }
+    } else if (prevTool === 'seal' && tool !== 'seal') {
+      // 落款ツールから戻る際は、元の筆色へ復元（赤のままにならないようにする）
+      if (state._preSealPaletteIdx != null && state._preSealPaletteIdx >= 0) {
+        selectPaletteSlot(state._preSealPaletteIdx, false);
+      }
+      state._preSealPaletteIdx = null;
+    }
     state.tool = tool;
     el.toolBrush.classList.toggle('active', tool === 'brush');
     el.toolEraser.classList.toggle('active', tool === 'eraser');

@@ -787,10 +787,6 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
         if (state.tool === 'seal') {
           togglePopover(sealPopEl, toolSealEl);
         } else {
-          // 落款ツール切替時のデフォルト色は赤（朱墨・スロット2）
-          if (state.activePaletteIdx == null || state.activePaletteIdx === 0 || state.activePaletteIdx === 1) {
-            selectPaletteSlot(2, false);
-          }
           setTool('seal');
           togglePopover(sealPopEl, toolSealEl);
         }
@@ -1614,75 +1610,374 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
       showToast('PNGを保存しました');
     };
 
-    const buildStrokeRibbonPath = (pts) => {
-      if (!pts || !pts.length) return '';
+    const buildStrokeRibbonPath = (rawPts) => {
+      if (!rawPts || !rawPts.length) return '';
+      // 1) 重複・極近接点を間引いて法線の暴れを防ぐ
+      const pts = [];
+      for (let i = 0; i < rawPts.length; i++) {
+        const p = rawPts[i];
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        if (!pts.length) {
+          pts.push({ x: p.x, y: p.y, w: Math.max(0.8, Number(p.w) || 2) });
+        } else {
+          const prev = pts[pts.length - 1];
+          if (Math.hypot(p.x - prev.x, p.y - prev.y) >= 0.8 || i === rawPts.length - 1) {
+            pts.push({ x: p.x, y: p.y, w: Math.max(0.8, Number(p.w) || 2) });
+          }
+        }
+      }
+      if (!pts.length) return '';
       if (pts.length === 1) {
         const p = pts[0];
         const r = Math.max(0.6, p.w * 0.5);
         return `M ${(p.x - r).toFixed(2)} ${p.y.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p.x + r).toFixed(2)} ${p.y.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p.x - r).toFixed(2)} ${p.y.toFixed(2)} Z`;
       }
+
+      // 2) 太さ（筆圧）の2パス平滑化（起筆・収筆の端点は保持）
+      let widths = pts.map((p) => p.w);
+      if (pts.length >= 3) {
+        for (let pass = 0; pass < 2; pass++) {
+          const nextW = widths.slice();
+          for (let i = 1; i < pts.length - 1; i++) {
+            nextW[i] = widths[i - 1] * 0.22 + widths[i] * 0.56 + widths[i + 1] * 0.22;
+          }
+          widths = nextW;
+        }
+      }
+
+      // 3) 単位ベクトル平均による滑らかな接線・法線算出（転折で潰れにくい）
+      const tangents = [];
       const left = [];
       const right = [];
       let lastNx = 0, lastNy = -1;
+      let lastTx = 1, lastTy = 0;
       for (let i = 0; i < pts.length; i++) {
-        const pPrev = pts[Math.max(0, i - 1)];
-        const pNext = pts[Math.min(pts.length - 1, i + 1)];
-        let tx = pNext.x - pPrev.x;
-        let ty = pNext.y - pPrev.y;
-        const len = Math.hypot(tx, ty);
+        let tx = 0, ty = 0;
+        if (i > 0) {
+          const dx0 = pts[i].x - pts[i - 1].x;
+          const dy0 = pts[i].y - pts[i - 1].y;
+          const l0 = Math.hypot(dx0, dy0);
+          if (l0 > 0.001) { tx += dx0 / l0; ty += dy0 / l0; }
+        }
+        if (i < pts.length - 1) {
+          const dx1 = pts[i + 1].x - pts[i].x;
+          const dy1 = pts[i + 1].y - pts[i].y;
+          const l1 = Math.hypot(dx1, dy1);
+          if (l1 > 0.001) { tx += dx1 / l1; ty += dy1 / l1; }
+        }
+        const tLen = Math.hypot(tx, ty);
         let nx = lastNx, ny = lastNy;
-        if (len > 0.001) {
-          nx = -ty / len;
-          ny = tx / len;
+        if (tLen > 0.001) {
+          tx /= tLen;
+          ty /= tLen;
+          lastTx = tx;
+          lastTy = ty;
+          nx = -ty;
+          ny = tx;
           lastNx = nx;
           lastNy = ny;
+        } else {
+          tx = lastTx;
+          ty = lastTy;
         }
-        const r = Math.max(0.5, pts[i].w * 0.5);
+        tangents.push({ x: tx, y: ty });
+        const r = Math.max(0.4, widths[i] * 0.5);
         left.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
         right.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
       }
+
       const fmt = (p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
-      const p0 = pts[0], pEnd = pts[pts.length - 1];
-      const r0 = Math.max(0.5, p0.w * 0.5);
-      const rEnd = Math.max(0.5, pEnd.w * 0.5);
+      const appendCubicChain = (arr) => {
+        let seg = '';
+        const n = arr.length;
+        for (let i = 0; i < n - 1; i++) {
+          const p0 = arr[Math.max(0, i - 1)];
+          const p1 = arr[i];
+          const p2 = arr[i + 1];
+          const p3 = arr[Math.min(n - 1, i + 2)];
+          const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+          const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+          seg += ` C ${fmt(c1)} ${fmt(c2)} ${fmt(p2)}`;
+        }
+        return seg;
+      };
+
+      // 4) Catmull-Rom → 3次ベジェ（C）で左右の輪郭を滑らかに接続し、細い入り抜きは鋭く収束させる
+      const maxW = Math.max(...widths);
+      const r0 = Math.max(0.25, widths[0] * 0.5);
+      const rEnd = Math.max(0.25, widths[widths.length - 1] * 0.5);
+      const t0 = tangents[0];
+      const tEnd = tangents[tangents.length - 1];
+      const startSharp = r0 < maxW * 0.22;
+      const endSharp = rEnd < maxW * 0.22;
+      const capStart = startSharp ? r0 * 0.2 : r0 * 0.65;
+      const capEnd = endSharp ? rEnd * 0.2 : rEnd * 0.68;
+
+      const rightRev = right.slice().reverse();
       let d = `M ${fmt(left[0])}`;
-      for (let i = 1; i < left.length; i++) {
-        const midX = (left[i - 1].x + left[i].x) * 0.5;
-        const midY = (left[i - 1].y + left[i].y) * 0.5;
-        d += ` Q ${fmt(left[i - 1])} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
+      d += appendCubicChain(left);
+      // 収筆キャップ（細ければ鋭く尖らせ、太ければ自然な丸みに）
+      const lLast = left[left.length - 1];
+      const rLast = right[right.length - 1];
+      if (endSharp) {
+        const endTipX = pts[pts.length - 1].x + tEnd.x * Math.max(1.2, rEnd * 1.4);
+        const endTipY = pts[pts.length - 1].y + tEnd.y * Math.max(1.2, rEnd * 1.4);
+        d += ` L ${endTipX.toFixed(2)} ${endTipY.toFixed(2)} L ${fmt(rLast)}`;
+      } else {
+        d += ` C ${(lLast.x + tEnd.x * capEnd).toFixed(2)} ${(lLast.y + tEnd.y * capEnd).toFixed(2)} ${(rLast.x + tEnd.x * capEnd).toFixed(2)} ${(rLast.y + tEnd.y * capEnd).toFixed(2)} ${fmt(rLast)}`;
       }
-      d += ` L ${fmt(left[left.length - 1])}`;
-      d += ` A ${rEnd.toFixed(2)} ${rEnd.toFixed(2)} 0 0 1 ${fmt(right[right.length - 1])}`;
-      for (let i = right.length - 2; i >= 0; i--) {
-        const midX = (right[i + 1].x + right[i].x) * 0.5;
-        const midY = (right[i + 1].y + right[i].y) * 0.5;
-        d += ` Q ${fmt(right[i + 1])} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
+      d += appendCubicChain(rightRev);
+      // 起筆キャップ
+      const rFirst = right[0];
+      const lFirst = left[0];
+      if (startSharp) {
+        const startTipX = pts[0].x - t0.x * Math.max(1.0, r0 * 1.2);
+        const startTipY = pts[0].y - t0.y * Math.max(1.0, r0 * 1.2);
+        d += ` L ${startTipX.toFixed(2)} ${startTipY.toFixed(2)} L ${fmt(lFirst)} Z`;
+      } else {
+        d += ` C ${(rFirst.x - t0.x * capStart).toFixed(2)} ${(rFirst.y - t0.y * capStart).toFixed(2)} ${(lFirst.x - t0.x * capStart).toFixed(2)} ${(lFirst.y - t0.y * capStart).toFixed(2)} ${fmt(lFirst)} Z`;
       }
-      d += ` L ${fmt(right[0])}`;
-      d += ` A ${r0.toFixed(2)} ${r0.toFixed(2)} 0 0 1 ${fmt(left[0])} Z`;
       return d;
     };
+
+    // レンダリング済みレイヤー画像のアルファチャンネルからサブピクセル等高線（Marching Squares）でベクター輪郭を生成
+    const traceLayerCanvasToSvgPath = (canvas, opts = {}) => {
+      if (!canvas || !canvas.width || !canvas.height) return { d: '', loops: 0 };
+      const w = canvas.width;
+      const h = canvas.height;
+      const ctx2 = canvas.getContext('2d');
+      if (!ctx2) return { d: '', loops: 0 };
+      let img;
+      try {
+        img = ctx2.getImageData(0, 0, w, h);
+      } catch (_) {
+        return { d: '', loops: 0 };
+      }
+      const data = img.data;
+      const longEdge = Math.max(w, h);
+      const step = opts.step || Math.max(1, Math.ceil(longEdge / 900));
+      const thresh = opts.alphaThresh != null ? opts.alphaThresh : 72;
+      const tol = opts.simplifyTol != null ? opts.simplifyTol : Math.max(0.7, step * 0.48);
+
+      const gw = Math.ceil(w / step) + 1;
+      const gh = Math.ceil(h / step) + 1;
+      const alpha = new Uint8Array(gw * gh);
+      let anyInk = false;
+      for (let gy = 0; gy < gh; gy++) {
+        const py = Math.min(h - 1, gy * step);
+        const rowOff = py * w * 4;
+        const gOff = gy * gw;
+        for (let gx = 0; gx < gw; gx++) {
+          const px = Math.min(w - 1, gx * step);
+          const a = data[rowOff + px * 4 + 3];
+          alpha[gOff + gx] = a;
+          if (a >= thresh) anyInk = true;
+        }
+      }
+      if (!anyInk) return { d: '', loops: 0 };
+
+      const interp = (a1, a2) => {
+        const diff = a2 - a1;
+        if (Math.abs(diff) < 1e-3) return 0.5;
+        return clamp((thresh - a1) / diff, 0.02, 0.98);
+      };
+
+      // Edge table (CCW around filled region): 0=top, 1=right, 2=bottom, 3=left
+      const MS_SEGS = {
+        1: [[3, 2]],
+        2: [[2, 1]],
+        3: [[3, 1]],
+        4: [[1, 0]],
+        5: [[3, 0], [1, 2]],
+        6: [[2, 0]],
+        7: [[3, 0]],
+        8: [[0, 3]],
+        9: [[0, 2]],
+        10: [[0, 1], [2, 3]],
+        11: [[0, 1]],
+        12: [[1, 3]],
+        13: [[1, 2]],
+        14: [[2, 3]],
+      };
+
+      const keyPt = (x, y) => `${Math.round(x * 8)},${Math.round(y * 8)}`;
+      const segs = [];
+      const startMap = new Map();
+
+      const addSeg = (x1, y1, x2, y2) => {
+        if (Math.hypot(x2 - x1, y2 - y1) < 0.05) return;
+        const idx = segs.length;
+        const k1 = keyPt(x1, y1);
+        segs.push({ x1, y1, x2, y2, k1, k2: keyPt(x2, y2), used: false });
+        let arr = startMap.get(k1);
+        if (!arr) { arr = []; startMap.set(k1, arr); }
+        arr.push(idx);
+      };
+
+      for (let gy = 0; gy < gh - 1; gy++) {
+        const y0 = gy * step;
+        const y1 = Math.min(h, (gy + 1) * step);
+        const r0 = gy * gw;
+        const r1 = (gy + 1) * gw;
+        for (let gx = 0; gx < gw - 1; gx++) {
+          const tl = alpha[r0 + gx];
+          const tr = alpha[r0 + gx + 1];
+          const br = alpha[r1 + gx + 1];
+          const bl = alpha[r1 + gx];
+          const code = (tl >= thresh ? 8 : 0) | (tr >= thresh ? 4 : 0) | (br >= thresh ? 2 : 0) | (bl >= thresh ? 1 : 0);
+          if (code === 0 || code === 15) continue;
+          const x0 = gx * step;
+          const x1 = Math.min(w, (gx + 1) * step);
+          const pairs = MS_SEGS[code];
+          const ptFor = (edge) => {
+            if (edge === 0) return [x0 + (x1 - x0) * interp(tl, tr), y0];
+            if (edge === 1) return [x1, y0 + (y1 - y0) * interp(tr, br)];
+            if (edge === 2) return [x0 + (x1 - x0) * interp(bl, br), y1];
+            return [x0, y0 + (y1 - y0) * interp(tl, bl)];
+          };
+          for (let p = 0; p < pairs.length; p++) {
+            const a = ptFor(pairs[p][0]);
+            const b = ptFor(pairs[p][1]);
+            addSeg(a[0], a[1], b[0], b[1]);
+          }
+        }
+      }
+
+      const rdpSimplify = (pts, epsilon) => {
+        if (pts.length <= 4) return pts;
+        const keep = new Uint8Array(pts.length);
+        keep[0] = 1;
+        keep[pts.length - 1] = 1;
+        const stack = [[0, pts.length - 1]];
+        const epsSq = epsilon * epsilon;
+        while (stack.length) {
+          const [s, e] = stack.pop();
+          if (e - s <= 1) continue;
+          const ps = pts[s];
+          const pe = pts[e];
+          const dx = pe.x - ps.x;
+          const dy = pe.y - ps.y;
+          const lenSq = dx * dx + dy * dy;
+          let maxD = 0;
+          let maxI = -1;
+          for (let i = s + 1; i < e; i++) {
+            const p = pts[i];
+            let dSq;
+            if (lenSq < 1e-6) {
+              dSq = (p.x - ps.x) * (p.x - ps.x) + (p.y - ps.y) * (p.y - ps.y);
+            } else {
+              const t = clamp(((p.x - ps.x) * dx + (p.y - ps.y) * dy) / lenSq, 0, 1);
+              const px = ps.x + t * dx;
+              const py = ps.y + t * dy;
+              dSq = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py);
+            }
+            if (dSq > maxD) { maxD = dSq; maxI = i; }
+          }
+          if (maxD > epsSq && maxI !== -1) {
+            keep[maxI] = 1;
+            stack.push([s, maxI], [maxI, e]);
+          }
+        }
+        const out = [];
+        for (let i = 0; i < pts.length; i++) if (keep[i]) out.push(pts[i]);
+        return out;
+      };
+
+      const dParts = [];
+      let loopCount = 0;
+      const fmt = (v) => v.toFixed(1);
+
+      for (let i = 0; i < segs.length; i++) {
+        if (segs[i].used) continue;
+        segs[i].used = true;
+        const loop = [{ x: segs[i].x1, y: segs[i].y1 }, { x: segs[i].x2, y: segs[i].y2 }];
+        let curKey = segs[i].k2;
+        const startKey = segs[i].k1;
+        let guard = segs.length + 2;
+        while (curKey !== startKey && guard-- > 0) {
+          const cand = startMap.get(curKey);
+          if (!cand) break;
+          let nextIdx = -1;
+          for (let j = 0; j < cand.length; j++) {
+            if (!segs[cand[j]].used) { nextIdx = cand[j]; break; }
+          }
+          if (nextIdx === -1) break;
+          segs[nextIdx].used = true;
+          loop.push({ x: segs[nextIdx].x2, y: segs[nextIdx].y2 });
+          curKey = segs[nextIdx].k2;
+        }
+        if (loop.length < 4) continue;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let k = 0; k < loop.length; k++) {
+          const p = loop[k];
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        if (maxX - minX < 1.5 && maxY - minY < 1.5) continue;
+        if (loop[loop.length - 1].x === loop[0].x && loop[loop.length - 1].y === loop[0].y) {
+          loop.pop();
+        }
+        const simp = rdpSimplify(loop, tol);
+        if (simp.length < 3) continue;
+        const n = simp.length;
+        let sub = `M ${fmt(simp[0].x)} ${fmt(simp[0].y)}`;
+        for (let k = 0; k < n; k++) {
+          const p0 = simp[(k - 1 + n) % n];
+          const p1 = simp[k];
+          const p2 = simp[(k + 1) % n];
+          const p3 = simp[(k + 2) % n];
+          const c1x = p1.x + (p2.x - p0.x) / 6;
+          const c1y = p1.y + (p2.y - p0.y) / 6;
+          const c2x = p2.x - (p3.x - p1.x) / 6;
+          const c2y = p2.y - (p3.y - p1.y) / 6;
+          sub += ` C ${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(p2.x)} ${fmt(p2.y)}`;
+        }
+        sub += ' Z';
+        dParts.push(sub);
+        loopCount++;
+      }
+      return { d: dParts.join(' '), loops: loopCount };
+    };
+
+    const layerGroupOpenTag = (safeName, lOp, blend) => {
+      const styleAttr = (blend && blend !== 'source-over') ? ` style="mix-blend-mode:${blend};"` : '';
+      return `  <g id="${safeName}" opacity="${lOp}"${styleAttr}>\n`;
+    };
+
+    const resolveExportLayerColor = (l) => (
+      l.isSeal
+        ? (l.paletteColor || '#CF3A2C')
+        : ((COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color)
+    );
 
     const exportSVG = () => {
       const w = state.sheetW;
       const h = state.sheetH;
       let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-      svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n`;
+      svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="geometricPrecision">\n`;
       let totalPaths = 0;
       for (const l of state.layers) {
         if (!l.visible) continue;
-        const strokes = l.vectorStrokes || [];
-        if (!strokes.length) continue;
         const lOp = Number(clamp(l.opacity != null ? l.opacity : 1, 0, 1).toFixed(3));
         const safeName = String(l.name || 'layer').replace(/[<>&"']/g, '');
-        svg += `  <g id="${safeName}" opacity="${lOp}">\n`;
-        for (const s of strokes) {
-          const d = buildStrokeRibbonPath(s.points);
-          if (!d) continue;
-          svg += `    <path d="${d}" fill="${s.color}" fill-opacity="${s.opacity}"/>\n`;
-          totalPaths++;
+        const traced = traceLayerCanvasToSvgPath(l.canvas);
+        if (traced.d) {
+          svg += layerGroupOpenTag(safeName, lOp, l.blend);
+          svg += `    <path d="${traced.d}" fill="${resolveExportLayerColor(l)}" fill-rule="evenodd" stroke="none"/>\n`;
+          svg += `  </g>\n`;
+          totalPaths += traced.loops;
+        } else if (l.vectorStrokes && l.vectorStrokes.length) {
+          svg += layerGroupOpenTag(safeName, lOp, l.blend);
+          for (const s of l.vectorStrokes) {
+            const d = buildStrokeRibbonPath(s.points);
+            if (!d) continue;
+            svg += `    <path d="${d}" fill="${s.color}" fill-opacity="${s.opacity}" fill-rule="nonzero" stroke="none"/>\n`;
+            totalPaths++;
+          }
+          svg += `  </g>\n`;
         }
-        svg += `  </g>\n`;
       }
       svg += `</svg>\n`;
       if (totalPaths === 0) {
@@ -1702,8 +1997,8 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
     el.btnExport.onclick = (e) => {
       e.stopPropagation();
       if (el.btnExportSplitSVG) {
-        const activeVectorLayers = state.layers.filter(l => l.visible && l.vectorStrokes && l.vectorStrokes.length > 0).length;
-        el.btnExportSplitSVG.style.display = activeVectorLayers >= 2 ? 'flex' : 'none';
+        const activeLayers = state.layers.filter(l => l.visible && (l.hasInk || (l.vectorStrokes && l.vectorStrokes.length > 0))).length;
+        el.btnExportSplitSVG.style.display = activeLayers >= 2 ? 'flex' : 'none';
       }
       togglePopover(el.exportPopover, el.btnExport);
     };
@@ -1719,19 +2014,23 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
       let fileCount = 0;
       state.layers.forEach((l, idx) => {
         if (!l.visible) return;
-        const strokes = l.vectorStrokes || [];
-        if (!strokes.length) return;
         const lOp = Number(clamp(l.opacity != null ? l.opacity : 1, 0, 1).toFixed(3));
         const safeName = String(l.name || `layer${idx + 1}`).replace(/[<>&"'\\/:*?]/g, '_');
         let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-        svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n`;
-        svg += `  <g id="${safeName}" opacity="${lOp}">\n`;
+        svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="geometricPrecision">\n`;
+        svg += layerGroupOpenTag(safeName, lOp, l.blend);
         let count = 0;
-        for (const s of strokes) {
-          const d = buildStrokeRibbonPath(s.points);
-          if (!d) continue;
-          svg += `    <path d="${d}" fill="${s.color}" fill-opacity="${s.opacity}"/>\n`;
-          count++;
+        const traced = traceLayerCanvasToSvgPath(l.canvas);
+        if (traced.d) {
+          svg += `    <path d="${traced.d}" fill="${resolveExportLayerColor(l)}" fill-rule="evenodd" stroke="none"/>\n`;
+          count = traced.loops;
+        } else if (l.vectorStrokes && l.vectorStrokes.length) {
+          for (const s of l.vectorStrokes) {
+            const d = buildStrokeRibbonPath(s.points);
+            if (!d) continue;
+            svg += `    <path d="${d}" fill="${s.color}" fill-opacity="${s.opacity}" fill-rule="nonzero" stroke="none"/>\n`;
+            count++;
+          }
         }
         svg += `  </g>\n</svg>\n`;
         if (count === 0) return;

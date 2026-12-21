@@ -494,6 +494,14 @@ html, body {
   background: #f5dfdc;
   color: var(--accent);
 }
+#toolSeal {
+  color: var(--accent);
+}
+#toolSeal.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
 #toolSeal:hover,
 #toolSeal.open:hover,
 #toolSeal.active.open:hover {
@@ -518,7 +526,11 @@ html, body {
 }
 #toolSeal.active .seal-tool-glyph {
   border-color: currentColor;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(207, 58, 44, 0.16);
+}
+#toolSeal:hover .seal-tool-glyph,
+#toolSeal.active:hover .seal-tool-glyph {
+  box-shadow: none;
 }
 #inkstoneBtn {
   width: 42px;
