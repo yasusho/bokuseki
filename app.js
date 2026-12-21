@@ -797,7 +797,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   function updateInkUI() {
     const pct = state.infiniteInk ? 100 : Math.round(state.bellyInk * 100);
     if (el.inkRingArc) {
-      const circum = 106.8;
+      const circum = 114.35;
       el.inkRingArc.style.strokeDashoffset = String(circum * (1 - pct / 100));
     }
     updateDeskToolsUI();
@@ -820,14 +820,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       el.inkstoneBtn.title = `${t('inkstone')} (${inkValText})`;
     }
 
-    if (el.inkPoolFill) {
-      el.inkPoolFill.setAttribute('fill', state.color);
-      const poolAlpha = clamp(0.18 + state.bellyInk * 0.62 * (0.45 + state.inkDensity * 0.55) * lerp(1.0, 0.72, state.waterAmount), 0.14, 0.96);
-      el.inkPoolFill.setAttribute('opacity', poolAlpha.toFixed(2));
-      const poolScale = state.infiniteInk ? 1.0 : clamp(state.bellyInk, 0, 1);
-      el.inkPoolFill.setAttribute('rx', (4.2 * Math.sqrt(poolScale)).toFixed(2));
-      el.inkPoolFill.setAttribute('ry', (2.8 * Math.sqrt(poolScale)).toFixed(2));
-    }
+    // 硯アイコン内の上半分（海）は常に黒く固定して視認性を保ち、墨残量は外周リングゲージのみで表現する
     const isLowInk = !state.infiniteInk && state.bellyInk <= 0.20 && state.bellyInk > 0.03;
     const isEmptyInk = !state.infiniteInk && state.bellyInk <= 0.03;
     if (el.inkstoneBtn) {
@@ -3173,7 +3166,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         renderLayerList();
       }
       if (!state.infiniteInk && state.bellyInk <= 0.02) {
-        showToast('墨が切れました（R / 硯ボタンで墨つぎ）');
+        showToast('墨が切れました（硯ボタンをタップして墨つぎ）');
       }
       lastPoint = pt;
       renderSegmentToBuffers(strokeCtx, bleedCtx, pt, pt, strokeStartInk, state.bellyInk, state.tips, true, false, 9999, 0);
@@ -3519,7 +3512,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     state, el, t, COLORS, DEFAULT_COLORS, PAPERS,
     canvas: {
       paperCanvas, ensureBufferSizes, fitCanvas, compositeDisplay,
-      renderPaper, getPaperAbsorb, stopAllWetDiffusion, isDrawing: () => drawing,
+      renderPaper, getPaperAbsorb, getCurrentPaper, stopAllWetDiffusion, isDrawing: () => drawing,
     },
     input: {
       onPointerDown, onPointerMove, finishStroke,

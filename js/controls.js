@@ -7,7 +7,7 @@ import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from '.
     const { bus, state, el, t, COLORS, DEFAULT_COLORS, PAPERS } = ctx;
     const {
       paperCanvas, ensureBufferSizes, fitCanvas, compositeDisplay,
-      renderPaper, getPaperAbsorb, stopAllWetDiffusion, isDrawing,
+      renderPaper, getPaperAbsorb, getCurrentPaper, stopAllWetDiffusion, isDrawing,
     } = ctx.canvas;
     const {
       onPointerDown, onPointerMove, finishStroke,

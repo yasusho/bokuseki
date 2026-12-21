@@ -357,7 +357,7 @@
 
   const TOAST_MAP = {
     '墨をつぎました': { en: 'Ink refilled', 'zh-Hant': '已蘸墨', 'zh-Hans': '已蘸墨' },
-    '墨が切れました（R / 硯ボタンで墨つぎ）': { en: 'Out of ink (Press R / Inkstone)', 'zh-Hant': '墨已耗盡（按 R 或硯台蘸墨）', 'zh-Hans': '墨已耗尽（按 R 或砚台蘸墨）' },
+    '墨が切れました（硯ボタンをタップして墨つぎ）': { en: 'Out of ink (tap the inkstone to refill)', 'zh-Hant': '墨已耗盡（點按硯台蘸墨）', 'zh-Hans': '墨已耗尽（点按砚台蘸墨）' },
     'PNGを保存しました': { en: 'PNG saved', 'zh-Hant': '已保存 PNG', 'zh-Hans': '已保存 PNG' },
     '現在のレイヤーを消去しました': { en: 'Layer cleared', 'zh-Hant': '已清除目前圖層', 'zh-Hans': '已清除当前图层' },
     'パレットを初期色に戻しました': { en: 'Palette reset', 'zh-Hant': '已重置調色盤', 'zh-Hans': '已重置调色盘' },
