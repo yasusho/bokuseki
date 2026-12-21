@@ -2068,6 +2068,54 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   display: flex;
 }
 
+.update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  background: var(--fg-main);
+  color: var(--bg-bar);
+  padding: 7px 10px 7px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 65;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.update-toast.show {
+  display: flex;
+}
+.update-toast-btn {
+  border: none;
+  background: var(--bg-bar);
+  color: var(--fg-main);
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.update-toast-btn:hover {
+  opacity: 0.9;
+}
+.update-toast-close {
+  border: none;
+  background: transparent;
+  color: var(--bg-bar);
+  opacity: 0.7;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.update-toast-close:hover {
+  opacity: 1;
+}
+
 .error-banner {
   position: fixed;
   top: 56px;

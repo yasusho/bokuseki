@@ -4126,31 +4126,40 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   // Debounced IndexedDB workspace autosave (preserves both raster PNG and vectorStrokes)
   let autosaveTimer = null;
+  const saveWorkspaceNow = async () => {
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    try {
+      const payload = {
+        sheetW: state.sheetW, sheetH: state.sheetH,
+        orientation: state.orientation, paperId: state.paperId, paperBleed: getPaperAbsorb(),
+        customBg: state.customBg || null,
+        guideMode: state.guideMode, guideCols: state.guideCols, guideRows: state.guideRows,
+        guideMargin: state.guideMargin, guideOpacity: state.guideOpacity,
+        guideColorMode: state.guideColorMode,
+        colors: COLORS.map(c => c.hex),
+        layers: state.layers.map(l => ({
+          name: l.name, visible: l.visible, opacity: l.opacity,
+          blend: l.blend || 'source-over',
+          isSeal: !!l.isSeal,
+          paletteIdx: l.isSeal ? null : (l.paletteIdx ?? 0),
+          paletteColor: l.paletteColor || null,
+          data: l.canvas.toDataURL('image/png'),
+          vectorStrokes: Array.isArray(l.vectorStrokes) ? l.vectorStrokes.slice() : []
+        }))
+      };
+      return await idbPutWorkspace(payload);
+    } catch (_) {
+      return false;
+    }
+  };
   const scheduleAutosave = () => {
     if (autosaveTimer) clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
       if (typeof drawing !== 'undefined' && drawing) { scheduleAutosave(); return; }
-      try {
-        const payload = {
-          sheetW: state.sheetW, sheetH: state.sheetH,
-          orientation: state.orientation, paperId: state.paperId, paperBleed: getPaperAbsorb(),
-          customBg: state.customBg || null,
-          guideMode: state.guideMode, guideCols: state.guideCols, guideRows: state.guideRows,
-          guideMargin: state.guideMargin, guideOpacity: state.guideOpacity,
-          guideColorMode: state.guideColorMode,
-          colors: COLORS.map(c => c.hex),
-          layers: state.layers.map(l => ({
-            name: l.name, visible: l.visible, opacity: l.opacity,
-            blend: l.blend || 'source-over',
-            isSeal: !!l.isSeal,
-            paletteIdx: l.isSeal ? null : (l.paletteIdx ?? 0),
-            paletteColor: l.paletteColor || null,
-            data: l.canvas.toDataURL('image/png'),
-            vectorStrokes: Array.isArray(l.vectorStrokes) ? l.vectorStrokes.slice() : []
-          }))
-        };
-        idbPutWorkspace(payload);
-      } catch (_) {}
+      saveWorkspaceNow();
     }, 900);
   };
   window.addEventListener('pointerup', scheduleAutosave);
@@ -4937,3 +4946,71 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   fitCanvas();
   renderBrush3D();
   compositeDisplay(false);
+
+  // Service Worker 登録＆更新通知トースト（再読み込み前に自動保存をフラッシュ）
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    const updateToast = document.getElementById('updateToast');
+    const btnUpdateReload = document.getElementById('btnUpdateReload');
+    const btnUpdateDismiss = document.getElementById('btnUpdateDismiss');
+    let waitingWorker = null;
+    let reloadingForSw = false;
+
+    const showUpdateToast = (worker) => {
+      if (!worker) return;
+      waitingWorker = worker;
+      if (updateToast) updateToast.classList.add('show');
+    };
+
+    if (btnUpdateDismiss) {
+      btnUpdateDismiss.onclick = () => {
+        if (updateToast) updateToast.classList.remove('show');
+      };
+    }
+
+    if (btnUpdateReload) {
+      btnUpdateReload.onclick = async () => {
+        btnUpdateReload.disabled = true;
+        try {
+          if (typeof flushPendingSvgTraces === 'function') flushPendingSvgTraces();
+          await saveWorkspaceNow();
+        } catch (_) {}
+        if (waitingWorker) {
+          reloadingForSw = true;
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        } else {
+          location.reload();
+        }
+      };
+    }
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadingForSw) {
+        reloadingForSw = false;
+        location.reload();
+      }
+    });
+
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            showUpdateToast(reg.waiting);
+          }
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdateToast(installing);
+              }
+            });
+          });
+          // 起動時・タブ復帰時に更新チェック
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') reg.update().catch(() => {});
+          });
+        })
+        .catch(() => {});
+    });
+  }
