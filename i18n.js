@@ -27,7 +27,7 @@
       tabLayers: 'レイヤー', tabSettings: '設定',
       btnAddLayer: '+ 追加', btnMergeLayer: '結合', btnDelLayer: '削除',
       lblLayerOp: '不透明度', lblLayerBlend: '合成',
-      optBlendNormal: '通常', optBlendMultiply: '乗算',
+      optBlendNormal: '通常', optBlendMultiply: '乗算', optBlendDarken: '比較(暗)', optBlendBurn: '焼き込み', optBlendScreen: 'スクリーン', optBlendOverlay: 'オーバーレイ',
       lblDiagType: '種別 / 筆圧', lblDiagTilt: '傾き / 補正',
       ttlBrushFine: '筆の微調整', ttlTiltCal: 'ペン垂直補正', ttlPaperUnderlay: '用紙・下絵',
       lblLanguage: '言語', lblPresetJson: '環境プリセット (JSON)',
@@ -101,7 +101,7 @@
       tabLayers: 'Layers', tabSettings: 'Settings',
       btnAddLayer: '+ Add', btnMergeLayer: 'Merge', btnDelLayer: 'Delete',
       lblLayerOp: 'Opacity', lblLayerBlend: 'Blend',
-      optBlendNormal: 'Normal', optBlendMultiply: 'Multiply',
+      optBlendNormal: 'Normal', optBlendMultiply: 'Multiply', optBlendDarken: 'Darken', optBlendBurn: 'Color Burn', optBlendScreen: 'Screen', optBlendOverlay: 'Overlay',
       lblDiagType: 'Input / Press.', lblDiagTilt: 'Tilt / Cal.',
       ttlBrushFine: 'Brush Tuning', ttlTiltCal: 'Tilt Calibration', ttlPaperUnderlay: 'Paper & Underlay',
       lblLanguage: 'Language', lblPresetJson: 'Preset (JSON)',
@@ -175,7 +175,7 @@
       tabLayers: '圖層', tabSettings: '設定',
       btnAddLayer: '+ 新增', btnMergeLayer: '合併', btnDelLayer: '刪除',
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
-      optBlendNormal: '正常', optBlendMultiply: '正片疊底',
+      optBlendNormal: '正常', optBlendMultiply: '正片疊底', optBlendDarken: '變暗', optBlendBurn: '顏色加深', optBlendScreen: '濾色', optBlendOverlay: '疊加',
       lblDiagType: '輸入 / 筆壓', lblDiagTilt: '傾斜 / 校準',
       ttlBrushFine: '筆觸微調', ttlTiltCal: '筆身垂直校準', ttlPaperUnderlay: '紙張與底圖',
       lblLanguage: '語言', lblPresetJson: '環境預設 (JSON)',
@@ -249,7 +249,7 @@
       tabLayers: '图层', tabSettings: '设置',
       btnAddLayer: '+ 新增', btnMergeLayer: '合并', btnDelLayer: '删除',
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
-      optBlendNormal: '正常', optBlendMultiply: '正片叠底',
+      optBlendNormal: '正常', optBlendMultiply: '正片叠底', optBlendDarken: '变暗', optBlendBurn: '颜色加深', optBlendScreen: '滤色', optBlendOverlay: '叠加',
       lblDiagType: '输入 / 笔压', lblDiagTilt: '倾斜 / 校准',
       ttlBrushFine: '笔触微调', ttlTiltCal: '笔身垂直校准', ttlPaperUnderlay: '纸张与底图',
       lblLanguage: '语言', lblPresetJson: '环境预设 (JSON)',
@@ -351,7 +351,7 @@
   }
 
   const COLOR_NAME_MAP = {
-    en: { '油煙': 'Soot Black', '青墨': 'Blue-Black Ink', '朱墨': 'Vermilion Ink', '黄土': 'Yellow Ochre', '藍': 'Indigo', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
+    en: { '油煙': 'Soot Black', '青墨': 'Blue-Black', '朱墨': 'Vermilion', '黄土': 'Yellow Ochre', '藍': 'Indigo', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
     'zh-Hant': { '自由色': '自訂色' },
     'zh-Hans': { '自由色': '自定义色' }
   };
@@ -468,6 +468,10 @@
     };
     setOpt('layerBlend', 'source-over', 'optBlendNormal');
     setOpt('layerBlend', 'multiply', 'optBlendMultiply');
+    setOpt('layerBlend', 'darken', 'optBlendDarken');
+    setOpt('layerBlend', 'color-burn', 'optBlendBurn');
+    setOpt('layerBlend', 'screen', 'optBlendScreen');
+    setOpt('layerBlend', 'overlay', 'optBlendOverlay');
     setOpt('paperSizePreset', 'default', 'optSizeDefault');
     setOpt('paperSizePreset', 'hanshi', 'optSizeHanshi');
     setOpt('paperSizePreset', 'hansetsu', 'optSizeHansetsu');
