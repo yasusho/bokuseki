@@ -103,6 +103,39 @@ function createWetDiffusionEngine(deps) {
     const waterGain = clamp((water - 0.08) / 0.82, 0, 1.65);
     const initWaterScale = 1.15 + waterGain * 3.15 * clamp(paperAbsorb, 0.4, 2.2);
 
+    // 速度・滞留ベースの初期水分マップ（固定24×24の超軽量グリッドでO(1)参照）
+    const DWN = 24;
+    const dwSum = new Float32Array(DWN * DWN);
+    const dwCnt = new Float32Array(DWN * DWN);
+    const invBw = DWN / Math.max(1, bw);
+    const invBh = DWN / Math.max(1, bh);
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      let spd = Number.isFinite(pt.speed) ? pt.speed : 320;
+      if (!Number.isFinite(pt.speed) && i > 0) {
+        const prev = points[i - 1];
+        const dt = Math.max(4, (pt.t || 0) - (prev.t || 0));
+        spd = (Math.hypot(pt.x - prev.x, pt.y - prev.y) / dt) * 1000;
+      }
+      // 遅い起筆・転折・留めは多く滲み(1.48x)、速い払いはシャープに抑える(0.50x)
+      const isHoldEnd = (i <= 1 || i >= points.length - 2) && spd < 240;
+      const dw = clamp(lerp(1.48, 0.50, clamp((spd - 80) / 870, 0, 1)) + (isHoldEnd ? 0.14 : 0), 0.48, 1.62);
+      const bx = clamp(((pt.x - sx) * invBw) | 0, 0, DWN - 1);
+      const by = clamp(((pt.y - sy) * invBh) | 0, 0, DWN - 1);
+      for (let oy = -1; oy <= 1; oy++) {
+        const yy = by + oy;
+        if (yy < 0 || yy >= DWN) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const xx = bx + ox;
+          if (xx < 0 || xx >= DWN) continue;
+          const wt = (ox === 0 && oy === 0) ? 1.0 : 0.45;
+          const di = yy * DWN + xx;
+          dwSum[di] += dw * wt;
+          dwCnt[di] += wt;
+        }
+      }
+    }
+
     const pH = getPaperHeightH();
     const pW = getPaperHeightW();
     const capData = getPaperCapData();
@@ -115,6 +148,7 @@ function createWetDiffusionEngine(deps) {
       const hy = clamp((wy * 0.5) | 0, 0, pH - 1);
       const hRow = hy * pW;
       const gRow = gy * gw;
+      const dby = clamp(((gy * DWN) / gh) | 0, 0, DWN - 1) * DWN;
       for (let gx = 0; gx < gw; gx++) {
         const idx = gRow + gx;
         const p4 = idx * 4;
@@ -127,8 +161,10 @@ function createWetDiffusionEngine(deps) {
           if (gx > ax1) ax1 = gx;
           if (gy < ay0) ay0 = gy;
           if (gy > ay1) ay1 = gy;
+          const di = dby + clamp(((gx * DWN) / gw) | 0, 0, DWN - 1);
+          const dwellMul = dwCnt[di] > 0 ? (dwSum[di] / dwCnt[di]) : 1.0;
           I[idx] = a;
-          W[idx] = a * initWaterScale;
+          W[idx] = a * initWaterScale * dwellMul;
           rendered[idx] = a;
         }
         if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] > 24) {
@@ -263,7 +299,6 @@ function createWetDiffusionEngine(deps) {
       let dirty = false;
       const densityScale = clamp(0.22 + job.density * 0.46, 0.22, 0.68) * (0.72 + job.waterGain * 0.95);
       const baseR = job.cr, baseG = job.cg, baseB = job.cb;
-      const isBaseDark = (baseR * 0.2126 + baseG * 0.7152 + baseB * 0.0722) < 95;
       const outY0 = job.ay0, outY1 = job.ay1, outX0 = job.ax0, outX1 = job.ax1;
 
       for (let y = outY0; y <= outY1; y++) {
@@ -284,10 +319,22 @@ function createWetDiffusionEngine(deps) {
           }
           const curW = W[i];
           const wetFade = clamp(curW / 0.16, 0, 1);
-          const pinDist = Math.abs(curW - 0.11) / 0.09;
+          // 高周波の繊維毛羽立ち変調（整数ハッシュ＋既存capLocalで追加バッファゼロ）
+          let h = Math.imul((job.sx + x * 2) | 0, 374761393) ^ Math.imul((job.sy + y * 2) | 0, 668265263);
+          h = Math.imul(h ^ (h >>> 13), 1274126177);
+          const fiberRand = ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+          const cap = capLocal[i];
+          const fiberMul = lerp(0.76, 1.24, cap) * (0.86 + fiberRand * 0.28);
+          if (delta * fiberMul <= 0.0022) {
+            pix[p4 + 3] = 0;
+            continue;
+          }
+          // 縁溜まり（コーヒーリング効果）を強化し、多水・淡墨で繊細な濃い滲み際を出す
+          const pinDist = Math.abs(curW - 0.105) / 0.075;
           const pinBand = pinDist < 1.0 ? (1.0 - pinDist * pinDist) : 0.0;
-          const pinMul = 1.0 + pinBand * 0.12 * (0.65 + capLocal[i] * 0.55);
-          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul, 0, 0.40);
+          const pinStrength = 0.34 * clamp(job.waterGain, 0.35, 1.35);
+          const pinMul = 1.0 + pinBand * pinStrength * (0.60 + cap * 0.65);
+          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.44);
           const a255 = (alpha * 255) | 0;
           if (a255 >= 1) {
             rendered[i] = curI;
@@ -303,18 +350,10 @@ function createWetDiffusionEngine(deps) {
                 mb = _mixRgbTmp[2];
               }
             }
-            const isDarkMix = bgPix ? ((mr * 0.2126 + mg * 0.7152 + mb * 0.0722) < 95) : isBaseDark;
-            if (isDarkMix && !job.useLight) {
-              const conc = clamp(curI / (curW + 0.05), 0, 1);
-              const haloShift = clamp((1.0 - conc) * job.waterGain, 0, 1.0);
-              pix[p4] = clamp(Math.round(mr + haloShift * 26), 0, 255);
-              pix[p4 + 1] = clamp(Math.round(mg + haloShift * 30), 0, 255);
-              pix[p4 + 2] = clamp(Math.round(mb + haloShift * 42), 0, 255);
-            } else {
-              pix[p4] = mr | 0;
-              pix[p4 + 1] = mg | 0;
-              pix[p4 + 2] = mb | 0;
-            }
+            // 滲み縁は人工的な色味シフトを掛けず、その色自身の薄い濃度（alpha）で自然に広げる
+            pix[p4] = mr | 0;
+            pix[p4 + 1] = mg | 0;
+            pix[p4 + 2] = mb | 0;
             pix[p4 + 3] = a255;
             dirty = true;
           } else {
