@@ -352,8 +352,8 @@
 
   const COLOR_NAME_MAP = {
     en: { '油煙': 'Soot Black', '青墨': 'Blue-Black', '朱墨': 'Vermilion', '黄土': 'Yellow Ochre', '藍': 'Indigo', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
-    'zh-Hant': { '自由色': '自訂色' },
-    'zh-Hans': { '自由色': '自定义色' }
+    'zh-Hant': { '油煙': '油煙', '黄土': '黃土', '藍': '藍', '緑青': '綠青', '自由色': '自訂色' },
+    'zh-Hans': { '油煙': '油烟', '黄土': '黄土', '藍': '蓝', '緑青': '绿青', '自由色': '自定义色' }
   };
   function colorName(lang, name) {
     const m = COLOR_NAME_MAP[lang];
