@@ -219,7 +219,7 @@
       inkEmptyTip: '墨已耗盡 — 點擊或按 R 蘸墨',
       layerVisibleTip: '顯示中（點擊隱藏）',
       layerHiddenTip: '已隱藏（點擊顯示）',
-      layerRenameTip: '雙擊重新命名',
+      layerRenameTip: '雙擊重命名',
       layerDotTip: '{name}（點擊切換 / 右鍵切換顯示 / 拖曳排序）',
       hwPressureTip: '真實筆壓模式',
       hwPseudoTip: '速度模擬筆壓模式',
