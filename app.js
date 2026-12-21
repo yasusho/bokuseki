@@ -33,14 +33,14 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   };
 
   const DEFAULT_COLORS = [
-    { name: '油煙', hex: '#141210' },
+    { name: '黒墨', hex: '#141210' },
     { name: '青墨', hex: '#26394A' },
     { name: '朱墨', hex: '#CF3A2C' },
     { name: '臙脂', hex: '#A62B47' },
-    { name: '黄土', hex: '#E0AC2B' },
+    { name: '藤黄', hex: '#E0AC2B' },
     { name: '緑青', hex: '#2B7A5B' },
-    { name: '藍',   hex: '#1F5288' },
-    { name: '紫',   hex: '#62467E' },
+    { name: '本藍', hex: '#1F5288' },
+    { name: '紫根', hex: '#62467E' },
     { name: '代赭', hex: '#984B2F' },
     { name: '胡粉', hex: '#F7F3EA' }
   ];
@@ -92,6 +92,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     dryStrength: 0.65,
     splatterStrength: 0.55,
     smoothLevel: 0.58,
+    dunbiStrength: 0.50,
+    speedSens: 0.50,
     tiltSens: 0.70,
     twistSens: 0.70,
     tiltOffsetX: 0,
@@ -135,6 +137,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     customPaperImg: null,
     penOnly: false,
     bellyInk: 1.0,
+    inkByPalette: {},
     tips: new Float32Array(36).fill(1.0),
     tipJitter: Float32Array.from({ length: 36 }, (_, i) => {
       const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -1056,11 +1059,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
   function isAutoLayerName(name) {
     if (!name) return true;
-    if (/^紙層 \d+$/.test(name) || /^レイヤー \d+$/.test(name) || /^墨層 \d+$/.test(name)) return true;
-    return COLORS.some(c => {
+    if (/^紙層 \d+$/.test(name) || /^レイヤー \d+$/.test(name) || /^墨層 \d+$/.test(name) || /^自由色( \d+)?$/.test(name)) return true;
+    const matchesList = (list) => list.some(c => {
       const n = c && c.name;
       return n && (name === n || name.startsWith(n + ' '));
     });
+    return matchesList(COLORS) || matchesList(DEFAULT_COLORS);
   }
   function openLayerColorPop(layer, anchorEl) {
     if (!layer) return;
@@ -1720,48 +1724,63 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const hair = getHairSpec();
     const tip = getTipSpec();
     const pCurve = evalPressureCurve(clamp(pressure, 0, 1));
-    // 速度補正は控えめにして、ユーザーの「押さえ（筆圧）」を主役にする
-    const speedFactor = clamp(1.10 - speed / 3600, 0.68, 1.10);
-    // 大筆でも弱筆圧では鋭い穂先（細い線）を保ち、押し込むほど非線形に筆腹が開く
+    // 提按（ティアン）：弱圧で鋭い鋒尖を保ち、中〜強圧で筆腹が粘り強く開く（中国書法ブラシ系S字レスポンス）
+    const speedStr = clamp(state.speedSens != null ? state.speedSens : 0.50, 0, 1) * 2.0;
+    const rawSpeedDelta = clamp(0.12 - speed / 3400, -0.34, 0.12);
+    const speedFactor = clamp(1.0 + rawSpeedDelta * speedStr, 0.32, 1.24);
     const sizeNorm = clamp((state.brushSize - 20) / 140, 0, 1);
-    const tipFloor = clamp((1.0 + Math.pow(state.brushSize / 36, 0.42) * 1.5) * lerp(0.75, 1.15, state.hairSoftness), 0.9, 5.5);
-    const bellyExp = lerp(0.88, 1.48, sizeNorm) * lerp(0.82, 1.32, state.hairSoftness);
-    const pResp = Math.pow(pCurve, bellyExp);
+    const tipFloor = clamp((0.85 + Math.pow(state.brushSize / 36, 0.42) * 1.45) * lerp(0.74, 1.12, state.hairSoftness), 0.75, 5.2);
+    const bellyExp = lerp(0.90, 1.50, sizeNorm) * lerp(0.84, 1.32, state.hairSoftness);
+    const rawResp = Math.pow(pCurve, bellyExp);
+    // 高筆圧域の自然な飽和（機械的な膨らみ過多を防ぎ、筆毛の弾力感を残す）
+    const pResp = rawResp / (1 + 0.14 * rawResp);
+    const normResp = pResp * 1.14;
     const maxWidth = state.brushSize * hair.maxW * tip.rangeScale;
-    let w = lerp(tipFloor, Math.max(tipFloor + 2, maxWidth), pResp) * speedFactor;
+    let w = lerp(tipFloor, Math.max(tipFloor + 2, maxWidth), clamp(normResp, 0, 1.08)) * speedFactor;
+
+    // 顿笔（トンビ・押さえ）：低速かつ強筆圧で穂先がわずかに開き、墨が溜まったような厚みを作る
+    const dunbiStr = clamp(state.dunbiStrength != null ? state.dunbiStrength : 0.50, 0, 1);
+    const slowFactor = clamp((480 - speed) / 420, 0, 1);
+    const pressFactor = clamp((pCurve - 0.42) / 0.50, 0, 1);
+    if (dunbiStr > 0.01 && slowFactor > 0.01 && pressFactor > 0.01) {
+      const dunbiAmt = slowFactor * slowFactor * (3 - 2 * slowFactor) * Math.pow(pressFactor, 0.85);
+      const hairBloom = lerp(0.11, 0.22, state.hairSoftness) * (dunbiStr * 2.0);
+      w *= 1.0 + dunbiAmt * hairBloom;
+    }
 
     // 起筆（入り）：蔵鋒は滑らかに収めて入り、軽い入筆は穂先からスッと入って強い打ち込みはしっかり残す
     if (state.entryStyle === 'zangfeng') {
       const entryLen = Math.max(18, state.brushSize * 0.72);
       if (dist < entryLen) {
         const t = clamp(dist / entryLen, 0, 1);
-        w *= lerp(0.48, 1.0, t * t * (3 - 2 * t));
+        w *= lerp(0.46, 1.0, t * t * (3 - 2 * t));
       }
     } else if (pressure < 0.65) {
       const entryLen = Math.max(14, state.brushSize * 0.48);
       if (dist < entryLen) {
         const t = clamp(dist / entryLen, 0, 1);
         const lightBias = clamp((0.65 - pressure) / 0.50, 0, 1);
-        w *= lerp(1.0 - 0.62 * lightBias, 1.0, t * t * (3 - 2 * t));
+        w *= lerp(1.0 - 0.64 * lightBias, 1.0, t * t * (3 - 2 * t));
       }
     }
 
-    // 終筆（抜き）：速度と「ゆっくり筆を浮かせる圧抜け」の両方を連続的に反映し、先端まで綺麗に絞る
+    // 終筆（抜き）：速度（払い）と圧抜け（リフト）の両方を反映し、入りはそのまま・終端だけ針先まで鋭く絞る
     const refSpeed = exitSpeed != null ? exitSpeed : speed;
-    const sRaw = clamp((refSpeed - 280) / 560, 0, 1);
+    const sRaw = clamp((refSpeed - 180) / 420, 0, 1);
     const exitSpeedBlend = sRaw * sRaw * (3 - 2 * sRaw);
     const exitLiftBlend = clamp(exitLift, 0, 1);
     const exitBlend = Math.max(exitSpeedBlend, exitLiftBlend);
     if (exitBlend > 0.01) {
-      const exitLen = Math.max(26, state.brushSize * lerp(0.95, 1.65, exitBlend) * tip.elongScale);
+      const lenMix = Math.max(exitSpeedBlend, exitLiftBlend * 0.85);
+      const exitLen = Math.max(26, state.brushSize * lerp(0.85, 1.80, lenMix) * tip.elongScale);
       if (distToEnd < exitLen) {
         const t = clamp(distToEnd / exitLen, 0, 1);
-        const minTipScale = lerp(1.0, 0.03, exitBlend);
-        const curveExp = lerp(1.12, 1.72, exitBlend);
+        const minTipScale = lerp(1.0, 0.0, Math.pow(exitBlend, 0.46));
+        const curveExp = lerp(1.05, 1.72, exitBlend);
         w *= lerp(minTipScale, 1.0, Math.pow(t, curveExp));
       }
     }
-    return Math.max(0.45, w);
+    return Math.max(0.30, w);
   }
 
   function computeBristleProfile(count) {
@@ -1911,7 +1930,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   const dwellPoolRingCache = new Map();
   function stampFootprint(sCtx, bCtx, x, y, w, angle, inkVal, speed, press, distFromStart, distToEnd, exitSpeed, isFastExit, tiltXDeg, tiltYDeg, twistDeg, hasTwist) {
     const stages = buildBrushTipAtlas(state.color);
-    const radius = Math.max(1.1, w * 0.5);
+    const radius = Math.max(0.35, w * 0.5);
 
     // 乾燥度の計算：潤筆時は0（真っ黒）、墨が減るか高速の払いで1へ
     const safeEntryDist = Math.max(22, state.brushSize * 1.05);
@@ -1940,12 +1959,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
     const exhaustFade = state.infiniteInk ? 1.0 : clamp((effInk - 0.018) / 0.16, 0, 1);
 
-    const inkDeficit = Math.max(0, (0.42 - effInk) / 0.42);
-    const speedDry = clamp((speed - 1080) / 1500, 0, 0.75);
-    // 残墨がある間の押し込みはしっかり渇きを抑え、残墨ゼロ付近では押し込んでも乾いたまま
+    const inkDeficit = Math.max(0, (0.50 - effInk) / 0.50);
+    const speedDry = clamp((speed - 720) / 1200, 0, 0.82);
+    // 残墨がある間の押し込みはしっかり渇きを抑え、残墨が減るか速く走らせると飛白がスッと開く
     const pressHold = state.infiniteInk
-      ? clamp(1.0 - (press - 0.50) * 0.72, 0.42, 1.32)
-      : clamp(1.0 - (press - 0.46) * (0.35 + 0.92 * reserveFactor), 0.30, 1.36);
+      ? clamp(1.0 - (press - 0.48) * 0.72, 0.42, 1.32)
+      : clamp(1.0 - (press - 0.45) * (0.34 + 0.90 * reserveFactor), 0.32, 1.38);
 
     // 和紙の凹凸（谷＝paperHが低い場所ほど乾燥時に掠れが強く出る）
     // 光沢スライダーが低い（松煙墨・ざらつき）ほど紙目の影響を受けやすく、高い（油煙墨・つや）ほど膠で谷を埋めて滑らかに乗る
@@ -1953,15 +1972,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const matteToothT = Math.max(0, (0.5 - sheenGTooth) * 2);
     const glossToothT = Math.max(0, (sheenGTooth - 0.5) * 2);
     const paperH = samplePaperHeight(x, y);
-    const toothMod = lerp(lerp(1.38, 1.85, matteToothT), lerp(0.72, 0.88, glossToothT), paperH);
+    const toothMod = lerp(lerp(1.40, 1.88, matteToothT), lerp(0.73, 0.89, glossToothT), paperH);
 
-    const waterDryBias = Math.pow(clamp((0.36 - water) / 0.36, 0, 1), 1.2) * 0.60;
-    const dryWaterMod = lerp(1.92, 0.22, water);
+    const waterDryBias = Math.pow(clamp((0.38 - water) / 0.38, 0, 1), 1.18) * 0.64;
+    const dryWaterMod = lerp(1.96, 0.24, water);
     const dryEntryFloor = water < 0.35 ? lerp(0.42, 0.0, water / 0.35) : 0.0;
     const effEntryMask = Math.max(entryMask, dryEntryFloor);
     const rawDry = state.infiniteInk
-      ? (waterDryBias * 0.72 + speedDry * lerp(0.55, 0.12, water) + exitBoost * lerp(0.85, 0.30, water))
-      : (waterDryBias + Math.pow(inkDeficit, 1.0) * 1.28 + (effInk < 0.80 || water < 0.35 ? speedDry * 0.72 : speedDry * 0.14) + exitBoost);
+      ? (waterDryBias * 0.74 + speedDry * lerp(0.62, 0.14, water) + exitBoost * lerp(0.90, 0.34, water))
+      : (waterDryBias + Math.pow(inkDeficit, 0.96) * 1.32 + (effInk < 0.78 || water < 0.38 ? speedDry * 0.78 : speedDry * 0.22) + exitBoost);
     const sheenDryScale = lerp(1.0 + matteToothT * 0.32, 1.0 - glossToothT * 0.28, glossToothT > 0 ? 1 : 0);
     const dry = clamp(rawDry * pressHold * Math.max(0.25, state.dryStrength) * dryWaterMod * effEntryMask * toothMod * sheenDryScale, 0, 1.0);
 
@@ -1989,8 +2008,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const drawH = radius * (2.22 - pressSettle * 0.14 + tiltMag * 0.20);
 
     // 和紙の谷で渇きが強いときはスタンプ自体を間引いて紙の白（飛白）をはっきり抜く
-    const skipThresh = lerp(0.46, 0.70, water) * lerp(0.55, 1.0, exhaustFade);
-    if (dry > skipThresh && paperH < (dry - 0.34 + (1.0 - exhaustFade) * 0.42)) {
+    const skipThresh = lerp(0.43, 0.68, water) * lerp(0.54, 1.0, exhaustFade);
+    if (dry > skipThresh && paperH < (dry - 0.31 + (1.0 - exhaustFade) * 0.43)) {
       return;
     }
 
@@ -2232,11 +2251,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
   }
 
-  // 起筆の打ち込み（斜め43°で紙面に当てたティアドロップ。軽入筆時は穂先から細く入れる）
+  // 起筆の打ち込み（斜め43°で紙面に当てたティアドロップ。軽入筆は鋒尖から細く、強押さえは筆腹の重みを出す）
   function drawEntryDab(sCtx, bCtx, pt, w, inkT) {
     initBristleAt(pt, w);
     const ep = clamp(pt.p != null ? pt.p : 0.6, 0.08, 1);
-    const dabScale = lerp(0.42, 0.96, Math.pow(ep, 0.72));
+    const dabScale = lerp(0.38, 1.06, Math.pow(ep, 0.68)) * lerp(0.95, 1.08, state.hairSoftness);
     stampFootprint(
       sCtx, bCtx,
       pt.x, pt.y,
@@ -2334,13 +2353,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     const tailStart = Math.max(1, points.length - Math.min(6, Math.max(2, Math.floor(points.length * 0.25))));
     let sumSpeed = 0;
+    let peakTailSpeed = 0;
     let count = 0;
     for (let i = tailStart; i < points.length; i++) {
-      sumSpeed += points[i].speed || 0;
+      const sv = points[i].speed || 0;
+      sumSpeed += sv;
+      if (sv > peakTailSpeed) peakTailSpeed = sv;
       count++;
     }
-    const exitSpeed = count > 0 ? sumSpeed / count : 0;
-    const isFastExit = exitSpeed > 420;
+    const avgExitSpeed = count > 0 ? sumSpeed / count : 0;
+    const exitSpeed = Math.max(avgExitSpeed, peakTailSpeed * 0.85);
+    const isFastExit = exitSpeed > 320;
 
     const pts = smoothResampleSpline(points, 2.0);
     const totalDist = pts[pts.length - 1].dist || 1;
@@ -2352,11 +2375,43 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const pv = pts[i].p != null ? pts[i].p : 0.5;
       if (pv > tailPeakP) tailPeakP = pv;
     }
-    const exitLift = clamp((tailPeakP - lastP - 0.05) / 0.34, 0, 1);
+    const exitLift = clamp((tailPeakP - lastP - 0.02) / 0.26, 0, 1);
+
+    // 回鋒（終筆でゆっくり折り返す動き）のみ検知（高速な跳ね・払いは除外する）
+    let isReturnStroke = false;
+    let turnDist = 0;
+    let turnIdx = -1;
+    const lastPt = pts[pts.length - 1];
+    if (!isFastExit && exitSpeed < 420) {
+      const maxReturnLen = Math.max(58, state.brushSize * 1.6);
+      const searchFrom = Math.max(2, Math.floor(pts.length * 0.55));
+      const endCheckIdx = Math.max(searchFrom + 1, pts.length - 4);
+      for (let i = endCheckIdx; i >= searchFrom; i--) {
+        const vBackX = lastPt.x - pts[i].x;
+        const vBackY = lastPt.y - pts[i].y;
+        const lenBack = Math.hypot(vBackX, vBackY);
+        if (lenBack < 8 || lenBack > maxReturnLen) continue;
+        const prev = pts[Math.max(0, i - 14)];
+        const vFwdX = pts[i].x - prev.x;
+        const vFwdY = pts[i].y - prev.y;
+        const lenFwd = Math.hypot(vFwdX, vFwdY);
+        if (lenFwd < 12) continue;
+        const cos = (vFwdX * vBackX + vFwdY * vBackY) / (lenFwd * lenBack);
+        if (cos < -0.55) {
+          isReturnStroke = true;
+          turnDist = pts[i].dist || 0;
+          turnIdx = i;
+          break;
+        }
+      }
+    }
 
     const widths = pts.map((p, idx) => {
       const distToEnd = Math.max(0, totalDist - p.dist);
-      return computeWidth(p.p, p.speed || 0, p.dist, distToEnd, idx === pts.length - 1, exitSpeed, exitLift);
+      // 回鋒の折り返しより手前では抜きテーパーをかけず、右肩の丸みをしっかり残す
+      const effExitSpeed = (isReturnStroke && p.dist < turnDist) ? 0 : exitSpeed;
+      const effExitLift = (isReturnStroke && p.dist < turnDist) ? 0 : exitLift;
+      return computeWidth(p.p, p.speed || 0, p.dist, distToEnd, idx === pts.length - 1, effExitSpeed, effExitLift);
     });
     // 押さえの筆圧ピークを潰さないよう、移動平均は行わず生の幅変化をそのまま活かす
 
@@ -2375,6 +2430,63 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const ink = p.inkEnd != null ? p.inkEnd : state.bellyInk;
       const ang = updateBristlePhysics(p, w);
       stampFootprint(strokeCtx, bleedCtx, p.x, p.y, w, ang, ink, p.speed || 0, p.p != null ? p.p : 0.5, p.dist, distToEnd, exitSpeed, isFastExit, p.tx, p.ty, p.tw, p.hasTw);
+    }
+
+    // 収筆（止め・抑え）：圧を残した止め or 回鋒の折り返し肩に、丸い団子ではなく三角形の抑えの稜線を形成する
+    const dunbiStr = clamp(state.dunbiStrength != null ? state.dunbiStrength : 0.50, 0, 1);
+    const lastPtCheck = pts[pts.length - 1];
+    const lastPCheck = lastPtCheck.p != null ? lastPtCheck.p : 0.5;
+    const isTomeStop = !isFastExit && exitSpeed < 220 && exitLift < 0.24 && lastPCheck >= 0.28 && tailPeakP >= 0.28 && totalDist > state.brushSize * 0.55;
+    const doTriangleTome = (isReturnStroke && turnIdx >= 0 && tailPeakP >= 0.26) || isTomeStop;
+    if (doTriangleTome && dunbiStr > 0.02) {
+      const anchorIdx = (isReturnStroke && turnIdx >= 0) ? turnIdx : (pts.length - 1);
+      const anchor = pts[anchorIdx];
+      const prevIdx = Math.max(0, anchorIdx - 12);
+      const prev = pts[prevIdx];
+      let tx = anchor.x - prev.x;
+      let ty = anchor.y - prev.y;
+      const tLen = Math.hypot(tx, ty);
+      if (tLen > 0.5) {
+        tx /= tLen;
+        ty /= tLen;
+      } else {
+        tx = 1;
+        ty = 0;
+      }
+      // 進行方向に対する左法線（右向き横画なら上側＝右肩の稜線方向）
+      const nx = ty;
+      const ny = -tx;
+      const endInk = anchor.inkEnd != null ? anchor.inkEnd : state.bellyInk;
+      const baseW = Math.max(4, widths[anchorIdx] || widths[widths.length - 1] || state.brushSize * 0.5);
+      const stopScale = (isReturnStroke ? 0.92 : clamp(1.0 - exitSpeed / 220, 0.25, 1)) * lerp(0.65, 1.22, dunbiStr);
+      const angBase = Math.atan2(ty, tx) + 0.72;
+      const ridgeP = clamp(tailPeakP, 0.35, 1);
+      const anchorDist = anchor.dist != null ? anchor.dist : totalDist;
+
+      // 小さな径のスタンプで右肩の角→斜め下の収め方向へ三角の稜線を組む（丸み過多を防ぐ）
+      const wedgePts = [
+        { fwd: -0.26, up: 0.16 * stopScale, w: 0.68, da: -0.18 },
+        { fwd: -0.04, up: 0.24 * stopScale, w: 0.50, da: -0.06 },
+        { fwd: 0.14,  up: 0.04 * stopScale, w: 0.44, da: 0.10 },
+        { fwd: 0.20,  up: -0.18 * stopScale, w: 0.38, da: 0.24 },
+      ];
+      for (const wp of wedgePts) {
+        stampFootprint(
+          strokeCtx, bleedCtx,
+          anchor.x + tx * (baseW * wp.fwd) + nx * (baseW * wp.up),
+          anchor.y + ty * (baseW * wp.fwd) + ny * (baseW * wp.up),
+          baseW * wp.w * lerp(0.90, 1.12, state.hairSoftness),
+          angBase + wp.da,
+          endInk,
+          0,
+          ridgeP,
+          anchorDist,
+          0,
+          0,
+          false,
+          anchor.tx, anchor.ty, anchor.tw, anchor.hasTw
+        );
+      }
     }
   }
 
@@ -2853,20 +2965,25 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
 
     const smoothFactor = clamp(state.smoothLevel, 0, 1);
-    fX.minCutoff = lerp(8.0, 1.8, smoothFactor);
-    fY.minCutoff = lerp(8.0, 1.8, smoothFactor);
+    const smoothCurve = Math.pow(smoothFactor, 1.15);
+    fX.minCutoff = lerp(12.0, 0.45, smoothCurve);
+    fY.minCutoff = lerp(12.0, 0.45, smoothCurve);
+    fX.beta = lerp(0.06, 0.004, smoothCurve);
+    fY.beta = lerp(0.06, 0.004, smoothCurve);
+    fP.minCutoff = lerp(24.0, 6.0, smoothFactor);
 
     const fx = fX.filter(coords.x, tSec);
     const fy = fY.filter(coords.y, tSec);
     const fpFiltered = fP.filter(rawP, tSec);
     const fp = strokeHasRealPressure
-      ? (rawP > fpFiltered ? rawP : lerp(rawP, fpFiltered, 0.35))
+      ? (rawP > fpFiltered ? rawP : lerp(rawP, fpFiltered, lerp(0.25, 0.72, smoothFactor)))
       : rawP;
     const ftx = fTX.filter(rawTX, tSec);
     const fty = fTY.filter(rawTY, tSec);
 
-    const targetX = lerp(coords.x, fx, clamp(0.22 + smoothFactor * 0.52, 0.22, 0.74));
-    const targetY = lerp(coords.y, fy, clamp(0.22 + smoothFactor * 0.52, 0.22, 0.74));
+    const rawBlend = clamp(smoothFactor * 1.15, 0, 1);
+    const targetX = lerp(coords.x, fx, rawBlend);
+    const targetY = lerp(coords.y, fy, rawBlend);
 
     // 穂先の2Dバネ・ダンパー弾性物理（軽量な半陰的オイラー法：毛質・穂長・筆圧摩擦に連動）
     if (tipLagX === null || tipLagY === null) {
@@ -3141,10 +3258,13 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       state.activeLayerId = sealLayer.id;
       stampRakkanSeal(sealLayer, pt.x, pt.y);
       sealLayer.hasInk = true;
-      renderLayerList();
-      compositeDisplay(false);
       drawing = false;
       activePointerId = null;
+      // 押印後は元の筆・色・レイヤーへ自動で戻す（赤や落款レイヤーが維持されないようにする）
+      const restoreTool = (state._preSealTool && state._preSealTool !== 'seal') ? state._preSealTool : 'brush';
+      setTool(restoreTool);
+      renderLayerList();
+      compositeDisplay(false);
       if (typeof scheduleAutosave === 'function') scheduleAutosave();
       showToast('落款を押印しました');
     } else {
@@ -3410,16 +3530,23 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   function setTool(tool) {
     const prevTool = state.tool;
     if (prevTool !== 'seal' && tool === 'seal') {
-      // 落款ツールへ入る前の筆色を記憶し、黒系（油煙/青墨）なら自動で朱墨(2)へ切替
+      // 落款ツールへ入る前のツール・レイヤー・筆色を記憶し、黒系（黒墨/青墨）なら自動で朱墨(2)へ切替
+      state._preSealTool = prevTool || 'brush';
+      state._preSealLayerId = state.activeLayerId;
       state._preSealPaletteIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
       if (state.activePaletteIdx == null || state.activePaletteIdx === 0 || state.activePaletteIdx === 1) {
         selectPaletteSlot(2, false);
       }
     } else if (prevTool === 'seal' && tool !== 'seal') {
-      // 落款ツールから戻る際は、元の筆色へ復元（赤のままにならないようにする）
+      // 落款ツールから戻る際は、元の筆色・レイヤーへ復元（赤のままにならないようにする）
       if (state._preSealPaletteIdx != null && state._preSealPaletteIdx >= 0) {
         selectPaletteSlot(state._preSealPaletteIdx, false);
       }
+      if (state._preSealLayerId && state.layers.some(l => l.id === state._preSealLayerId)) {
+        state.activeLayerId = state._preSealLayerId;
+      }
+      state._preSealTool = null;
+      state._preSealLayerId = null;
       state._preSealPaletteIdx = null;
     }
     state.tool = tool;
@@ -3428,7 +3555,43 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.toolWaterBrush) el.toolWaterBrush.classList.toggle('active', tool === 'waterBrush');
     const tsEl = el.toolSeal;
     if (tsEl) tsEl.classList.toggle('active', tool === 'seal');
+    const isBrushLike = tool === 'brush' || tool === 'waterBrush';
+    const isSeal = tool === 'seal';
+    if (el.railSepInk) el.railSepInk.style.display = isBrushLike ? '' : 'none';
+    if (el.inkstoneBtn) el.inkstoneBtn.style.display = isBrushLike ? '' : 'none';
+    if (el.wipeInkBtn) el.wipeInkBtn.style.display = isBrushLike ? '' : 'none';
+    if (el.btnInkShade) {
+      el.btnInkShade.style.display = isBrushLike ? '' : 'none';
+      if (!isBrushLike && el.inkPopover) {
+        el.inkPopover.classList.remove('open');
+        el.btnInkShade.classList.remove('open');
+      }
+    }
+    if (el.railSepBrush) el.railSepBrush.style.display = isSeal ? 'none' : '';
+    if (el.btnHairTip) {
+      el.btnHairTip.style.display = isBrushLike ? '' : 'none';
+      if (!isBrushLike && el.hairTipPopover) {
+        el.hairTipPopover.classList.remove('open');
+        el.btnHairTip.classList.remove('open');
+      }
+    }
+    if (el.btnBrushSize) {
+      el.btnBrushSize.style.display = isSeal ? 'none' : '';
+      if (isSeal && el.sizePopover) {
+        el.sizePopover.classList.remove('open');
+        el.btnBrushSize.classList.remove('open');
+      }
+    }
     el.displayCanvas.style.cursor = tool === 'eraser' ? 'cell' : (tool === 'waterBrush' ? 'grab' : (tool === 'seal' ? 'pointer' : 'crosshair'));
+  }
+
+  function savePaletteInk(idx) {
+    if (idx == null || idx < 0) return;
+    if (!state.inkByPalette) state.inkByPalette = {};
+    state.inkByPalette[idx] = {
+      bellyInk: state.bellyInk,
+      tips: new Float32Array(state.tips)
+    };
   }
 
   function refillInk() {
@@ -3436,9 +3599,35 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     state.tips.fill(1.0);
     bristleSplit = 0;
     bristleTwist = 0;
+    savePaletteInk(state.activePaletteIdx);
     updateInkUI();
     renderBrush3D();
     showToast('墨をつぎました');
+  }
+
+  function wipeInk() {
+    if (state.infiniteInk) {
+      showToast('常に潤筆オンのため残量は変わりません');
+      return;
+    }
+    const minFloor = 0.12;
+    if (state.bellyInk <= minFloor + 0.005) {
+      showToast('これ以上は落ちません');
+      return;
+    }
+    const drop = state.bellyInk > 0.35 ? 0.22 : 0.10;
+    state.bellyInk = Math.max(minFloor, state.bellyInk - drop);
+    const n = state.tips.length;
+    const center = (n - 1) * 0.5;
+    for (let i = 0; i < n; i++) {
+      const edge = Math.abs(i - center) / Math.max(1, center);
+      state.tips[i] = Math.max(0.08, state.tips[i] * (0.86 - edge * 0.18));
+    }
+    bristleSplit = Math.min(1, bristleSplit + 0.12);
+    savePaletteInk(state.activePaletteIdx);
+    updateInkUI();
+    renderBrush3D();
+    showToast(`穂先の墨を落としました（残 ${Math.round(state.bellyInk * 100)}%）`);
   }
 
   function getColorMeta(hex) {
@@ -3479,6 +3668,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     baseCompDirty = true;
   }
 
+  function resolveColorNameByHex(hex) {
+    const lower = String(hex || '').toLowerCase();
+    const hit = DEFAULT_COLORS.find(c => c.hex.toLowerCase() === lower);
+    return hit ? hit.name : '自由色';
+  }
+
   function syncSwatchGridUI() {
     if (!el.swatchGrid) return;
     const btns = el.swatchGrid.querySelectorAll('.swatch');
@@ -3487,19 +3682,28 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (!slot) return;
       btn.style.background = slot.hex;
       btn.dataset.hex = slot.hex;
+      btn.title = t('swatchTip', { name: slot.name });
+      btn.setAttribute('aria-label', slot.name);
       btn.classList.toggle('active', idx === state.activePaletteIdx);
     });
   }
 
   function applyPaletteSlotColor(idx, newHex) {
     if (idx < 0 || idx >= COLORS.length) return;
+    const prevName = COLORS[idx].name;
+    const nextName = resolveColorNameByHex(newHex);
     COLORS[idx].hex = newHex;
+    COLORS[idx].name = nextName;
     syncSwatchGridUI();
     for (const l of state.layers) {
       if (l.isSeal) continue;
       const lp = l.paletteIdx != null ? l.paletteIdx : 0;
       if (lp === idx) {
         recolorLayerCanvas(l, newHex);
+        if (l.name === prevName || isAutoLayerName(l.name)) {
+          const m = / (\d+)$/.exec(l.name || '');
+          l.name = m ? `${nextName} ${m[1]}` : nextName;
+        }
       }
     }
     if (state.activePaletteIdx === idx) {
@@ -3517,7 +3721,25 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function selectPaletteSlot(idx, fromUser = true) {
     if (idx < 0 || idx >= COLORS.length) return;
-    state.activePaletteIdx = idx;
+    const prevIdx = state.activePaletteIdx;
+    if (prevIdx !== idx) {
+      savePaletteInk(prevIdx);
+      state.activePaletteIdx = idx;
+      const saved = state.inkByPalette && state.inkByPalette[idx];
+      if (saved) {
+        state.bellyInk = saved.bellyInk;
+        state.tips = new Float32Array(saved.tips);
+      } else {
+        state.bellyInk = 1.0;
+        state.tips.fill(1.0);
+      }
+      bristleSplit = 0;
+      bristleTwist = 0;
+      updateInkUI();
+      renderBrush3D();
+    } else {
+      state.activePaletteIdx = idx;
+    }
     const hex = COLORS[idx].hex;
     state.color = hex;
     buildBrushTipAtlas(hex);
@@ -3570,11 +3792,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     },
     brush: {
       brush3dState, buildBrushTipAtlas, renderBrush3D,
-      updateBrush3DCursorFromEvent, updateBrushSizeDot, refillInk,
+      updateBrush3DCursorFromEvent, updateBrushSizeDot, refillInk, wipeInk,
     },
     layers: {
       createLayer, getActiveLayer, recolorLayerCanvas, renderLayerList,
-      selectPaletteSlot, applyPaletteSlotColor, pushHistory, undo, redo,
+      selectPaletteSlot, applyPaletteSlotColor, isAutoLayerName, pushHistory, undo, redo,
     },
     ui: {
       setTool, showToast, drawPressureCurve, syncPaperBleedUI, syncSwatchGridUI,
@@ -3656,9 +3878,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     inkCapacity: state.inkCapacity,
     dryStrength: state.dryStrength,
     splatterStrength: state.splatterStrength,
-    smoothLevel: state.smoothLevel,
-    tiltSens: state.tiltSens,
-    twistSens: state.twistSens,
+    dunbiStrength: state.dunbiStrength,
     entryStyle: state.entryStyle,
     infiniteInk: !!state.infiniteInk,
     curvePreset: state.curvePreset,
@@ -3697,9 +3917,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (Number.isFinite(p.inkCapacity)) state.inkCapacity = clamp(p.inkCapacity, 0.3, 2.5);
     if (Number.isFinite(p.dryStrength)) state.dryStrength = clamp(p.dryStrength, 0, 1);
     if (Number.isFinite(p.splatterStrength)) state.splatterStrength = clamp(p.splatterStrength, 0, 1);
-    if (Number.isFinite(p.smoothLevel)) state.smoothLevel = clamp(p.smoothLevel, 0, 1);
-    if (Number.isFinite(p.tiltSens)) state.tiltSens = clamp(p.tiltSens, 0, 1);
-    if (Number.isFinite(p.twistSens)) state.twistSens = clamp(p.twistSens, 0, 1);
+    if (Number.isFinite(p.dunbiStrength)) state.dunbiStrength = clamp(p.dunbiStrength, 0, 1);
     if (typeof p.entryStyle === 'string') state.entryStyle = p.entryStyle;
     if (typeof p.infiniteInk === 'boolean') state.infiniteInk = p.infiniteInk;
     if (Array.isArray(p.pressureCurve) && p.pressureCurve.length >= 2 && p.pressureCurve.length <= 9) {
@@ -3728,12 +3946,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
     if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
     if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
-    if (el.smoothLevel) el.smoothLevel.value = String(Math.round(state.smoothLevel * 100));
-    if (el.smoothLevelVal) el.smoothLevelVal.textContent = Math.round(state.smoothLevel * 100) + '%';
-    if (el.tiltSens) el.tiltSens.value = String(Math.round(state.tiltSens * 100));
-    if (el.tiltSensVal) el.tiltSensVal.textContent = Math.round(state.tiltSens * 100) + '%';
-    if (el.twistSens) el.twistSens.value = String(Math.round(state.twistSens * 100));
-    if (el.twistSensVal) el.twistSensVal.textContent = Math.round(state.twistSens * 100) + '%';
 
     document.querySelectorAll('.ink-shade-btn').forEach(b => {
       b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - state.inkDensity) < 0.06);

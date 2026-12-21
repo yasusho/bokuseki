@@ -92,7 +92,7 @@
         </button>
       </div>
 
-      <div class="rail-sep"></div>
+      <div id="railSepInk" class="rail-sep"></div>
 
       <button id="inkstoneBtn" class="rail-btn" type="button" title="墨つぎ (R)" aria-label="墨つぎ" style="position:relative;">
         <span id="inkstoneVal" class="desk-val">墨残量 100%</span>
@@ -106,6 +106,12 @@
           <path d="M7.0 10.6C9.0 12.1 15.0 12.1 17.0 10.6V17.0C17.0 17.9 16.3 18.5 15.4 18.5H8.6C7.7 18.5 7.0 17.9 7.0 17.0Z" fill="#F6F3ED" opacity="0.24" stroke="none"/>
         </svg>
       </button>
+      <button id="wipeInkBtn" class="rail-wipe-btn" type="button" title="穂先の余分な墨を落とす（しごき）" aria-label="穂先の余分な墨を落とす">
+        <svg viewBox="0 0 24 14" width="22" height="13" aria-hidden="true">
+          <path d="M8.5 1.8 C8.5 1.8 4.8 6.0 4.8 8.7 A3.7 3.7 0 0 0 12.2 8.7 C12.2 6.0 8.5 1.8 8.5 1.8 Z" fill="currentColor" opacity="0.92"/>
+          <line x1="15.0" y1="7.2" x2="20.6" y2="7.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+        </svg>
+      </button>
       <button id="btnInkShade" class="rail-param-btn" type="button" title="墨・水量（ホイール: 濃さ / Shift+ホイール: 水量）" aria-label="墨・水量">
         <svg id="inkShadeSwatch" viewBox="0 0 28 22" width="26" height="20" aria-hidden="true" style="display:block;">
           <path id="inkWaterHalo" d="M17.5 3.6 C17.5 3.6 12.6 9.4 12.6 12.7 A4.9 4.9 0 0 0 22.4 12.7 C22.4 9.4 17.5 3.6 17.5 3.6 Z" fill="#3A8CA6" fill-opacity="0.28" stroke="#3A8CA6" stroke-width="1.2" stroke-opacity="0.78" stroke-linejoin="round"/>
@@ -117,7 +123,7 @@
         </span>
       </button>
 
-      <div class="rail-sep"></div>
+      <div id="railSepBrush" class="rail-sep"></div>
 
       <button id="btnBrushSize" class="rail-param-btn" type="button" title="筆の太さ (6〜240・ホイール調整可)" aria-label="筆の太さ">
         <span class="rail-size-preview" aria-hidden="true"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
@@ -131,18 +137,19 @@
           <path id="tipMeasurePath" d="M18.5 5.5 V16.5 M17 5.5 H20 M17 16.5 H20" stroke-width="1.4" stroke-opacity="0.6"/>
           <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.5" stroke-opacity="0.45"/>
         </svg>
+        <span id="brushSlotPips" class="brush-slot-pips" aria-hidden="true"></span>
       </button>
 
       <div class="rail-bottom-group">
         <div class="rail-sep" style="margin:2px 0;"></div>
-        <button id="railLayersBtn" class="rail-plate-more" type="button" title="レイヤー管理パネル" aria-label="レイヤー管理パネル" style="position:relative;">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/layers.svg');"></span>
-        </button>
         <button id="railAddColorBtn" class="rail-plate-add" type="button" title="色を追加・色版作成" aria-label="色を追加">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/add.svg');"></span>
         </button>
         <span id="colorDot" class="color-dot" aria-hidden="true" style="display:none;"></span>
         <div id="railPlateStack" class="rail-plate-stack" aria-label="色版レイヤー（ドラッグで並び替え / 右クリックで表示切替）"></div>
+        <button id="railLayersBtn" class="rail-plate-more" type="button" title="レイヤー管理パネル" aria-label="レイヤー管理パネル" style="position:relative;">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/layers.svg');"></span>
+        </button>
       </div>
     </aside>
 
@@ -162,30 +169,20 @@
       <div id="drawerSettings" class="drawer-body" style="display:flex;">
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
-            <div class="card-title" id="ttlBrushFine" style="margin:0;">筆の微調整</div>
+            <div class="card-title" id="ttlBrushFine" style="margin:0;">入力・補正（全体）</div>
             <button id="btnBrush3D" class="icon-btn active" type="button" style="height:24px;min-width:24px;padding:0 6px;" title="筆先ガイド表示" aria-label="筆先ガイド表示">
               <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;--ico-url:url('assets/icons/brush-3d.svg');"></span>
             </button>
           </div>
           <div class="row">
-            <label>墨の持ち</label>
-            <input id="inkCap" type="range" min="30" max="250" value="100" />
-            <span id="inkCapVal" class="slider-val">1.0x</span>
-          </div>
-          <div class="row">
-            <label>掠れ強さ</label>
-            <input id="dryStrength" type="range" min="0" max="100" value="65" />
-            <span id="dryStrengthVal" class="slider-val">65%</span>
-          </div>
-          <div class="row">
-            <label>飛沫・粒子拡散</label>
-            <input id="splatterStrength" type="range" min="0" max="100" value="55" />
-            <span id="splatterStrengthVal" class="slider-val">55%</span>
-          </div>
-          <div class="row">
             <label>手ぶれ補正</label>
             <input id="smoothLevel" type="range" min="0" max="100" value="58" />
             <span id="smoothLevelVal" class="slider-val">58%</span>
+          </div>
+          <div class="row">
+            <label>速度の効き</label>
+            <input id="speedSens" type="range" min="0" max="100" value="50" />
+            <span id="speedSensVal" class="slider-val">50%</span>
           </div>
           <div class="row" id="rowTiltSens" hidden>
             <label>傾き感度</label>
@@ -314,25 +311,20 @@
   <!-- 毛質・穂長ポップオーバー -->
   <div id="hairTipPopover" class="popover" style="top:auto;bottom:24px;width:236px;gap:9px;">
     <div class="brush-rack-head">
-      <div id="brushRackGrid" class="brush-rack-grid" aria-label="筆プリセット">
-        <button class="brush-rack-btn active" type="button" data-rack="chufude" title="中筆（1）— 兼毫・中鋒・標準 38px">中筆</button>
-        <button class="brush-rack-btn" type="button" data-rack="kofude" title="小筆（2）— 狼毫・短鋒・細字 14px">小筆</button>
-        <button class="brush-rack-btn" type="button" data-rack="kana" title="仮名（3）— 狼毫・長鋒・繊細 18px">仮名</button>
-        <button class="brush-rack-btn" type="button" data-rack="tenrei" title="篆隷（4）— 羊毫・短鋒・均質 44px">篆隷</button>
-      </div>
-      <div class="brush-rack-actions">
-        <div id="customBrushList" class="custom-brush-list" aria-label="保存したマイ筆"></div>
+      <div id="brushRackGrid" class="brush-rack-grid" aria-label="筆枠（ダブルクリックで名前変更）"></div>
+      <div class="brush-rack-toolbar">
+        <span class="brush-rack-hint">ダブルクリックで名前変更</span>
         <div class="brush-rack-utils">
-          <button id="btnCustomBrushSave" class="brush-util-btn" type="button" title="現在の筆設定を名前付きで保存">＋保存</button>
+          <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定で筆枠を追加（最大8枠）" aria-label="筆枠を追加">
+            <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/add.svg');"></span>
+          </button>
+          <button id="btnBrushRackReset" class="brush-util-btn brush-util-icon" type="button" title="既定4枠に戻す" aria-label="筆枠を初期化">
+            <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/reset-palette.svg');"></span>
+          </button>
           <button id="btnShareBrushUrl" class="brush-util-btn brush-util-icon" type="button" title="この筆設定だけの共有リンクをコピー" aria-label="筆の共有リンクをコピー">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/share-url.svg');"></span>
           </button>
         </div>
-      </div>
-      <div id="customBrushSaveRow" class="custom-brush-save-row" hidden>
-        <input id="customBrushNameInput" class="custom-brush-name-input" type="text" maxlength="20" placeholder="筆の名前" aria-label="筆の名前" />
-        <button id="btnCustomBrushSaveConfirm" class="brush-save-confirm-btn" type="button">保存</button>
-        <button id="btnCustomBrushSaveCancel" class="brush-util-btn brush-util-icon" type="button" title="キャンセル" aria-label="キャンセル">×</button>
       </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
@@ -373,17 +365,51 @@
         <span id="tipLengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
       </div>
     </div>
-    <div style="height:1px;background:var(--border);opacity:0.7;"></div>
-    <div style="display:flex;flex-direction:column;gap:5px;" title="筆割れ（双筆・三つ割れのしやすさ）">
-      <div style="display:flex;align-items:center;gap:5px;">
-        <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.8;--ico-url:url('assets/icons/split-hair.svg');"></span>
-        <span class="popover-mini-lbl" id="lblSplitEase">毛先の割れやすさ</span>
+    <details class="fine-details">
+      <summary>筆の微調整</summary>
+      <div class="fine-details-body">
+        <div style="display:flex;flex-direction:column;gap:4px;" title="筆割れ（双筆・三つ割れのしやすさ）">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.8;--ico-url:url('assets/icons/split-hair.svg');"></span>
+            <label class="popover-mini-lbl" id="lblSplitEase" for="splitSlider">毛先の割れやすさ</label>
+          </div>
+          <div class="analog-slider-row">
+            <input id="splitSlider" type="range" min="0" max="100" step="1" value="50" aria-label="毛先の割れやすさ"/>
+            <span id="splitStrengthVal" class="slider-val" style="min-width:34px;text-align:right;font-weight:700;">50%</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.8;--ico-url:url('assets/icons/ink-cap.svg');"></span>
+            <label class="popover-mini-lbl" for="inkCap">墨の持ち</label>
+          </div>
+          <div class="analog-slider-row">
+            <input id="inkCap" type="range" min="30" max="250" value="100" />
+            <span id="inkCapVal" class="slider-val" style="min-width:34px;text-align:right;font-weight:700;">1.0x</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.8;--ico-url:url('assets/icons/dry-brush.svg');"></span>
+            <label class="popover-mini-lbl" for="dryStrength">掠れ強さ</label>
+          </div>
+          <div class="analog-slider-row">
+            <input id="dryStrength" type="range" min="0" max="100" value="65" />
+            <span id="dryStrengthVal" class="slider-val" style="min-width:34px;text-align:right;font-weight:700;">65%</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.8;--ico-url:url('assets/icons/splatter.svg');"></span>
+            <label class="popover-mini-lbl" for="splatterStrength">飛沫・粒子拡散</label>
+          </div>
+          <div class="analog-slider-row">
+            <input id="splatterStrength" type="range" min="0" max="100" value="55" />
+            <span id="splatterStrengthVal" class="slider-val" style="min-width:34px;text-align:right;font-weight:700;">55%</span>
+          </div>
+        </div>
       </div>
-      <div class="analog-slider-row">
-        <input id="splitSlider" type="range" min="0" max="100" step="1" value="50" aria-label="毛先の割れやすさ"/>
-        <span id="splitStrengthVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
-      </div>
-    </div>
+    </details>
   </div>
 
   <!-- 筆の太さポップオーバー -->
@@ -569,7 +595,7 @@
   <!-- 落款ポップオーバー -->
   <div id="sealPopover" class="popover" style="width:236px;gap:8px;">
     <div class="row">
-      <label>印画像</label>
+      <label>画像</label>
       <div style="display:flex;align-items:center;gap:5px;">
         <button id="btnLoadSealImg" class="icon-btn" type="button" style="height:26px;font-size:11px;padding:0 8px;" title="篆書画像や透過PNGを読み込んで落款として押印します">読込</button>
         <button id="btnClearSealImg" class="icon-btn" type="button" style="height:26px;font-size:11px;padding:0 7px;display:none;" title="印画像を解除して文字印に戻す">解除</button>
@@ -577,8 +603,8 @@
       </div>
     </div>
     <div id="sealTextRow" class="row">
-      <label>印文</label>
-      <input id="sealText" type="text" maxlength="4" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="印文"/>
+      <label>文字</label>
+      <input id="sealText" type="text" maxlength="4" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="文字"/>
     </div>
     <div id="sealShapeRow" class="row">
       <label>形</label>
@@ -590,21 +616,21 @@
     <div id="sealStyleRow" class="row">
       <label>彫り</label>
       <select id="sealStyle" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;">
-        <option value="hakubun">白文（白抜き）</option>
-        <option value="shubun">朱文（線彫り）</option>
+        <option value="hakubun">白抜き</option>
+        <option value="shubun">線彫り</option>
       </select>
     </div>
-    <div class="row" title="撃辺（印縁の欠け・風化具合）">
-      <label>撃辺</label>
+    <div class="row" title="印縁の欠け・風化具合">
+      <label>欠け</label>
       <div style="display:flex;align-items:center;gap:6px;">
-        <input id="sealChip" type="range" min="0" max="100" step="5" value="45" style="width:88px;" aria-label="撃辺の強さ"/>
+        <input id="sealChip" type="range" min="0" max="100" step="5" value="45" style="width:88px;" aria-label="欠け具合"/>
         <span id="sealChipVal" class="slider-val" style="min-width:30px;text-align:right;font-size:11px;">45%</span>
       </div>
     </div>
     <div class="row">
-      <label>寸法</label>
+      <label>大きさ</label>
       <div style="display:flex;align-items:center;gap:6px;">
-        <input id="sealSize" type="range" min="36" max="240" step="4" value="96" style="width:88px;" aria-label="印鑑サイズ"/>
+        <input id="sealSize" type="range" min="36" max="240" step="4" value="96" style="width:88px;" aria-label="大きさ"/>
         <span id="sealSizeVal" class="slider-val" style="min-width:30px;text-align:right;font-size:11px;">96</span>
       </div>
     </div>

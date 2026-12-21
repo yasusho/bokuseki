@@ -119,24 +119,24 @@ import { clamp, lerp } from './utils.js';
         ctx.restore();
       }
 
-      // C) 乾いた段階では不均一な幅・湾曲の飛白スリットを刻み、櫛状の人工感をなくして自然な毛割れを作る
+      // C) 乾いた段階では不均一な幅・湾曲の飛白スリットを刻み、重ね打ちでも白が潰れにくい本物の渇筆・飛白を作る
       if (dry > 0.22) {
         ctx.save();
         ctx.globalCompositeOperation = 'destination-out';
-        const gapCount = dry > 0.8 ? 11 : 7;
+        const gapCount = dry > 0.8 ? 14 : dry > 0.5 ? 10 : 7;
         for (let g = 0; g < gapCount; g++) {
-          const gu = ((g + 0.5) / gapCount) * 2 - 1 + (rnd(g * 17.3) - 0.5) * 0.22;
-          const gy = cy + gu * baseR * 0.86;
-          const gw = baseR * (0.028 + dry * 0.088) * (0.45 + Math.pow(rnd(g * 6.1), 1.3) * 1.15);
-          const startX = cx - baseR * (1.58 - rnd(g * 4.7) * 0.35);
-          const endX = cx + baseR * (0.98 - rnd(g * 8.3) * 0.45);
-          const midY = gy + (rnd(g * 13.1) - 0.5) * baseR * 0.16;
-          ctx.globalAlpha = clamp(0.32 + dry * 0.64, 0.32, 0.96);
+          const gu = ((g + 0.5) / gapCount) * 2 - 1 + (rnd(g * 17.3) - 0.5) * 0.24;
+          const gy = cy + gu * baseR * 0.88;
+          const gw = baseR * (0.036 + dry * 0.115) * (0.48 + Math.pow(rnd(g * 6.1), 1.15) * 1.25);
+          const startX = cx - baseR * (1.62 - rnd(g * 4.7) * 0.28);
+          const endX = cx + baseR * (1.02 - rnd(g * 8.3) * 0.34);
+          const midY = gy + (rnd(g * 13.1) - 0.5) * baseR * 0.18;
+          ctx.globalAlpha = clamp(0.48 + dry * 0.54, 0.48, 1.0);
           ctx.lineWidth = gw;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(startX, gy);
-          ctx.quadraticCurveTo((startX + endX) * 0.5, midY, endX, gy + (rnd(g * 3.7) - 0.5) * 5);
+          ctx.quadraticCurveTo((startX + endX) * 0.5, midY, endX, gy + (rnd(g * 3.7) - 0.5) * 5.5);
           ctx.stroke();
         }
         ctx.restore();

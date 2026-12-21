@@ -30,7 +30,7 @@
       lblLayerOp: '不透明度', lblLayerBlend: '合成',
       optBlendNormal: '通常', optBlendMultiply: '乗算', optBlendDarken: '比較(暗)', optBlendBurn: '焼き込み', optBlendScreen: 'スクリーン', optBlendOverlay: 'オーバーレイ',
       lblDiagType: '種別 / 筆圧', lblDiagTilt: '傾き / 補正',
-      ttlBrushFine: '筆の微調整', ttlTiltCal: 'ペン垂直補正', ttlPaperUnderlay: '用紙・下絵',
+      ttlBrushFine: '入力・補正（全体）', ttlTiltCal: 'ペン垂直補正', ttlPaperUnderlay: '用紙・下絵',
       lblLanguage: '言語', lblPresetJson: '環境プリセット (JSON)',
       btnExportPreset: 'JSON保存', btnImportPreset: 'JSON読込', btnCopyShareUrl: '共有URLをコピー', hwPressure: '筆圧', hwPseudo: '擬似筆圧', hwTilt: '傾き', hwCalBtn: '補正', hwCalBtnDone: '補正 (済)', pseudoCurveNote: '擬似筆圧中', curveHint: 'タップで点追加・ドラッグ調整・ダブルタップで削除', calModalTitle: 'ペン補正', calTabPressure: '筆圧', calTabTilt: '傾き', btnCalRetry: 'やり直し', btnCalClear: '解除', btnCalApply: '適用', calTiltPrompt: 'ペンを垂直に立てて記録', calStepLight: '1/3 軽く引く', calStepMid: '2/3 普通に引く', calStepHeavy: '3/3 強く引く', calStepDone: '試し書きして確認', toastShareCopied: '共有URLをコピーしました', toastShareLoaded: '共有URLの設定を読み込みました',
       btnCalTilt: '現在位置を垂直に (C)', btnResetTilt: '解除',
@@ -41,8 +41,8 @@
       btnExportPNG: 'PNG', btnExportSVG: 'SVG', btnExportSplitSVG: '分版SVG',
       lblPaperSize: 'サイズ', lblGuideMode: '補助線',
       lblColsRows: '列×行', lblMargin: '余白', lblOpacity: '濃さ', lblGuideColor: '罫色',
-      lblSealImg: '印画像', lblSealText: '印文', lblSealShape: '形',
-      lblSealStyle: '彫り', lblSealChip: '撃辺', lblSealSize: '寸法',
+      lblSealImg: '画像', lblSealText: '文字', lblSealShape: '形',
+      lblSealStyle: '彫り', lblSealChip: '欠け', lblSealSize: '大きさ',
       optSizeDefault: '標準 (1600×1131)', optSizeHanshi: '半紙 (1350×1800)',
       optSizeHansetsu: '半切 (700×2400)', optSizeTanzaku: '短冊 (420×2040)',
       optSizeShikishi: '色紙 (1440×1620)', optSizeSquare: '正方形 (1500×1500)',
@@ -52,7 +52,7 @@
       optGcAuto: '自動（標準）', optGcShu: '朱（赤）', optGcAi: '藍（青）',
       optGcCha: '茶（セピア）', optGcSumi: '墨（灰）',
       optSealSquare: '角印', optSealCircle: '丸印',
-      optSealHakubun: '白文（白抜き）', optSealShubun: '朱文（線彫り）',
+      optSealHakubun: '白抜き', optSealShubun: '線彫り',
       btnCurveReset: '初期化', btnCustomBrushApply: 'マイ筆', btnCustomBrushSave: '＋保存', btnNewDoc: '新規キャンバス', lblPaperBleed: '滲み', bleed_0: '無', bleed_low: '弱', bleed_std: '標', bleed_high: '強',
       lblInkCap: '墨の持ち', lblDryStr: '掠れ強さ', lblSplatter: '飛沫・粒子拡散',
       lblSmooth: '手ぶれ補正', lblTiltSens: '傾き感度', lblTwistSens: 'ねじり感度', lblCurve: '筆圧曲線',
@@ -118,7 +118,7 @@
       lblLayerOp: 'Opacity', lblLayerBlend: 'Blend',
       optBlendNormal: 'Normal', optBlendMultiply: 'Multiply', optBlendDarken: 'Darken', optBlendBurn: 'Color Burn', optBlendScreen: 'Screen', optBlendOverlay: 'Overlay',
       lblDiagType: 'Input / Press.', lblDiagTilt: 'Tilt / Cal.',
-      ttlBrushFine: 'Brush Tuning', ttlTiltCal: 'Tilt Calibration', ttlPaperUnderlay: 'Paper & Underlay',
+      ttlBrushFine: 'Input & Smoothing (Global)', ttlTiltCal: 'Tilt Calibration', ttlPaperUnderlay: 'Paper & Underlay',
       lblLanguage: 'Language', lblPresetJson: 'Preset (JSON)',
       btnExportPreset: 'Save JSON', btnImportPreset: 'Load JSON', btnCopyShareUrl: 'Copy Share URL', hwPressure: 'Pressure', hwPseudo: 'Simulated', hwTilt: 'Tilt', hwCalBtn: 'Calibrate', hwCalBtnDone: 'Calibrated', pseudoCurveNote: 'Simulated', curveHint: 'Tap to add · Drag to move · Double-tap to delete', calModalTitle: 'Pen Calibration', calTabPressure: 'Pressure', calTabTilt: 'Tilt', btnCalRetry: 'Retry', btnCalClear: 'Clear', btnCalApply: 'Apply', calTiltPrompt: 'Hold pen upright and record', calStepLight: '1/3 Draw lightly', calStepMid: '2/3 Draw normally', calStepHeavy: '3/3 Draw firmly', calStepDone: 'Test stroke & confirm', toastShareCopied: 'Share URL copied', toastShareLoaded: 'Loaded settings from URL',
       btnCalTilt: 'Set Upright (C)', btnResetTilt: 'Reset',
@@ -206,7 +206,7 @@
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
       optBlendNormal: '正常', optBlendMultiply: '正片疊底', optBlendDarken: '變暗', optBlendBurn: '顏色加深', optBlendScreen: '濾色', optBlendOverlay: '疊加',
       lblDiagType: '輸入 / 筆壓', lblDiagTilt: '傾斜 / 校準',
-      ttlBrushFine: '筆觸微調', ttlTiltCal: '筆身垂直校準', ttlPaperUnderlay: '紙張與底圖',
+      ttlBrushFine: '輸入與修正（全域）', ttlTiltCal: '筆身垂直校準', ttlPaperUnderlay: '紙張與底圖',
       lblLanguage: '語言', lblPresetJson: '環境預設 (JSON)',
       btnExportPreset: '保存 JSON', btnImportPreset: '導入 JSON', btnCopyShareUrl: '複製分享連結', hwPressure: '壓感', hwPseudo: '模擬壓感', hwTilt: '傾斜', hwCalBtn: '校正', hwCalBtnDone: '已校正', pseudoCurveNote: '模擬壓感中', curveHint: '點擊新增 · 拖曳調整 · 雙擊刪除', calModalTitle: '筆刷校正', calTabPressure: '壓感', calTabTilt: '傾斜', btnCalRetry: '重來', btnCalClear: '清除', btnCalApply: '套用', calTiltPrompt: '將觸控筆直立並記錄', calStepLight: '1/3 輕畫一筆', calStepMid: '2/3 正常畫一筆', calStepHeavy: '3/3 重壓一筆', calStepDone: '試寫確認', toastShareCopied: '已複製分享連結', toastShareLoaded: '已載入連結設定',
       btnCalTilt: '設為垂直 (C)', btnResetTilt: '重置',
@@ -294,7 +294,7 @@
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
       optBlendNormal: '正常', optBlendMultiply: '正片叠底', optBlendDarken: '变暗', optBlendBurn: '颜色加深', optBlendScreen: '滤色', optBlendOverlay: '叠加',
       lblDiagType: '输入 / 笔压', lblDiagTilt: '倾斜 / 校准',
-      ttlBrushFine: '笔触微调', ttlTiltCal: '笔身垂直校准', ttlPaperUnderlay: '纸张与底图',
+      ttlBrushFine: '输入与修正（全局）', ttlTiltCal: '笔身垂直校准', ttlPaperUnderlay: '纸张与底图',
       lblLanguage: '语言', lblPresetJson: '环境预设 (JSON)',
       btnExportPreset: '保存 JSON', btnImportPreset: '导入 JSON', btnCopyShareUrl: '复制分享链接', hwPressure: '压感', hwPseudo: '模拟压感', hwTilt: '倾斜', hwCalBtn: '校正', hwCalBtnDone: '已校正', pseudoCurveNote: '模拟压感中', curveHint: '点击添加 · 拖动调整 · 双击删除', calModalTitle: '笔刷校正', calTabPressure: '压感', calTabTilt: '倾斜', btnCalRetry: '重来', btnCalClear: '清除', btnCalApply: '应用', calTiltPrompt: '将触控笔直立并记录', calStepLight: '1/3 轻画一笔', calStepMid: '2/3 正常画一笔', calStepHeavy: '3/3 重压一笔', calStepDone: '试写确认', toastShareCopied: '已复制分享链接', toastShareLoaded: '已加载链接设置',
       btnCalTilt: '设为垂直 (C)', btnResetTilt: '重置',
@@ -407,9 +407,9 @@
   }
 
   const COLOR_NAME_MAP = {
-    en: { '油煙': 'Soot Black', '青墨': 'Blue-Black', '朱墨': 'Vermilion', '臙脂': 'Crimson', '黄土': 'Yellow Ochre', '藍': 'Indigo', '紫': 'Violet', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
-    'zh-Hant': { '油煙': '油煙', '臙脂': '臙脂', '黄土': '黃土', '紫': '紫', '藍': '藍', '緑青': '綠青', '自由色': '自訂色' },
-    'zh-Hans': { '油煙': '油烟', '臙脂': '胭脂', '黄土': '黄土', '紫': '紫', '藍': '蓝', '緑青': '绿青', '自由色': '自定义色' }
+    en: { '黒墨': 'Sumi Black', '青墨': 'Blue-Black', '朱墨': 'Vermilion', '臙脂': 'Crimson', '藤黄': 'Gamboge', '緑青': 'Malachite', '本藍': 'Indigo', '紫根': 'Purple', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
+    'zh-Hant': { '黒墨': '黑墨', '青墨': '青墨', '朱墨': '朱墨', '臙脂': '臙脂', '藤黄': '藤黃', '緑青': '綠青', '本藍': '本藍', '紫根': '紫根', '代赭': '代赭', '胡粉': '胡粉', '自由色': '自訂色' },
+    'zh-Hans': { '黒墨': '黑墨', '青墨': '青墨', '朱墨': '朱墨', '臙脂': '胭脂', '藤黄': '藤黄', '緑青': '绿青', '本藍': '本蓝', '紫根': '紫根', '代赭': '代赭', '胡粉': '胡粉', '自由色': '自定义色' }
   };
   function colorName(lang, name) {
     const m = COLOR_NAME_MAP[lang];
