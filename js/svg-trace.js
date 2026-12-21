@@ -162,10 +162,12 @@ export function traceCanvasToSvgPath(canvas, opts = {}) {
   let loopCount = 0;
   const fmt = (v) => v.toFixed(1);
 
+  const ox = Number.isFinite(opts.offsetX) ? opts.offsetX : sx;
+  const oy = Number.isFinite(opts.offsetY) ? opts.offsetY : sy;
   for (let i = 0; i < segs.length; i++) {
     if (segs[i].used) continue;
     segs[i].used = true;
-    const loop = [{ x: segs[i].x1 + sx, y: segs[i].y1 + sy }, { x: segs[i].x2 + sx, y: segs[i].y2 + sy }];
+    const loop = [{ x: segs[i].x1 + ox, y: segs[i].y1 + oy }, { x: segs[i].x2 + ox, y: segs[i].y2 + oy }];
     let curKey = segs[i].k2;
     const startKey = segs[i].k1;
     let guard = segs.length + 2;

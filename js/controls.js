@@ -9,6 +9,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const {
       paperCanvas, ensureBufferSizes, fitCanvas, compositeDisplay,
       renderPaper, getPaperAbsorb, getCurrentPaper, stopAllWetDiffusion, isDrawing,
+      flushPendingSvgTraces,
     } = ctx.canvas;
     const {
       onPointerDown, onPointerMove, finishStroke,
@@ -1996,6 +1997,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     };
 
     const exportSVG = () => {
+      if (typeof flushPendingSvgTraces === 'function') flushPendingSvgTraces();
       const w = state.sheetW;
       const h = state.sheetH;
       let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
@@ -2043,6 +2045,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       };
     }
     const exportSeparatedSVGs = () => {
+      if (typeof flushPendingSvgTraces === 'function') flushPendingSvgTraces();
       const w = state.sheetW;
       const h = state.sheetH;
       let fileCount = 0;
@@ -2057,7 +2060,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         svg += layerGroupOpenTag(safeName, lOp, l.blend);
         svg += res.body;
         svg += `  </g>\n</svg>\n`;
-        if (count === 0) return;
         const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

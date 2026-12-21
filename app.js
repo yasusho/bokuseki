@@ -3420,6 +3420,69 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     scheduleDisplay(state.tool === 'brush');
   }
 
+  // 1ストローク単位のSVG等高線トレースをアイドル時に非同期実行（品質はそのまま・pointerupの引っかかりゼロ）
+  const pendingSvgTraceJobs = [];
+  let pendingSvgTraceTimer = null;
+  const scheduleSvgTraceWork = () => {
+    if (pendingSvgTraceTimer != null || pendingSvgTraceJobs.length === 0) return;
+    const run = () => {
+      pendingSvgTraceTimer = null;
+      const job = pendingSvgTraceJobs.shift();
+      if (job) {
+        const res = traceCanvasToSvgPath(job.canvas, {
+          offsetX: job.offsetX,
+          offsetY: job.offsetY,
+          alphaThresh: 68,
+          maxGrid: 720,
+        });
+        job.strokeObj.d = res.d || '';
+        job.canvas.width = 0;
+        job.canvas.height = 0;
+      }
+      if (pendingSvgTraceJobs.length > 0) scheduleSvgTraceWork();
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      pendingSvgTraceTimer = window.requestIdleCallback(run, { timeout: 250 });
+    } else {
+      pendingSvgTraceTimer = window.setTimeout(run, 16);
+    }
+  };
+  function enqueueSvgTrace(srcCanvas, bbox, strokeObj) {
+    if (!srcCanvas || !bbox || !strokeObj) return;
+    const sx = Math.max(0, Math.floor(bbox.sx));
+    const sy = Math.max(0, Math.floor(bbox.sy));
+    const ex = Math.min(srcCanvas.width, Math.ceil(bbox.ex));
+    const ey = Math.min(srcCanvas.height, Math.ceil(bbox.ey));
+    const w = ex - sx;
+    const h = ey - sy;
+    if (w < 2 || h < 2) return;
+    const snap = document.createElement('canvas');
+    snap.width = w;
+    snap.height = h;
+    snap.getContext('2d').drawImage(srcCanvas, sx, sy, w, h, 0, 0, w, h);
+    pendingSvgTraceJobs.push({ canvas: snap, offsetX: sx, offsetY: sy, strokeObj });
+    scheduleSvgTraceWork();
+  }
+  function flushPendingSvgTraces() {
+    if (pendingSvgTraceTimer != null) {
+      if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(pendingSvgTraceTimer);
+      else window.clearTimeout(pendingSvgTraceTimer);
+      pendingSvgTraceTimer = null;
+    }
+    while (pendingSvgTraceJobs.length > 0) {
+      const job = pendingSvgTraceJobs.shift();
+      const res = traceCanvasToSvgPath(job.canvas, {
+        offsetX: job.offsetX,
+        offsetY: job.offsetY,
+        alphaThresh: 68,
+        maxGrid: 720,
+      });
+      job.strokeObj.d = res.d || '';
+      job.canvas.width = 0;
+      job.canvas.height = 0;
+    }
+  }
+
   function finishStroke(e) {
     if (!drawing || (e && e.pointerId !== activePointerId)) return;
     drawing = false;
@@ -3483,21 +3546,16 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         const w = Math.max(0.35, computeWidth(p.p != null ? p.p : 0.5, p.speed || 0, p.dist || 0, distToEnd, i === rawPoints.length - 1, vExitSpeed, vExitLift));
         vPts.push({ x: Number(p.x.toFixed(2)), y: Number(p.y.toFixed(2)), w: Number(w.toFixed(2)) });
       }
-      // 1ストローク単位でレンダリング済みBBoxを等高線トレースし、SVG書き出し時に1画=1<path>で独立させる
-      const tracedStroke = traceCanvasToSvgPath(strokeCompCanvas, {
-        bbox: strokeBbox,
-        alphaThresh: 68,
-        maxGrid: 720,
-      });
-      if (vPts.length >= 1 || tracedStroke.d) {
-        layer.hasInk = true;
-        layer.vectorStrokes.push({
-          color: state.color,
-          opacity: Number(clamp(strokeAlpha, 0.05, 1.0).toFixed(3)),
-          d: tracedStroke.d || '',
-          points: vPts
-        });
-      }
+      // 品質を落とさずにpointerupの詰まりをなくすため、1ストロークの等高線トレースはアイドル時に非同期実行する
+      const strokeObj = {
+        color: state.color,
+        opacity: Number(clamp(strokeAlpha, 0.05, 1.0).toFixed(3)),
+        d: '',
+        points: vPts
+      };
+      layer.hasInk = true;
+      layer.vectorStrokes.push(strokeObj);
+      enqueueSvgTrace(strokeCompCanvas, strokeBbox, strokeObj);
 
       enqueueWetDiffusion(layer, rawPoints, {
         color: state.color,
@@ -3783,6 +3841,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     canvas: {
       paperCanvas, ensureBufferSizes, fitCanvas, compositeDisplay,
       renderPaper, getPaperAbsorb, getCurrentPaper, stopAllWetDiffusion, isDrawing: () => drawing,
+      flushPendingSvgTraces,
     },
     input: {
       onPointerDown, onPointerMove, finishStroke,
