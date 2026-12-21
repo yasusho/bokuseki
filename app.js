@@ -1651,14 +1651,18 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
 
     // 濃墨・低水量の照り（膠・油煙の光沢：筆圧が乗り遅く置かれた芯にだけ青紫／温白の艶ハイライトが乗る）
-    const sheenInk = clamp((state.inkDensity - 0.62) / 0.38, 0, 1);
-    const sheenDry = clamp((0.52 - water) / 0.52, 0, 1);
-    const sheenMul = clamp((state.sheenStrength != null ? state.sheenStrength : 0.50) * 2.0, 0, 2.0);
+    // 光沢スライダー: 0=松煙墨（しっとり・艶なし）〜50=従来 〜100=油煙墨（テカテカ：発生条件を緩め、強度・上限を拡大）
+    const sheenG = clamp(state.sheenStrength != null ? state.sheenStrength : 0.50, 0, 1);
+    const sheenT = Math.max(0, (sheenG - 0.5) * 2);
+    const sheenInk = clamp((state.inkDensity - lerp(0.62, 0.40, sheenT)) / (1 - lerp(0.62, 0.40, sheenT)), 0, 1);
+    const sheenDryHi = lerp(0.52, 0.85, sheenT);
+    const sheenDry = clamp((sheenDryHi - water) / sheenDryHi, 0, 1);
+    const sheenMul = sheenG <= 0.5 ? sheenG * 2.0 : 1.0 + (sheenG - 0.5) * 4.0;
     const sheenStrength = sheenInk * sheenDry * sheenMul * clamp(effInk, 0, 1) * exhaustFade * (1.0 - dry * 0.55);
     if (sheenStrength > 0.14 && radius >= 4.0) {
       const slowBoost = lerp(1.22, 0.62, clamp(speed / 900, 0, 1));
       const pressBoost = clamp(0.55 + press * 0.75, 0.4, 1.3);
-      const sAlpha = clamp(0.08 + sheenStrength * 0.17 * slowBoost * pressBoost, 0.04, 0.28);
+      const sAlpha = clamp(0.08 + sheenStrength * 0.17 * (1 + sheenT * 0.8) * slowBoost * pressBoost, 0.04, lerp(0.28, 0.55, sheenT));
       // 左上45°からの斜光を想定した細長い光沢リッジ（油煙墨らしい微かな青紫〜銀光）
       const sx = x + sideShiftX - radius * 0.16;
       const sy = y + sideShiftY - radius * 0.18;
