@@ -1,25 +1,9 @@
 // コア純粋関数（utils / spline / pressure）の軽量スモークテスト
 // 実行: node tests/core.test.js
-'use strict';
-
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-
-const root = path.resolve(__dirname, '..');
-const ctx = { window: {}, Math, Number, Array, Object, Float32Array, Uint8Array };
-ctx.globalThis = ctx;
-vm.createContext(ctx);
-
-for (const rel of ['js/utils.js', 'js/spline.js', 'js/pressure.js']) {
-  const code = fs.readFileSync(path.join(root, rel), 'utf8');
-  vm.runInContext(code, ctx, { filename: rel });
-}
-
-const U = ctx.window.BokusekiUtils;
-const S = ctx.window.BokusekiSpline;
-const P = ctx.window.BokusekiPressure;
+import assert from 'assert';
+import * as U from '../js/utils.js';
+import * as S from '../js/spline.js';
+import * as P from '../js/pressure.js';
 
 // utils
 assert.strictEqual(U.clamp(1.5, 0, 1), 1);

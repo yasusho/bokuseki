@@ -1,8 +1,5 @@
 // UIイベント配線モジュール（パレット・用紙・筆・スライダー・ポップオーバー・レイヤー・全体イベント）
-(function (global) {
-  'use strict';
-
-  const { clamp, lerp } = global.BokusekiUtils;
+import { clamp, lerp } from './utils.js';
 
   function createControlsBinder(ctx) {
     const { bus, state, el, t, COLORS, DEFAULT_COLORS, PAPERS } = ctx;
@@ -1655,5 +1652,4 @@
     return initControls;
   }
 
-  global.BokusekiControls = { createControlsBinder };
-})(window);
+export { createControlsBinder };

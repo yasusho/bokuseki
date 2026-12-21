@@ -2,21 +2,17 @@
 // 構成: 1.状態・バッファ / 2.用紙・合成キャッシュ / 3.筆圧スプライン・補正
 //       4.毛筆スタンプ・滲み・かすれ / 5.入力・rAF描画 / 6.ペン補正モーダル
 //       7.URL共有コーデック / 8.多言語連携
-(function () {
-  'use strict';
-
-  const { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus } = window.BokusekiUtils;
-  const { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline: _smoothResampleSpline } = window.BokusekiSpline;
-  const { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeShareHash, decodeShareHash } = window.BokusekiStorage;
-  const smoothResampleSpline = (points, stepPx = 2.0) => _smoothResampleSpline(points, stepPx, strokeStartInk, state.bellyInk);
-  const {
-    CURVE_PRESETS,
-    HAIR_PHYSICS,
-    TIP_LENGTHS,
-    sanitizePressureCal,
-    createPseudoState,
-    stepPseudoPressure
-  } = window.BokusekiPressure;
+  import { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus } from './js/utils.js';
+import { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline as _smoothResampleSpline } from './js/spline.js';
+import { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeShareHash, decodeShareHash } from './js/storage.js';
+import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure } from './js/pressure.js';
+import { createPaperEngine, getGuideStrokeColor as _getGuideStrokeColor, drawPaperGuides as _drawPaperGuides } from './js/paper.js';
+import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/brush-tip.js';
+import { createWetDiffusionEngine } from './js/diffusion.js';
+import { stampRakkanSeal as _stampRakkanSeal } from './js/seal.js';
+import { createControlsBinder } from './js/controls.js';
+import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
+      const smoothResampleSpline = (points, stepPx = 2.0) => _smoothResampleSpline(points, stepPx, strokeStartInk, state.bellyInk);
 
   // グローバルエラー表示
   window.addEventListener('error', (e) => {
@@ -180,8 +176,6 @@
 
   const displayCtx = el.displayCanvas.getContext('2d', { desynchronized: true }) || el.displayCanvas.getContext('2d');
   let currentLang = 'ja';
-  const I18N = window.BOKUSEKI_I18N || {};
-  const I18N_HELPER = window.BOKUSEKI_I18N_HELPER || null;
   function t(key, params) {
     if (I18N_HELPER) return I18N_HELPER.t(currentLang, key, params);
     const dict = I18N[currentLang] || I18N.ja || {};
@@ -404,7 +398,7 @@
     displayCtx.globalAlpha = 1.0;
   }
 
-  const paperEngine = window.BokusekiPaper.createPaperEngine({
+  const paperEngine = createPaperEngine({
     paperCanvas,
     paperCtx,
     state,
@@ -416,8 +410,8 @@
   });
   const renderPaper = () => paperEngine.renderPaper();
 
-  const getGuideStrokeColor = (paper, mode) => window.BokusekiGuides.getGuideStrokeColor(paper, mode);
-  const drawPaperGuides = (paper) => window.BokusekiGuides.drawPaperGuides(paper, paperCtx, state);
+  const getGuideStrokeColor = (paper, mode) => _getGuideStrokeColor(paper, mode);
+  const drawPaperGuides = (paper) => _drawPaperGuides(paper, paperCtx, state);
 
   const buildPaperHeightMapFromCanvas = (srcCanvas) => paperEngine.buildPaperHeightMapFromCanvas(srcCanvas);
   const buildPaperHeightMap = () => paperEngine.buildPaperHeightMap();
@@ -1301,8 +1295,7 @@
   //    → 起筆の45°打ち込み、転折の「肩の張り・筆の返り」、払いの抜きをリアルタイム再現
   // 3) 和紙凹凸マップ連動の飛白（かすれ）＆繊維滲み
   // =========================================================================
-  const TIP_TEX_SIZE = window.BokusekiBrushTip.TIP_TEX_SIZE;
-  const buildBrushTipAtlas = (color) => window.BokusekiBrushTip.buildBrushTipAtlas(color);
+  const buildBrushTipAtlas = (color) => _buildBrushTipAtlas(color);
 
   // 穂先の物理状態（筆軸に対して穂先が後ろに引きずられる）
   let bristleTailX = null;
@@ -1862,7 +1855,7 @@
   let tipLagX = null;
   let tipLagY = null;
   let rafPending = false;
-  const wetDiffusionEngine = window.BokusekiDiffusion.createWetDiffusionEngine({
+  const wetDiffusionEngine = createWetDiffusionEngine({
     state,
     getPaperCapData: () => paperEngine.getCapData(),
     getPaperHeightW: () => paperEngine.getHeightW(),
@@ -2484,7 +2477,7 @@
     layer.ctx.putImageData(imgData, sx, sy);
   }
 
-  const stampRakkanSeal = (layer, cx, cy) => window.BokusekiSeal.stampRakkanSeal(layer, cx, cy, state, samplePaperHeight);
+  const stampRakkanSeal = (layer, cx, cy) => _stampRakkanSeal(layer, cx, cy, state, samplePaperHeight);
 
   function onPointerDown(e) {
     if (state.penOnly && e.pointerType !== 'pen') return;
@@ -2767,7 +2760,7 @@
   function updateColorHeader(hex, nameOverride) {
     const meta = getColorMeta(hex);
     if (el.colorPopPreview) el.colorPopPreview.style.background = hex;
-    if (el.colorPopName) el.colorPopName.textContent = window.BOKUSEKI_I18N_HELPER.colorName(currentLang, nameOverride || meta.name);
+    if (el.colorPopName) el.colorPopName.textContent = I18N_HELPER.colorName(currentLang, nameOverride || meta.name);
     if (el.colorPopHex) el.colorPopHex.textContent = hex.toUpperCase();
   }
 
@@ -2892,7 +2885,7 @@
     if (opts.save) scheduleAutosave();
   });
 
-  const initControls = () => window.BokusekiControls.createControlsBinder({
+  const initControls = () => createControlsBinder({
     bus,
     state, el, t, COLORS, DEFAULT_COLORS, PAPERS,
     canvas: {
@@ -2920,7 +2913,7 @@
   })();
   // 4-Language i18n (ja / en / zh-Hant / zh-Hans)
 
-  const applyLanguage = window.BokusekiI18nApply.createLanguageApplier({
+  const applyLanguage = createLanguageApplier({
     COLORS,
     I18N,
     el,
@@ -3584,4 +3577,3 @@
   fitCanvas();
   renderBrush3D();
   compositeDisplay(false);
-})();

@@ -1,8 +1,5 @@
 // 和紙毛細管セルラー拡散エンジン（滲みリアルタイム計算）
-(function (global) {
-  'use strict';
-
-  const { clamp, lerp, hexToRgbTuple } = global.BokusekiUtils;
+import { clamp, lerp, hexToRgbTuple } from './utils.js';
 
   function createWetDiffusionEngine(deps) {
     const {
@@ -420,5 +417,4 @@
     };
   }
 
-  global.BokusekiDiffusion = { createWetDiffusionEngine };
-})(window);
+export { createWetDiffusionEngine };

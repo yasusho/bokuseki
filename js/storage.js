@@ -1,7 +1,4 @@
 // ワークスペース自動保存（IndexedDB）とURL共有コーデック
-(function (global) {
-  'use strict';
-
   const IDB_NAME = 'bokuseki_db_v1';
   const IDB_STORE = 'workspace';
   const IDB_KEY = 'current';
@@ -85,15 +82,4 @@
     return JSON.parse(decodeBase64Url(hash.slice(5)));
   }
 
-  global.BokusekiStorage = {
-    LEGACY_LS_KEY,
-    openWorkspaceDB,
-    idbPutWorkspace,
-    idbGetWorkspace,
-    idbClearWorkspace,
-    encodeBase64Url,
-    decodeBase64Url,
-    encodeShareHash,
-    decodeShareHash
-  };
-})(window);
+export { LEGACY_LS_KEY, openWorkspaceDB, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeBase64Url, decodeBase64Url, encodeShareHash, decodeShareHash };

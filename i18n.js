@@ -1,8 +1,5 @@
 // bokuseki 多言語辞書
 // 対応言語: ja / en / zh-Hant / zh-Hans
-(function (global) {
-  'use strict';
-
   const I18N = {
     ja: {
       docTitle: 'bokuseki',
@@ -360,15 +357,9 @@
     return (m && m[name]) || name;
   }
 
-  global.BOKUSEKI_I18N = I18N;
-  global.BOKUSEKI_TOAST_MAP = TOAST_MAP;
-  global.BOKUSEKI_I18N_HELPER = { t, translateToast, colorName };
-})(window);
+  const I18N_HELPER = { t, translateToast, colorName };
 
 // UI 4言語（ja / en / zh-Hant / zh-Hans）DOM適用
-(function (global) {
-  'use strict';
-
   function createLanguageApplier(deps) {
     const {
       COLORS,
@@ -536,7 +527,7 @@
     document.querySelectorAll('.swatch').forEach(btn => {
       const idx = parseInt(btn.dataset.idx, 10);
       if (!isNaN(idx) && COLORS[idx]) {
-        btn.title = t('swatchTip', { name: window.BOKUSEKI_I18N_HELPER.colorName(currentLang, COLORS[idx].name) });
+        btn.title = t('swatchTip', { name: I18N_HELPER.colorName(currentLang, COLORS[idx].name) });
       }
     });
     if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
@@ -548,5 +539,4 @@
     return applyLanguage;
   }
 
-  global.BokusekiI18nApply = { createLanguageApplier };
-})(window);
+export { I18N, TOAST_MAP, I18N_HELPER, createLanguageApplier };

@@ -1,7 +1,4 @@
 // 汎用数値・色・フィルタユーティリティ
-(function (global) {
-  'use strict';
-
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const lerpAngle = (a, b, t) => {
@@ -108,15 +105,4 @@
     };
   }
 
-  global.BokusekiUtils = {
-    clamp,
-    lerp,
-    lerpAngle,
-    hexLuminance,
-    hexToRgbTuple,
-    mixRgb,
-    lerpSpec,
-    OneEuroFilter,
-    createEventBus
-  };
-})(window);
+export { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus };

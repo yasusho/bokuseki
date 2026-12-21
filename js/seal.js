@@ -1,8 +1,5 @@
 // 落款スタンプ描画モジュール
-(function (global) {
-  'use strict';
-
-  const { clamp, lerp } = global.BokusekiUtils;
+import { clamp, lerp } from './utils.js';
 
   function stampRakkanSeal(layer, cx, cy, state, samplePaperHeight) {
     if (!layer) return;
@@ -161,6 +158,4 @@
     layer.ctx.restore();
   }
 
-
-  global.BokusekiSeal = { stampRakkanSeal };
-})(window);
+export { stampRakkanSeal };

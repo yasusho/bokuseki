@@ -1,8 +1,5 @@
 // 和紙テクスチャ描画・凹凸/毛細管透過率マップ生成モジュール
-(function (global) {
-  'use strict';
-
-  const { clamp } = global.BokusekiUtils;
+import { clamp } from './utils.js';
 
   function createPaperEngine(deps) {
     const { paperCanvas, paperCtx, state, el, BUILTIN_PAPER_IMGS, ensureBufferSizes, getCurrentPaper, drawPaperGuides } = deps;
@@ -486,7 +483,4 @@
 
   // 2分の1解像度の和紙凹凸マップ＋毛細管繊維ネットワーク（かすれ＆本物の有機的滲み用）
 
-
-  global.BokusekiPaper = { createPaperEngine };
-  global.BokusekiGuides = { getGuideStrokeColor, drawPaperGuides };
-})(window);
+export { createPaperEngine, getGuideStrokeColor, drawPaperGuides };

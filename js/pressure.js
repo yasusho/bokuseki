@@ -1,8 +1,5 @@
 ﻿// 筆圧カーブ・毛質・穂長・擬似筆圧の純粋関数群
-(function (global) {
-  'use strict';
-
-  const { clamp, lerp } = global.BokusekiUtils;
+import { clamp, lerp } from './utils.js';
 
   // 毛質ごとの筆圧カーブ
   const CURVE_PRESETS = {
@@ -132,12 +129,4 @@
     };
   }
 
-  global.BokusekiPressure = {
-    CURVE_PRESETS,
-    HAIR_PHYSICS,
-    TIP_LENGTHS,
-    sanitizePressureCal,
-    createPseudoState,
-    stepPseudoPressure
-  };
-})(window);
+export { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure };

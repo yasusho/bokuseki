@@ -1,8 +1,5 @@
 // 曲線・単調3次スプライン・Catmull-Rom補間の純粋関数群
-(function (global) {
-  'use strict';
-
-  const { clamp, lerp } = global.BokusekiUtils;
+import { clamp, lerp } from './utils.js';
 
   function cubicBezier1D(p0, p1, p2, p3, t) {
     const u = 1 - t;
@@ -106,11 +103,4 @@
     return dense;
   }
 
-  global.BokusekiSpline = {
-    cubicBezier1D,
-    catmullRom1D,
-    buildMonotoneTangents,
-    evalMonotoneSpline,
-    smoothResampleSpline
-  };
-})(window);
+export { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline };

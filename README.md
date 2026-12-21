@@ -44,15 +44,15 @@
 
 ## 主なショートカット
 
-| キー | 操作 | 
-| ----- | ----- | 
-| `B` | 毛筆 | 
-| `E` | 吸い取り紙 | 
-| `R` | 墨つぎ | 
-| `C` | ペンの現在位置を垂直として記録 | 
-| `Shift` + ドラッグ | 直線描画 | 
-| `Ctrl / Cmd + Z` | 戻す | 
-| `Ctrl / Cmd + Y` | 進む | 
+| キー               | 操作                           |
+| ------------------ | ------------------------------ |
+| `B`                | 毛筆                           |
+| `E`                | 吸い取り紙                     |
+| `R`                | 墨つぎ                         |
+| `C`                | ペンの現在位置を垂直として記録 |
+| `Shift` + ドラッグ | 直線描画                       |
+| `Ctrl / Cmd + Z`   | 戻す                           |
+| `Ctrl / Cmd + Y`   | 進む                           |
 
 ## ファイル構成
 
@@ -86,7 +86,7 @@ bokuseki/
 
 ## ローカル確認・テスト
 
-* **ブラウザで開く**：`index.html` をそのまま開くか、任意の静的サーバー（例：`python3 -m http.server 8000`）で配信してください。
+* **ブラウザで開く**：ES Modules（ビルド不要）を使用しているため、`file://` 直開きは不可です。任意の静的サーバー（例：`python3 -m http.server 8000`）で配信してください。
 
 * **構文チェック**：
 
@@ -101,11 +101,3 @@ bokuseki/
   node tests/core.test.js
   
   ```
-
-## 設計メモ
-
-* グローバル空間は `window.Bokuseki*` に閉じ、`js/controls.js` へは `canvas` / `input` / `brush` / `layers` / `ui` / `storage` のドメイン別 `ctx` で依存関係を整理しています。
-
-* 状態更新から UI 再描画・合成・自動保存への通知には、`js/utils.js` の軽量イベントバス（`layers:changed` / `brush:changed` / `paper:changed`）を使用しています。
-
-* `index.html` のアイコンは `assets/icons/*.svg` を CSS マスク（`.ico-mask`）で `currentColor` に追従させて表示しています。

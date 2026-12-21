@@ -1,8 +1,5 @@
 // 毛束ティアドロップ先端アトラス生成モジュール
-(function (global) {
-  'use strict';
-
-  const { clamp, lerp } = global.BokusekiUtils;
+import { clamp, lerp } from './utils.js';
 
   const TIP_TEX_SIZE = 160;
   let brushTipAtlas = { color: null, stages: [] };
@@ -169,8 +166,4 @@
     return stages;
   }
 
-  global.BokusekiBrushTip = {
-    TIP_TEX_SIZE,
-    buildBrushTipAtlas,
-  };
-})(window);
+export { TIP_TEX_SIZE, buildBrushTipAtlas };
