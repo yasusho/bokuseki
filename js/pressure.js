@@ -38,10 +38,11 @@ import { clamp, lerp } from './utils.js';
   function createPseudoState(x, y, tSec, isMouse) {
     return {
       lastX: x, lastY: y, lastT: tSec, startT: tSec,
-      smoothP: isMouse ? 0.28 : 0.26,
+      smoothP: isMouse ? 0.24 : 0.26,
       smoothSpeed: 0, prevSpeed: 0,
       prevUx: 0, prevUy: 0, hasDir: false,
-      turnBoost: 0
+      turnBoost: 0,
+      strokeLen: 0
     };
   }
 
@@ -56,23 +57,28 @@ import { clamp, lerp } from './utils.js';
     const dxRaw = prev.lastX != null ? (x - prev.lastX) : 0;
     const dyRaw = prev.lastY != null ? (y - prev.lastY) : 0;
     const dist = Math.hypot(dxRaw, dyRaw);
-    const instSpeed = (dist * viewScale) / Math.max(rawDt, 0.008);
-    const speedAlpha = 1 - Math.exp(-rawDt / 0.070);
+    const scaledDist = dist * viewScale;
+    const strokeLen = (prev.strokeLen || 0) + scaledDist;
+    const instSpeed = scaledDist / Math.max(rawDt, 0.008);
+    // 加速（払い・跳ね）には素早く追従し、減速（止め・溜め）は滑らかに抑える
+    const speedTau = instSpeed > prev.smoothSpeed ? 0.048 : 0.082;
+    const speedAlpha = 1 - Math.exp(-rawDt / speedTau);
     const prevSpeed = prev.smoothSpeed;
     const smoothSpeed = lerp(prev.smoothSpeed, instSpeed, speedAlpha);
 
-    let turnBoost = prev.turnBoost * Math.exp(-rawDt / 0.11);
+    // 転折（折れ・曲がり）の抑え検知：方向変化が大きいほど自然に筆圧が乗る
+    let turnBoost = prev.turnBoost * Math.exp(-rawDt / 0.13);
     let prevUx = prev.prevUx;
     let prevUy = prev.prevUy;
     let hasDir = prev.hasDir;
-    if (dist * viewScale >= 2.6) {
+    if (scaledDist >= 2.2) {
       const ux = dxRaw / dist;
       const uy = dyRaw / dist;
       if (hasDir) {
         const dot = clamp(ux * prevUx + uy * prevUy, -1, 1);
-        if (dot < 0.78) {
-          const turnMag = clamp((0.78 - dot) / 0.98, 0, 1);
-          turnBoost = Math.max(turnBoost, turnMag * turnMag * 0.26);
+        if (dot < 0.82) {
+          const turnMag = clamp((0.82 - dot) / 1.02, 0, 1);
+          turnBoost = Math.max(turnBoost, Math.pow(turnMag, 1.5) * 0.30);
         }
       }
       prevUx = ux;
@@ -80,51 +86,64 @@ import { clamp, lerp } from './utils.js';
       hasDir = true;
     }
 
-    const speedFloor = isMouse ? 90 : 120;
-    const speedCeil = isMouse ? 1400 : 1850;
-    const pHigh = isMouse ? 0.86 : 0.80;
-    const pLow = isMouse ? 0.14 : 0.34;
+    // 実筆の運筆レンジ（通常120〜380px/s、速い払い450〜1100px/s）に適合させた動的レンジ
+    const speedFloor = isMouse ? 75 : 95;
+    const speedCeil = isMouse ? 1050 : 1250;
+    const pHigh = isMouse ? 0.88 : 0.84;
+    const pLow = isMouse ? 0.10 : 0.18;
     const sLin = clamp((smoothSpeed - speedFloor) / (speedCeil - speedFloor), 0, 1);
     const sCurve = sLin * sLin * (3 - 2 * sLin);
-    let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.96 : 1.00));
+    let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.90 : 0.94));
 
+    // 加減速による提按（減速＝押さえ込み／加速＝抜き上げ）
     const accel = (smoothSpeed - prevSpeed) / Math.max(rawDt, 0.012);
-    const accelBias = clamp(-accel / 12000, -0.06, 0.05);
+    const accelBias = clamp(-accel / 9500, -0.10, 0.08);
     targetP = clamp(targetP + accelBias + turnBoost, pLow, pHigh);
 
+    // 滞留（頓筆・止め）：ゆっくり留まるほど自然に筆腹が開く
     const heldSec = prev.startT != null ? Math.max(0, tSec - prev.startT) : 0;
-    const dwT = clamp((240 - smoothSpeed) / (240 - 70), 0, 1);
+    const dwT = clamp((230 - smoothSpeed) / (230 - 65), 0, 1);
     const dwellGate = dwT * dwT * (3 - 2 * dwT);
-    if (dwellGate > 0 && heldSec > 0.05) {
-      const dwellBoost = clamp((heldSec - 0.05) / 0.26, 0, 1);
-      const dwellTarget = lerp(0.60, isMouse ? 0.86 : 0.80, dwellBoost);
+    if (dwellGate > 0 && heldSec > 0.045) {
+      const dwellBoost = clamp((heldSec - 0.045) / 0.24, 0, 1);
+      const dwellTarget = lerp(0.56, pHigh, dwellBoost);
       targetP = lerp(targetP, Math.max(targetP, dwellTarget), dwellGate);
     }
 
-    const entryP = isMouse ? 0.50 : 0.48;
-    if (heldSec < 0.085) {
-      const entryEase = heldSec / 0.085;
-      targetP = lerp(entryP, targetP, entryEase * entryEase * (3 - 2 * entryEase));
+    // 起筆（入り）：軽く入ってから滑らかに広がる（打ち込みの団子化を防ぐ）
+    const entryP = isMouse ? 0.26 : 0.28;
+    if (heldSec < 0.11 || strokeLen < 12) {
+      const timeEase = clamp(heldSec / 0.11, 0, 1);
+      const lenEase = clamp(strokeLen / 12, 0, 1);
+      const entryEase = Math.max(timeEase * timeEase, lenEase * 0.85);
+      const eSmooth = entryEase * entryEase * (3 - 2 * entryEase);
+      targetP = lerp(entryP, targetP, eSmooth);
     }
 
-    const pTau = targetP < prev.smoothP
-      ? (isMouse ? 0.036 : 0.072)
-      : (isMouse ? 0.080 : 0.085);
+    // 非対称時定数：抜き（圧を下げる）は素早く、押し込み（圧を上げる）は粘り強く
+    const isReleasing = targetP < prev.smoothP;
+    const pTau = isReleasing
+      ? (isMouse ? 0.028 : 0.042)
+      : (isMouse ? 0.072 : 0.076);
     const alpha = 1 - Math.exp(-rawDt / pTau);
     const smoothP = lerp(prev.smoothP, targetP, alpha);
-    // 2段目の平滑化 + 変化率制限で階段状・ギザギザを抑える
+
+    // 2段目の平滑化 + 非対称変化率制限（ギザギザを抑えつつ払いのキレを出す）
     const prevOut = prev.pressure != null ? prev.pressure : prev.smoothP;
-    const alpha2 = 1 - Math.exp(-rawDt / 0.030);
+    const outTau = isReleasing ? 0.020 : 0.030;
+    const alpha2 = 1 - Math.exp(-rawDt / outTau);
     let out = lerp(prevOut, smoothP, alpha2);
-    const maxStep = 2.2 * Math.max(rawDt, 0.008);
-    out = prevOut + clamp(out - prevOut, -maxStep, maxStep);
+    const dtSafe = Math.max(rawDt, 0.008);
+    const maxUp = 2.0 * dtSafe;
+    const maxDown = 3.2 * dtSafe;
+    out = prevOut + clamp(out - prevOut, -maxDown, maxUp);
     const pressure = clamp(out, pLow, pHigh);
 
     return {
       pressure,
       next: {
         lastX: x, lastY: y, lastT: tSec, startT: prev.startT,
-        smoothP, pressure, smoothSpeed, prevSpeed, prevUx, prevUy, hasDir, turnBoost
+        smoothP, pressure, smoothSpeed, prevSpeed, prevUx, prevUy, hasDir, turnBoost, strokeLen
       }
     };
   }
