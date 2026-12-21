@@ -2767,7 +2767,7 @@
   function updateColorHeader(hex, nameOverride) {
     const meta = getColorMeta(hex);
     if (el.colorPopPreview) el.colorPopPreview.style.background = hex;
-    if (el.colorPopName) el.colorPopName.textContent = nameOverride || meta.name;
+    if (el.colorPopName) el.colorPopName.textContent = window.BOKUSEKI_I18N_HELPER.colorName(currentLang, nameOverride || meta.name);
     if (el.colorPopHex) el.colorPopHex.textContent = hex.toUpperCase();
   }
 

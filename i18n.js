@@ -350,9 +350,19 @@
     return msg;
   }
 
+  const COLOR_NAME_MAP = {
+    en: { '油煙': 'Soot Black', '青墨': 'Blue-Black Ink', '朱墨': 'Vermilion Ink', '黄土': 'Yellow Ochre', '藍': 'Indigo', '緑青': 'Malachite Green', '代赭': 'Red Ochre', '胡粉': 'Gofun White', '自由色': 'Custom' },
+    'zh-Hant': { '自由色': '自訂色' },
+    'zh-Hans': { '自由色': '自定义色' }
+  };
+  function colorName(lang, name) {
+    const m = COLOR_NAME_MAP[lang];
+    return (m && m[name]) || name;
+  }
+
   global.BOKUSEKI_I18N = I18N;
   global.BOKUSEKI_TOAST_MAP = TOAST_MAP;
-  global.BOKUSEKI_I18N_HELPER = { t, translateToast };
+  global.BOKUSEKI_I18N_HELPER = { t, translateToast, colorName };
 })(window);
 
 // UI 4言語（ja / en / zh-Hant / zh-Hans）DOM適用
@@ -522,7 +532,7 @@
     document.querySelectorAll('.swatch').forEach(btn => {
       const idx = parseInt(btn.dataset.idx, 10);
       if (!isNaN(idx) && COLORS[idx]) {
-        btn.title = t('swatchTip', { name: COLORS[idx].name });
+        btn.title = t('swatchTip', { name: window.BOKUSEKI_I18N_HELPER.colorName(currentLang, COLORS[idx].name) });
       }
     });
     if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
