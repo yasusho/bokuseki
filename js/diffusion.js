@@ -368,7 +368,7 @@ function createWetDiffusionEngine(deps) {
         lCtx.save();
         lCtx.imageSmoothingEnabled = true;
         if ('imageSmoothingQuality' in lCtx) lCtx.imageSmoothingQuality = 'high';
-        lCtx.globalCompositeOperation = (job.useLight || job.bgPix) ? 'source-over' : 'multiply';
+        lCtx.globalCompositeOperation = 'source-over';
         lCtx.globalAlpha = 1.0;
         lCtx.drawImage(job.outC, 0, 0, gw, gh, job.sx, job.sy, job.bw, job.bh);
         lCtx.restore();

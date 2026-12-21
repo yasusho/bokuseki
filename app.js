@@ -4159,8 +4159,16 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (autosaveTimer) clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
       if (typeof drawing !== 'undefined' && drawing) { scheduleAutosave(); return; }
-      saveWorkspaceNow();
-    }, 900);
+      const run = () => {
+        if (typeof drawing !== 'undefined' && drawing) { scheduleAutosave(); return; }
+        saveWorkspaceNow();
+      };
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(run, { timeout: 2000 });
+      } else {
+        run();
+      }
+    }, 1600);
   };
   window.addEventListener('pointerup', scheduleAutosave);
 

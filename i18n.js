@@ -87,7 +87,10 @@
       layerColorCustom: '自由色',
       layerColorChangeTip: 'このレイヤーの色を変更',
       sealColorChangeTip: '落款の色を変更',
-      sealGlyph: '印'
+      sealGlyph: '印',
+      brushRackHint: 'ダブルクリックで名前変更',
+      updateToastMsg: '新しい版があります',
+      btnUpdateReload: '再読み込み'
     },
     en: {
       docTitle: 'bokuseki',
@@ -175,7 +178,10 @@
       layerColorCustom: 'Custom',
       layerColorChangeTip: 'Change this layer color',
       sealColorChangeTip: 'Change seal color',
-      sealGlyph: '印'
+      sealGlyph: '印',
+      brushRackHint: 'Double-click to rename',
+      updateToastMsg: 'Update available',
+      btnUpdateReload: 'Reload'
     },
     'zh-Hant': {
       docTitle: 'bokuseki',
@@ -263,7 +269,10 @@
       layerColorCustom: '自訂色',
       layerColorChangeTip: '變更此圖層顏色',
       sealColorChangeTip: '變更落款顏色',
-      sealGlyph: '印'
+      sealGlyph: '印',
+      brushRackHint: '雙擊以重新命名',
+      updateToastMsg: '有新版本可用',
+      btnUpdateReload: '重新載入'
     },
     'zh-Hans': {
       docTitle: 'bokuseki',
@@ -351,7 +360,10 @@
       layerColorCustom: '自定义',
       layerColorChangeTip: '更改此图层颜色',
       sealColorChangeTip: '更改落款颜色',
-      sealGlyph: '印'
+      sealGlyph: '印',
+      brushRackHint: '双击以重命名',
+      updateToastMsg: '有新版本可用',
+      btnUpdateReload: '重新加载'
     }
   };
 

@@ -1,5 +1,5 @@
 // bokuseki Service Worker (Network-First + 安全な手動更新)
-const CACHE_NAME = 'bokuseki-v1';
+const CACHE_NAME = 'bokuseki-v2';
 
 self.addEventListener('install', (event) => {
   // 既に旧コントローラーが動いている間は待機し、アプリ側の再読み込みボタンで切り替える

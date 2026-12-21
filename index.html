@@ -313,7 +313,7 @@
     <div class="brush-rack-head">
       <div id="brushRackGrid" class="brush-rack-grid" aria-label="筆枠（ダブルクリックで名前変更）"></div>
       <div class="brush-rack-toolbar">
-        <span class="brush-rack-hint">ダブルクリックで名前変更</span>
+        <span class="brush-rack-hint" data-i18n="brushRackHint">ダブルクリックで名前変更</span>
         <div class="brush-rack-utils">
           <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定で筆枠を追加（最大8枠）" aria-label="筆枠を追加">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/add.svg');"></span>
@@ -708,8 +708,8 @@
   </div>
   <div id="toast" class="toast"></div>
   <div id="updateToast" class="update-toast" role="status" aria-live="polite">
-    <span id="updateToastMsg">新しい版があります</span>
-    <button id="btnUpdateReload" class="update-toast-btn" type="button">再読み込み</button>
+    <span id="updateToastMsg" data-i18n="updateToastMsg">新しい版があります</span>
+    <button id="btnUpdateReload" class="update-toast-btn" type="button" data-i18n="btnUpdateReload">再読み込み</button>
     <button id="btnUpdateDismiss" class="update-toast-close" type="button" aria-label="閉じる">×</button>
   </div>
 
