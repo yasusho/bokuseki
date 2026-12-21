@@ -450,6 +450,10 @@ html, body {
   border-color: #2f6c82;
   color: #ffffff;
 }
+#toolWaterBrush:not(.active) .ico-mask,
+.water-btn:not(.active) .ico-mask {
+  color: #46869D;
+}
 #toolWaterBrush.active path:last-child {
   fill: #bfe6f2;
   fill-opacity: 0.92;
