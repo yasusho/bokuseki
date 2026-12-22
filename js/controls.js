@@ -1288,14 +1288,9 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
             }
     };
 
-    // 名前付き設定スロット（常用 / 仮名用 / 試し読み）
+    // 設定スロット（初期は空・自由に追加／名前変更／削除）
     const ENV_SLOTS_KEY = 'bokuseki_env_slots_v1';
     const ENV_SLOTS_ACTIVE_KEY = 'bokuseki_env_slot_active_v1';
-    const DEFAULT_ENV_SLOTS = [
-      { id: 'slot_1', name: '常用', data: null },
-      { id: 'slot_2', name: '仮名用', data: null },
-      { id: 'slot_3', name: '試し読み', data: null }
-    ];
     const captureEnvSnapshot = () => ({
       app: 'bokuseki',
       version: 2,
@@ -1351,16 +1346,18 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const raw = localStorage.getItem(ENV_SLOTS_KEY);
         if (raw) {
           const arr = JSON.parse(raw);
-          if (Array.isArray(arr) && arr.length === 3) {
-            return arr.map((it, idx) => ({
-              id: (it && it.id) ? String(it.id) : DEFAULT_ENV_SLOTS[idx].id,
-              name: (it && typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 14) : DEFAULT_ENV_SLOTS[idx].name,
-              data: (it && it.data && typeof it.data === 'object') ? it.data : null
-            }));
+          if (Array.isArray(arr)) {
+            return arr
+              .filter(it => it && typeof it === 'object' && it.data && typeof it.data === 'object')
+              .map((it, idx) => ({
+                id: it.id ? String(it.id) : `slot_${Date.now()}_${idx}`,
+                name: (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 14) : `設定 ${idx + 1}`,
+                data: it.data
+              }));
           }
         }
       } catch (_) {}
-      return DEFAULT_ENV_SLOTS.map(s => ({ ...s }));
+      return [];
     };
     const saveEnvSlots = (slots) => {
       try { localStorage.setItem(ENV_SLOTS_KEY, JSON.stringify(slots)); } catch (_) {}
@@ -1373,6 +1370,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       try { localStorage.setItem(ENV_SLOTS_ACTIVE_KEY, activeEnvSlotId); } catch (_) {}
     };
     const envSlotsListEl = document.getElementById('envSlotsList');
+    const btnAddEnvSlotEl = document.getElementById('btnAddEnvSlot');
     const renderEnvSlots = () => {
       if (!envSlotsListEl) return;
       const slots = loadEnvSlots();
@@ -1380,7 +1378,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       slots.forEach((slot) => {
         const row = document.createElement('div');
         row.className = 'env-slot-row'
-          + (slot.data ? '' : ' is-empty')
           + (slot.id === activeEnvSlotId && slot.data ? ' is-active' : '');
 
         const nameEl = document.createElement('span');
@@ -1430,8 +1427,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         loadBtn.type = 'button';
         loadBtn.className = 'env-slot-btn';
         loadBtn.textContent = '呼出';
-        loadBtn.disabled = !slot.data;
-        loadBtn.title = slot.data ? `「${slot.name}」の設定を呼び出す` : 'まだ保存されていません';
+        loadBtn.title = `「${slot.name}」の設定を呼び出す`;
         loadBtn.onclick = () => {
           if (!slot.data) return;
           applyImportedPreset(slot.data, {
@@ -1446,8 +1442,8 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const saveBtn = document.createElement('button');
         saveBtn.type = 'button';
         saveBtn.className = 'env-slot-btn';
-        saveBtn.textContent = '保存';
-        saveBtn.title = `現在の設定を「${slot.name}」に保存`;
+        saveBtn.textContent = '上書';
+        saveBtn.title = `現在の設定で「${slot.name}」を上書き保存`;
         saveBtn.onclick = () => {
           const cur = loadEnvSlots();
           const target = cur.find(s => s.id === slot.id);
@@ -1456,34 +1452,41 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
           saveEnvSlots(cur);
           setActiveEnvSlot(slot.id);
           renderEnvSlots();
-          showToast(`「${slot.name}」に現在の設定を保存しました`);
+          showToast(`「${slot.name}」を上書き保存しました`);
         };
         row.appendChild(saveBtn);
 
-        if (slot.data) {
-          const clearBtn = document.createElement('button');
-          clearBtn.type = 'button';
-          clearBtn.className = 'env-slot-btn is-clear';
-          clearBtn.textContent = '×';
-          clearBtn.title = `「${slot.name}」の保存内容を消去`;
-          clearBtn.setAttribute('aria-label', `${slot.name}を消去`);
-          clearBtn.onclick = (ev) => {
-            ev.stopPropagation();
-            const cur = loadEnvSlots();
-            const target = cur.find(s => s.id === slot.id);
-            if (!target) return;
-            target.data = null;
-            saveEnvSlots(cur);
-            if (activeEnvSlotId === slot.id) setActiveEnvSlot('');
-            renderEnvSlots();
-            showToast(`「${slot.name}」を空に戻しました`);
-          };
-          row.appendChild(clearBtn);
-        }
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'env-slot-btn is-clear';
+        delBtn.textContent = '×';
+        delBtn.title = `「${slot.name}」を削除`;
+        delBtn.setAttribute('aria-label', `${slot.name}を削除`);
+        delBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          const next = loadEnvSlots().filter(s => s.id !== slot.id);
+          saveEnvSlots(next);
+          if (activeEnvSlotId === slot.id) setActiveEnvSlot('');
+          renderEnvSlots();
+          showToast(`「${slot.name}」を削除しました`);
+        };
+        row.appendChild(delBtn);
 
         envSlotsListEl.appendChild(row);
       });
     };
+    if (btnAddEnvSlotEl) {
+      btnAddEnvSlotEl.onclick = () => {
+        const cur = loadEnvSlots();
+        const name = `設定 ${cur.length + 1}`;
+        const id = `slot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        cur.push({ id, name, data: captureEnvSnapshot() });
+        saveEnvSlots(cur);
+        setActiveEnvSlot(id);
+        renderEnvSlots();
+        showToast(`「${name}」を追加しました（ダブルクリックで名前変更）`);
+      };
+    }
     renderEnvSlots();
 
     const openPresetImportModal = (data) => {
