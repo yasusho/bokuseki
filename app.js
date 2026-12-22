@@ -5235,6 +5235,154 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   };
   setTimeout(tryRestoreAutosave, 120);
 
+  // リロード時の設定揮発防止（筆・墨・水量・落款などの現在設定を localStorage に軽量保存）
+  const SESSION_PREFS_KEY = 'bokuseki_session_prefs_v1';
+  let sessionPrefsTimer = null;
+  const saveSessionPrefsNow = () => {
+    if (sessionPrefsTimer) {
+      clearTimeout(sessionPrefsTimer);
+      sessionPrefsTimer = null;
+    }
+    try {
+      const prefs = {
+        brushSize: state.brushSize,
+        inkDensity: state.inkDensity,
+        waterAmount: state.waterAmount,
+        infiniteInk: !!state.infiniteInk,
+        metallic: !!state.metallic,
+        hairSoftness: state.hairSoftness,
+        tipLengthRatio: state.tipLengthRatio,
+        tipLength: state.tipLength,
+        splitStrength: state.splitStrength,
+        sheenStrength: state.sheenStrength,
+        inkCapacity: state.inkCapacity,
+        dryStrength: state.dryStrength,
+        splatterStrength: state.splatterStrength,
+        smoothLevel: state.smoothLevel,
+        tiltSens: state.tiltSens,
+        twistSens: state.twistSens,
+        entryStyle: state.entryStyle,
+        curvePreset: state.curvePreset,
+        pressureCurve: Array.isArray(state.pressureCurve)
+          ? state.pressureCurve.map(pt => ({ x: Number(pt.x), y: Number(pt.y) }))
+          : undefined,
+        sealText: state.sealText,
+        sealShape: state.sealShape,
+        sealStyle: state.sealStyle,
+        sealSize: state.sealSize,
+        sealChip: state.sealChip,
+        showBrush3D: !!state.showBrush3D
+      };
+      localStorage.setItem(SESSION_PREFS_KEY, JSON.stringify(prefs));
+    } catch (_) {}
+  };
+  const scheduleSessionPrefsSave = () => {
+    if (sessionPrefsTimer) clearTimeout(sessionPrefsTimer);
+    sessionPrefsTimer = setTimeout(saveSessionPrefsNow, 220);
+  };
+  const loadSessionPrefs = () => {
+    // 共有URLハッシュ（#brush=）が開かれている場合は URL 側の設定を優先
+    if (location.hash && location.hash.startsWith('#brush=')) return;
+    try {
+      const raw = localStorage.getItem(SESSION_PREFS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (!p || typeof p !== 'object') return;
+      if (Number.isFinite(p.brushSize)) {
+        state.brushSize = clamp(p.brushSize, 6, 240);
+        if (el.brushSize) el.brushSize.value = String(state.brushSize);
+      }
+      if (Number.isFinite(p.inkDensity)) {
+        state.inkDensity = clamp(p.inkDensity, 0.1, 1);
+        if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+        if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
+      }
+      if (Number.isFinite(p.waterAmount)) {
+        state.waterAmount = clamp(p.waterAmount, 0, 1.5);
+        if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+        if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
+      }
+      if (typeof p.infiniteInk === 'boolean') {
+        state.infiniteInk = p.infiniteInk;
+        if (el.infiniteInk) el.infiniteInk.checked = state.infiniteInk;
+      }
+      if (typeof p.metallic === 'boolean') {
+        state.metallic = p.metallic;
+        if (el.metallicToggle) el.metallicToggle.checked = state.metallic;
+      }
+      if (Number.isFinite(p.hairSoftness)) {
+        state.hairSoftness = clamp(p.hairSoftness, 0, 1);
+        if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
+      }
+      if (Number.isFinite(p.tipLengthRatio)) {
+        state.tipLengthRatio = clamp(p.tipLengthRatio, 0, 1);
+        state.tipLength = p.tipLength || (state.tipLengthRatio < 0.34 ? 'short' : state.tipLengthRatio < 0.67 ? 'medium' : 'long');
+        if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
+      }
+      if (Number.isFinite(p.splitStrength)) {
+        state.splitStrength = clamp(p.splitStrength, 0, 1);
+        if (el.splitSlider) el.splitSlider.value = String(Math.round(state.splitStrength * 100));
+        if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';
+      }
+      if (Number.isFinite(p.sheenStrength)) {
+        state.sheenStrength = clamp(p.sheenStrength, 0, 1);
+        if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
+        if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
+      }
+      if (Number.isFinite(p.inkCapacity)) {
+        state.inkCapacity = clamp(p.inkCapacity, 0.2, 3);
+        if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
+        if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
+      }
+      if (Number.isFinite(p.dryStrength)) {
+        state.dryStrength = clamp(p.dryStrength, 0, 1);
+        if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
+        if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
+      }
+      if (Number.isFinite(p.splatterStrength)) {
+        state.splatterStrength = clamp(p.splatterStrength, 0, 1);
+        if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
+        if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
+      }
+      if (Number.isFinite(p.smoothLevel)) state.smoothLevel = clamp(p.smoothLevel, 0, 1);
+      if (Number.isFinite(p.tiltSens)) state.tiltSens = clamp(p.tiltSens, 0, 2);
+      if (Number.isFinite(p.twistSens)) state.twistSens = clamp(p.twistSens, 0, 2);
+      if (typeof p.entryStyle === 'string') state.entryStyle = p.entryStyle;
+      if (typeof p.curvePreset === 'string') state.curvePreset = p.curvePreset;
+      if (Array.isArray(p.pressureCurve) && p.pressureCurve.length >= 2) {
+        state.pressureCurve = p.pressureCurve
+          .filter(pt => pt && Number.isFinite(pt.x) && Number.isFinite(pt.y))
+          .map(pt => ({ x: clamp(pt.x, 0, 1), y: clamp(pt.y, 0, 1) }));
+      }
+      if (typeof p.sealText === 'string') { state.sealText = p.sealText.slice(0, 4); if (el.sealText) el.sealText.value = state.sealText; }
+      if (p.sealShape === 'square' || p.sealShape === 'circle') { state.sealShape = p.sealShape; if (el.sealShape) el.sealShape.value = state.sealShape; }
+      if (p.sealStyle === 'hakubun' || p.sealStyle === 'shubun') { state.sealStyle = p.sealStyle; if (el.sealStyle) el.sealStyle.value = state.sealStyle; }
+      if (Number.isFinite(p.sealSize)) {
+        state.sealSize = clamp(Math.round(p.sealSize), 36, 240);
+        if (el.sealSize) el.sealSize.value = String(state.sealSize);
+        if (el.sealSizeVal) el.sealSizeVal.textContent = state.sealSize + 'px';
+      }
+      if (Number.isFinite(p.sealChip)) {
+        state.sealChip = clamp(p.sealChip, 0, 1);
+        if (el.sealChip) el.sealChip.value = String(Math.round(state.sealChip * 100));
+        if (el.sealChipVal) el.sealChipVal.textContent = Math.round(state.sealChip * 100) + '%';
+      }
+      if (typeof p.showBrush3D === 'boolean') state.showBrush3D = p.showBrush3D;
+
+      updateBrushSizeDot();
+      updateInkUI();
+      drawPressureCurve();
+      renderBrush3D();
+      bus.emit('prefs:restored');
+    } catch (_) {}
+  };
+  bus.on('brush:changed', scheduleSessionPrefsSave);
+  window.addEventListener('pointerup', scheduleSessionPrefsSave);
+  window.addEventListener('change', scheduleSessionPrefsSave);
+  window.addEventListener('input', scheduleSessionPrefsSave);
+  window.addEventListener('beforeunload', saveSessionPrefsNow);
+  setTimeout(loadSessionPrefs, 60);
+
   // Paper bleed (absorbency) slider & quick chips
   const paperBleedSliderEl = el.paperBleedSlider;
   if (paperBleedSliderEl) {
