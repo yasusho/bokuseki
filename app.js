@@ -942,6 +942,21 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     return c;
   }
 
+  function releaseCanvas(c) {
+    if (!c) return;
+    c.width = 0;
+    c.height = 0;
+  }
+
+  function releaseHistoryEntry(entry) {
+    if (!entry) return;
+    if (entry.kind === 'layer') {
+      releaseCanvas(entry.canvas);
+    } else if (Array.isArray(entry.layers)) {
+      for (let i = 0; i < entry.layers.length; i++) releaseCanvas(entry.layers[i].canvas);
+    }
+  }
+
   // Memory-efficient history: store single layer canvas when only drawing/erasing, full snapshot only on structural ops
   function createFullSnapshot() {
     return {
@@ -957,7 +972,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         visible: l.visible,
         opacity: l.opacity,
         blend: l.blend,
-        canvas: cloneCanvas(l.canvas),
+        canvas: l.hasInk ? cloneCanvas(l.canvas) : null,
         vectorStrokes: (l.vectorStrokes || []).slice(),
         paletteColor: l.paletteColor || null,
         paletteIdx: l.isSeal ? null : (l.paletteIdx != null ? l.paletteIdx : 0),
@@ -973,7 +988,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       layerId: layer.id,
       sheetW: state.sheetW,
       sheetH: state.sheetH,
-      canvas: cloneCanvas(layer.canvas),
+      canvas: layer.hasInk ? cloneCanvas(layer.canvas) : null,
+      hasInk: !!layer.hasInk,
       vectorStrokes: (layer.vectorStrokes || []).slice()
     };
   }
@@ -988,7 +1004,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         target.canvas.height = state.sheetH;
       }
       target.ctx.clearRect(0, 0, target.canvas.width, target.canvas.height);
-      target.ctx.drawImage(entry.canvas, 0, 0, target.canvas.width, target.canvas.height);
+      if (entry.canvas) {
+        target.ctx.drawImage(entry.canvas, 0, 0, target.canvas.width, target.canvas.height);
+      }
+      target.hasInk = entry.hasInk != null ? !!entry.hasInk : !!entry.canvas;
       target.vectorStrokes = (entry.vectorStrokes || []).slice();
       if (entry.paletteColor) target.paletteColor = entry.paletteColor;
       if (entry.paletteIdx != null) target.paletteIdx = entry.paletteIdx;
@@ -1005,7 +1024,14 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     state.activeLayerId = entry.activeLayerId;
     updateOrientIcon();
     state.layers = entry.layers.map(s => {
-      const c = cloneCanvas(s.canvas);
+      let c;
+      if (s.canvas) {
+        c = cloneCanvas(s.canvas);
+      } else {
+        c = document.createElement('canvas');
+        c.width = entry.sheetW;
+        c.height = entry.sheetH;
+      }
       return {
         id: s.id,
         name: s.name,
@@ -1022,7 +1048,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       };
     });
     buildBrushTipAtlas(state.color);
-  renderPaper();
+    renderPaper();
     fitCanvas();
     renderLayerList();
     compositeDisplay(false);
@@ -1033,8 +1059,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const active = getActiveLayer();
     const entry = (!full && active) ? createLayerSnapshot(active) : createFullSnapshot();
     state.history.push(entry);
-    if (state.history.length > state.maxHistory) {
-      state.history.shift();
+    while (state.history.length > state.maxHistory) {
+      releaseHistoryEntry(state.history.shift());
+    }
+    for (let i = 0; i < state.redoStack.length; i++) {
+      releaseHistoryEntry(state.redoStack[i]);
     }
     state.redoStack.length = 0;
     updateHistoryUI();
