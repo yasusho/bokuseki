@@ -265,8 +265,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     _metallicPatCache.set(key, pat);
     return pat;
   }
-  const strokeMaskCanvas = document.createElement('canvas');
-  const strokeMaskCtx = strokeMaskCanvas.getContext('2d');
   const strokeCrossCanvas = document.createElement('canvas');
   const strokeCrossCtx = strokeCrossCanvas.getContext('2d');
   const baseCompCanvas = document.createElement('canvas');
@@ -320,10 +318,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (strokeCompCanvas.width !== state.sheetW || strokeCompCanvas.height !== state.sheetH) {
       strokeCompCanvas.width = state.sheetW;
       strokeCompCanvas.height = state.sheetH;
-    }
-    if (strokeMaskCanvas.width !== state.sheetW || strokeMaskCanvas.height !== state.sheetH) {
-      strokeMaskCanvas.width = state.sheetW;
-      strokeMaskCanvas.height = state.sheetH;
     }
     if (strokeCrossCanvas.width !== state.sheetW || strokeCrossCanvas.height !== state.sheetH) {
       strokeCrossCanvas.width = state.sheetW;
@@ -410,25 +404,31 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   // 滲みバッファから主線領域(strokeMaskCanvas)を完全くり抜き(destination-out)してから主線を重ねる
   // → 淡墨・薄墨でも水量を増やして線の芯が濃くなることは数学的にゼロになる
-  function composeActiveStrokeBuffer() {
+  function composeActiveStrokeBuffer(dirtyRect = null) {
     const { strokeAlpha, bleedRelAlpha } = getStrokeCompositeAlphas();
+    const cw = strokeCompCanvas.width;
+    const ch = strokeCompCanvas.height;
+    const sx = dirtyRect ? dirtyRect.sx : 0;
+    const sy = dirtyRect ? dirtyRect.sy : 0;
+    const sw = dirtyRect ? dirtyRect.sw : cw;
+    const sh = dirtyRect ? dirtyRect.sh : ch;
     strokeCompCtx.save();
     strokeCompCtx.setTransform(1, 0, 0, 1, 0, 0);
-    strokeCompCtx.clearRect(0, 0, strokeCompCanvas.width, strokeCompCanvas.height);
+    strokeCompCtx.clearRect(sx, sy, sw, sh);
 
     if (bleedRelAlpha > 0.001) {
       strokeCompCtx.globalCompositeOperation = 'source-over';
       strokeCompCtx.globalAlpha = bleedRelAlpha;
-      strokeCompCtx.drawImage(bleedCanvas, 0, 0);
+      strokeCompCtx.drawImage(bleedCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
       // 粗い楕円マスクではなく実ストロークのアルファでくり抜き、輪郭の白フチを防ぐ
       strokeCompCtx.globalCompositeOperation = 'destination-out';
       strokeCompCtx.globalAlpha = 1.0;
-      strokeCompCtx.drawImage(strokeCanvas, 0, 0);
+      strokeCompCtx.drawImage(strokeCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
     }
 
     strokeCompCtx.globalCompositeOperation = 'source-over';
     strokeCompCtx.globalAlpha = 1.0;
-    strokeCompCtx.drawImage(strokeCanvas, 0, 0);
+    strokeCompCtx.drawImage(strokeCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
 
     // 同一ストローク内の自己交差をBeer-Lambert則（二重減衰なし）で自然に重ねて濃くする
     // 例: 淡墨(0.24)→交差部で実効約0.42、中墨(0.62)→約0.85、濃墨は過度なベタ黒化を抑えて重みを出す
@@ -440,7 +440,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (strokeHasCross) {
       strokeCompCtx.globalCompositeOperation = lightInk ? 'source-over' : 'multiply';
       strokeCompCtx.globalAlpha = crossAlpha;
-      strokeCompCtx.drawImage(strokeCrossCanvas, 0, 0);
+      strokeCompCtx.drawImage(strokeCrossCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
     }
 
     // ストローク一括の「つややかな墨（油煙墨のしっとりした濡れ照り）」＆「金彩・銀彩（金泥・銀泥の落ち着いた粒子光沢）」
@@ -466,7 +466,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
             strokeCompCtx.globalCompositeOperation = 'source-atop';
             strokeCompCtx.globalAlpha = clamp(0.76 + sheenG * 0.20, 0.76, 0.96);
             strokeCompCtx.fillStyle = pat;
-            strokeCompCtx.fillRect(0, 0, w, h);
+            strokeCompCtx.fillRect(sx, sy, sw, sh);
           }
 
           // ストローク中はフルサイズsheenBufの多重描画を省いて60fpsを保ち、確定時に高品質エッジハイライトを掛ける
@@ -499,7 +499,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           strokeCompCtx.globalCompositeOperation = 'source-atop';
           strokeCompCtx.globalAlpha = clamp(effGloss * 0.22, 0, 0.22);
           strokeCompCtx.fillStyle = state.color;
-          strokeCompCtx.fillRect(0, 0, w, h);
+          strokeCompCtx.fillRect(sx, sy, sw, sh);
 
           if (!drawing) {
             if (sheenBufCanvas.width !== w || sheenBufCanvas.height !== h) {
@@ -558,14 +558,24 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       });
       baseCompDirty = false;
     }
-    displayCtx.drawImage(baseCompCanvas, 0, 0);
+    const dirtyRect = includeActiveStroke ? getActiveStrokeDirtyRect() : null;
+    if (!needRebuildBase && !displayFullRedrawNeeded && dirtyRect) {
+      displayCtx.drawImage(baseCompCanvas, dirtyRect.sx, dirtyRect.sy, dirtyRect.sw, dirtyRect.sh, dirtyRect.sx, dirtyRect.sy, dirtyRect.sw, dirtyRect.sh);
+    } else {
+      displayCtx.drawImage(baseCompCanvas, 0, 0);
+      displayFullRedrawNeeded = false;
+    }
 
     if (includeActiveStroke) {
       const useLightBleed = isOpaqueLightColor(state.color, compPaper.dark);
-      const strokeAlpha = composeActiveStrokeBuffer();
+      const strokeAlpha = composeActiveStrokeBuffer(dirtyRect);
       displayCtx.globalCompositeOperation = useLightBleed ? 'source-over' : 'multiply';
       displayCtx.globalAlpha = strokeAlpha;
-      displayCtx.drawImage(strokeCompCanvas, 0, 0);
+      if (dirtyRect) {
+        displayCtx.drawImage(strokeCompCanvas, dirtyRect.sx, dirtyRect.sy, dirtyRect.sw, dirtyRect.sh, dirtyRect.sx, dirtyRect.sy, dirtyRect.sw, dirtyRect.sh);
+      } else {
+        displayCtx.drawImage(strokeCompCanvas, 0, 0);
+      }
     }
     displayCtx.globalCompositeOperation = 'source-over';
     displayCtx.globalAlpha = 1.0;
@@ -1575,6 +1585,73 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   let isSpaceDown = false;
   let isPanning = false;
   let isPinching = false;
+  let displayFullRedrawNeeded = true;
+  const strokeCache = {
+    canvasRect: null,
+    stageRect: null,
+    paperAbsorb: null,
+    bleedTick: 0,
+    dirtyMinX: Infinity,
+    dirtyMinY: Infinity,
+    dirtyMaxX: -Infinity,
+    dirtyMaxY: -Infinity,
+  };
+  function invalidateStrokeRects() {
+    strokeCache.canvasRect = null;
+    strokeCache.stageRect = null;
+  }
+  function resetActiveStrokeCaches() {
+    invalidateStrokeRects();
+    strokeCache.paperAbsorb = null;
+    strokeCache.bleedTick = 0;
+    strokeCache.dirtyMinX = Infinity;
+    strokeCache.dirtyMinY = Infinity;
+    strokeCache.dirtyMaxX = -Infinity;
+    strokeCache.dirtyMaxY = -Infinity;
+  }
+  function expandActiveStrokeDirtyRect(x, y, pad = 0) {
+    const p = pad > 0 ? pad : 0;
+    if (x - p < strokeCache.dirtyMinX) strokeCache.dirtyMinX = x - p;
+    if (x + p > strokeCache.dirtyMaxX) strokeCache.dirtyMaxX = x + p;
+    if (y - p < strokeCache.dirtyMinY) strokeCache.dirtyMinY = y - p;
+    if (y + p > strokeCache.dirtyMaxY) strokeCache.dirtyMaxY = y + p;
+  }
+  function getActiveStrokeDirtyRect() {
+    if (!Number.isFinite(strokeCache.dirtyMinX) || !strokeCompCanvas) return null;
+    const cw = strokeCompCanvas.width;
+    const ch = strokeCompCanvas.height;
+    if (cw <= 0 || ch <= 0) return null;
+    const pad = 16;
+    const sx = Math.max(0, Math.floor(strokeCache.dirtyMinX - pad));
+    const sy = Math.max(0, Math.floor(strokeCache.dirtyMinY - pad));
+    const ex = Math.min(cw, Math.ceil(strokeCache.dirtyMaxX + pad));
+    const ey = Math.min(ch, Math.ceil(strokeCache.dirtyMaxY + pad));
+    const sw = ex - sx;
+    const sh = ey - sy;
+    if (sw <= 0 || sh <= 0 || sw * sh >= cw * ch * 0.5) return null;
+    return { sx, sy, sw, sh };
+  }
+  const _softDotCache = new Map();
+  function getSoftDotSprite(color, midStop) {
+    const key = `${color}|${midStop}`;
+    let c = _softDotCache.get(key);
+    if (c) return c;
+    if (_softDotCache.size > 24) _softDotCache.clear();
+    const size = 128;
+    const half = size * 0.5;
+    c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(half, half, 0, half, half, half);
+    g.addColorStop(0, color);
+    g.addColorStop(midStop, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    _softDotCache.set(key, c);
+    return c;
+  }
 
   function clampPan(px, py, z) {
     const rect = el.stage ? el.stage.getBoundingClientRect() : { width: 800, height: 600 };
@@ -1610,11 +1687,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const moved = Math.abs(state.panX) > 2 || Math.abs(state.panY) > 2;
       zPill.classList.toggle('active-zoom', Math.abs(z - 1.0) > 0.005 || moved);
     }
+    invalidateStrokeRects();
   }
 
   function renderDisplayBacking(z = state.zoom, force = false) {
     if (!force && (isPinching || isPanning || (typeof drawing !== 'undefined' && drawing))) return;
-    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    const dpr = clamp(window.devicePixelRatio || 1, 1, 1.5);
     // 段階的な解像度バケットにして頻繁なキャンバス再確保・チラつきを防ぐ
     const rawScale = clamp(z, 1.0, 4.0);
     const resScale = rawScale <= 1.25 ? 1.0 : rawScale <= 2.0 ? 1.75 : rawScale <= 3.0 ? 2.5 : 3.5;
@@ -1630,9 +1708,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.displayCanvas.width !== bufW || el.displayCanvas.height !== bufH) {
       el.displayCanvas.width = bufW;
       el.displayCanvas.height = bufH;
+      displayFullRedrawNeeded = true;
     }
     lastBackingResScale = resScale;
     displayCtx.setTransform(bufW / state.sheetW, 0, 0, bufH / state.sheetH, 0, 0);
+    displayFullRedrawNeeded = true;
     compositeDisplay(typeof drawing !== 'undefined' && drawing && state.tool === 'brush');
   }
 
@@ -1697,6 +1777,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     drawing = false;
     activePointerId = null;
     activePointerType = null;
+    resetActiveStrokeCaches();
     rawPoints = [];
     lastPoint = null;
     lastErased = null;
@@ -1705,14 +1786,13 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-    strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     strokeHasCross = false;
     compositeDisplay(false);
   }
 
   function getCanvasCoords(e) {
-    const rect = el.displayCanvas.getBoundingClientRect();
+    const rect = (drawing && strokeCache.canvasRect) ? strokeCache.canvasRect : el.displayCanvas.getBoundingClientRect();
     const safeW = Math.max(1, rect.width);
     const safeH = Math.max(1, rect.height);
     return {
@@ -1824,7 +1904,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   let bristleTailY = null;
   let bristleAngle = -Math.PI * 0.24; // 書道の起筆角（約43°）
   let prevStampDist = 0;
-  let strokePastPts = [];
+  const STROKE_PAST_CAP = 420;
+  const strokePastPts = new Array(STROKE_PAST_CAP);
+  let strokePastHead = 0;
+  let strokePastCount = 0;
   let lastSavedCrossDist = -999;
   let bristleSplit = 0; // 0:まとまった穂先 → 1:2〜3束に割れた双筆・枯筆
   let bristleTwist = 0; // 転折時のねじれ方向(-1..1)
@@ -1835,7 +1918,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     bristleTailY = null;
     bristleAngle = -Math.PI * 0.24;
     prevStampDist = 0;
-    strokePastPts = [];
+    strokePastHead = 0;
+    strokePastCount = 0;
     lastSavedCrossDist = -999;
     bristleSplit = 0;
     bristleTwist = 0;
@@ -2047,6 +2131,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const fiberJitLat = (paperH - 0.5) * radius * (0.045 + dry * 0.09) * jitCalm;
     const fiberJitRot = ((absorbNoise - 0.5) * (0.045 + dry * 0.065) + bristleTwist * 0.025) * jitCalm;
 
+    if (drawing) {
+      expandActiveStrokeDirtyRect(x + sideShiftX, y + sideShiftY, Math.max(drawW, drawH) * 0.72 + 10);
+    }
     sCtx.save();
     sCtx.translate(x + sideShiftX, y + sideShiftY);
     let twistRot = 0;
@@ -2111,8 +2198,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const minArcGap = Math.max(14, w * 0.95);
     let isCrossing = false;
     if (distFromStart >= minArcGap) {
-      for (let i = 0; i < strokePastPts.length; i++) {
-        const pp = strokePastPts[i];
+      for (let i = 0; i < strokePastCount; i++) {
+        const pp = strokePastPts[(strokePastHead + i) % STROKE_PAST_CAP];
         if (distFromStart - pp.dist < minArcGap) break;
         const hitR = (w + pp.w) * 0.48;
         const dxC = x - pp.x;
@@ -2134,13 +2221,23 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       strokeCrossCtx.restore();
     }
     if (distFromStart - lastSavedCrossDist >= Math.max(5, w * 0.28)) {
-      strokePastPts.push({ x, y, w, dist: distFromStart });
-      if (strokePastPts.length > 420) strokePastPts.shift();
+      const writeIdx = (strokePastHead + strokePastCount) % STROKE_PAST_CAP;
+      const slot = strokePastPts[writeIdx];
+      if (slot) {
+        slot.x = x; slot.y = y; slot.w = w; slot.dist = distFromStart;
+      } else {
+        strokePastPts[writeIdx] = { x, y, w, dist: distFromStart };
+      }
+      if (strokePastCount < STROKE_PAST_CAP) {
+        strokePastCount++;
+      } else {
+        strokePastHead = (strokePastHead + 1) % STROKE_PAST_CAP;
+      }
       lastSavedCrossDist = distFromStart;
     }
 
     // 毛細管滲み（にじみ）：水量が多いほど淡く広く外へ拡散する水暈（中心を濃くしない）
-    const paperAbsorb = getPaperAbsorb(state.paperId);
+    const paperAbsorb = strokeCache.paperAbsorb != null ? strokeCache.paperAbsorb : getPaperAbsorb(state.paperId);
     if (bCtx && water > 0.14 && paperAbsorb > 0.02) {
       const waterGain = clamp((water - 0.14) / 0.86, 0, 1);
       const dwellRaw = clamp(1.0 - speed / (640 + waterGain * 1150), 0.0, 1.0);
@@ -2148,22 +2245,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const wet = clamp(effInk * exhaustFade * (1.0 - dry * 0.92) * (0.18 + waterGain * 1.15) * (0.38 + dwell * 1.05) * paperAbsorb, 0.0, 1.8);
 
       if (wet > 0.04) {
-        // 水量が増えるほど遠くまで淡く広く滲む（strokeMaskCanvasが主線内部を遮断するため芯は濃くならない）
+        // 水量が増えるほど遠くまで淡く広く滲む
         const br = Math.max(radius * 1.30, radius * (1.24 + waterGain * 1.65 * wet) + waterGain * 26.0 * wet);
         const alpha = clamp((0.005 + Math.pow(waterGain, 1.15) * 0.025) * wet * (0.80 + (1 - paperH) * 0.42), 0.003, 0.032);
 
-        // ストローク中は極薄の湿り気プレビューのみ（中心から連続的に減衰させて白フチを防ぐ）
-        bCtx.save();
-        const g = bCtx.createRadialGradient(x, y, 0, x, y, br * 0.78);
-        g.addColorStop(0, state.color);
-        g.addColorStop(0.55, state.color);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        bCtx.fillStyle = g;
-        bCtx.globalAlpha = alpha * 0.52;
-        bCtx.beginPath();
-        bCtx.arc(x, y, br * 0.78, 0, Math.PI * 2);
-        bCtx.fill();
-        bCtx.restore();
+        // ストローク中は2スタンプに1回の湿り気プレビューに間引き、確定時は全点で描画
+        if (!drawing || ((++strokeCache.bleedTick) & 1) === 0) {
+          const brDraw = br * 0.78;
+          if (drawing) expandActiveStrokeDirtyRect(x, y, brDraw + 4);
+          const prevAlpha = bCtx.globalAlpha;
+          bCtx.globalAlpha = alpha * (drawing ? 0.88 : 0.52);
+          bCtx.drawImage(getSoftDotSprite(state.color, 0.55), x - brDraw, y - brDraw, brDraw * 2, brDraw * 2);
+          bCtx.globalAlpha = prevAlpha;
+        }
       }
     }
 
@@ -2191,6 +2285,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           const isStreak = rS > 0.70;
           const frx = isStreak ? (0.9 + rS * 1.9) : (0.45 + rS * 0.95);
           const fry = isStreak ? (0.4 + rS * 0.65) : (0.4 + rS * 0.75);
+          if (drawing) expandActiveStrokeDirtyRect(fx, fy, Math.max(frx, fry) + 3);
           sCtx.globalAlpha = clamp((0.14 + rS * 0.26) * inkVal * (1 - rD * 0.5), 0.06, 0.42);
           sCtx.beginPath();
           sCtx.ellipse(fx, fy, frx, fry, fang, 0, Math.PI * 2);
@@ -2211,8 +2306,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const grainStrength = matteT * lerp(1.25, 0.55, paperH) * lerp(1.0, 0.55, water * 0.5);
       const holeCount = Math.min(18, Math.max(2, Math.round(radius * 0.42 * grainStrength)));
       const seedBase = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-      sCtx.save();
-      sCtx.globalCompositeOperation = 'destination-out';
+      const lowPts = [];
+      const highPts = [];
       for (let gi = 0; gi < holeCount; gi++) {
         const s1 = Math.sin((seedBase + gi * 1.618) * 91.7 + x * 0.17) * 43758.5453;
         const s2 = Math.sin((seedBase + gi * 2.414) * 53.3 + y * 0.23) * 43758.5453;
@@ -2223,9 +2318,29 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         const gx = x + sideShiftX + Math.cos(ga) * gd;
         const gy = y + sideShiftY + Math.sin(ga) * gd;
         const gr = 0.55 + (u1 * 0.95 + (1 - paperH) * 0.65) * (0.65 + matteT * 0.55);
-        sCtx.globalAlpha = clamp(0.16 + grainStrength * 0.30 * (0.5 + u2 * 0.5), 0.10, 0.58);
+        if (u2 < 0.5) lowPts.push(gx, gy, gr);
+        else highPts.push(gx, gy, gr);
+      }
+      sCtx.save();
+      sCtx.globalCompositeOperation = 'destination-out';
+      if (lowPts.length) {
+        sCtx.globalAlpha = clamp(0.16 + grainStrength * 0.30 * 0.625, 0.10, 0.58);
         sCtx.beginPath();
-        sCtx.arc(gx, gy, gr, 0, Math.PI * 2);
+        for (let k = 0; k < lowPts.length; k += 3) {
+          const gx = lowPts[k], gy = lowPts[k + 1], gr = lowPts[k + 2];
+          sCtx.moveTo(gx + gr, gy);
+          sCtx.arc(gx, gy, gr, 0, Math.PI * 2);
+        }
+        sCtx.fill();
+      }
+      if (highPts.length) {
+        sCtx.globalAlpha = clamp(0.16 + grainStrength * 0.30 * 0.875, 0.10, 0.58);
+        sCtx.beginPath();
+        for (let k = 0; k < highPts.length; k += 3) {
+          const gx = highPts[k], gy = highPts[k + 1], gr = highPts[k + 2];
+          sCtx.moveTo(gx + gr, gy);
+          sCtx.arc(gx, gy, gr, 0, Math.PI * 2);
+        }
         sCtx.fill();
       }
       sCtx.restore();
@@ -2238,17 +2353,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (speed < 240 && inkVal > 0.25 && radius >= 3.0) {
       const dwell = Math.pow(clamp(1.0 - speed / 240, 0, 1), 1.6);
       const poolAlpha = clamp(dwell * 0.065 * (0.65 + state.inkDensity * 0.55) * (1.0 - dry * 0.7), 0.015, 0.095);
-      sCtx.save();
-      const pg = sCtx.createRadialGradient(x + sideShiftX, y + sideShiftY, 0.4, x + sideShiftX, y + sideShiftY, radius * 0.82);
-      pg.addColorStop(0, state.color);
-      pg.addColorStop(0.65, state.color);
-      pg.addColorStop(1, 'rgba(0,0,0,0)');
-      sCtx.fillStyle = pg;
+      const pr = radius * 0.82;
+      const prevAlpha = sCtx.globalAlpha;
       sCtx.globalAlpha = poolAlpha;
-      sCtx.beginPath();
-      sCtx.arc(x + sideShiftX, y + sideShiftY, radius * 0.82, 0, Math.PI * 2);
-      sCtx.fill();
-      sCtx.restore();
+      sCtx.drawImage(getSoftDotSprite(state.color, 0.65), x + sideShiftX - pr, y + sideShiftY - pr, pr * 2, pr * 2);
+      sCtx.globalAlpha = prevAlpha;
     }
   }
 
@@ -2298,8 +2407,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     // スタンプ間隔：潤筆は超密（半径×0.14）、渇筆はやや間隔を開けて毛束の粒立ちを活かす
     const avgW = (w0 + w1) * 0.5;
     const dryEst = state.infiniteInk ? 0 : clamp((0.42 - endInk) / 0.42, 0, 1);
-    const stepPx = clamp(avgW * lerp(0.11, 0.18, dryEst), 1.2, 12.0);
-    const steps = Math.max(1, Math.min(48, Math.ceil(dist / stepPx)));
+    const stepPx = clamp(avgW * lerp(0.15, 0.24, dryEst), 1.6, 14.0);
+    const steps = Math.max(1, Math.min(32, Math.ceil(dist / stepPx)));
 
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
@@ -2418,7 +2527,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
       strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     resetStrokeGeometry();
 
@@ -2550,22 +2658,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     hasRealTilt: false
   };
 
-  const HAIR_COLORS = {
-    langhao: [142, 92, 46],   // 狼毫：赤茶〜琥珀色
-    jianhao: [112, 94, 72],   // 兼毫：混毛
-    yanghao: [232, 224, 206]  // 羊毫：白〜生成り
-  };
+  let lastBrush3DRect = null;
 
   function resizeBrush3DOverlay() {
     const c = el.brush3dCanvas;
     if (!c || !el.stage) return null;
-    const rect = el.stage.getBoundingClientRect();
-    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    const rect = (drawing && strokeCache.stageRect) ? strokeCache.stageRect : el.stage.getBoundingClientRect();
+    const dpr = clamp(window.devicePixelRatio || 1, 1, 1.5);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;
+      lastBrush3DRect = null;
     }
     return { dpr, cssW: rect.width, cssH: rect.height, rect };
   }
@@ -2642,7 +2747,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function updateBrush3DCursorFromEvent(e) {
     if (!el.stage) return;
-    const sRect = el.stage.getBoundingClientRect();
+    const sRect = (drawing && strokeCache.stageRect) ? strokeCache.stageRect : el.stage.getBoundingClientRect();
     brush3dState.x = e.clientX - sRect.left;
     brush3dState.y = e.clientY - sRect.top;
     brush3dState.visible = state.tool === 'brush';
@@ -2660,7 +2765,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const calTY = rTY - state.tiltOffsetY;
       brush3dState.targetTiltX = clamp(calTX, -55, 55);
       brush3dState.targetTiltY = clamp(calTY, -55, 55);
-      if (el.diagTilt) el.diagTilt.textContent = `${Math.round(calTX)}° / ${Math.round(calTY)}°`;
+      if (el.diagTilt) { const _tt = `${Math.round(calTX)}° / ${Math.round(calTY)}°`; if (el.diagTilt.textContent !== _tt) el.diagTilt.textContent = _tt; }
     } else if (!brush3dState.hasRealTilt) {
       brush3dState.targetTiltX = 0;
       brush3dState.targetTiltY = 0;
@@ -2678,9 +2783,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, c.width, c.height);
+    if (lastBrush3DRect) {
+      ctx.clearRect(lastBrush3DRect.x, lastBrush3DRect.y, lastBrush3DRect.w, lastBrush3DRect.h);
+    } else {
+      ctx.clearRect(0, 0, c.width, c.height);
+    }
 
     if (!state.showBrush3D || !brush3dState.visible || state.tool !== 'brush') {
+      if (lastBrush3DRect) {
+        ctx.clearRect(0, 0, c.width, c.height);
+        lastBrush3DRect = null;
+      }
       ctx.restore();
       return;
     }
@@ -2758,6 +2871,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     ctx.beginPath();
     ctx.arc(cx, cy, 1.3, 0, Math.PI * 2);
     ctx.fill();
+
+    const clearPad = Math.ceil((footR * 4.5 + 52) * dims.dpr);
+    const pxCx = cx * dims.dpr;
+    const pxCy = cy * dims.dpr;
+    const lx = Math.max(0, Math.floor(pxCx - clearPad));
+    const ly = Math.max(0, Math.floor(pxCy - clearPad));
+    const rx = Math.min(c.width, Math.ceil(pxCx + clearPad));
+    const ry = Math.min(c.height, Math.ceil(pxCy + clearPad));
+    lastBrush3DRect = { x: lx, y: ly, w: Math.max(0, rx - lx), h: Math.max(0, ry - ly) };
 
     ctx.restore();
   }
@@ -2921,6 +3043,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const isMouse = e.pointerType === 'mouse';
     const isPen = e.pointerType === 'pen';
     if (!drawing || rawPoints.length === 0) {
+      const prevP = hwCaps.pressure;
+      const prevT = hwCaps.tilt;
+      const prevPtr = hwCaps.pointerType;
       // ペンは実筆圧候補として扱い、タッチは固定値(1.0や0.5等)を誤認しないよう変化するまで擬似筆圧を使う
       strokeHasRealPressure = isPen && hwP > 0 && Math.abs(hwP - 0.5) > 0.015;
       hwCaps.pointerType = e.pointerType || hwCaps.pointerType;
@@ -2932,7 +3057,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (hwCaps.tilt !== true && !isPen) {
         hwCaps.tilt = false;
       }
-      updateHardwareAdaptiveUI();
+      if (prevP !== hwCaps.pressure || prevT !== hwCaps.tilt || prevPtr !== hwCaps.pointerType) {
+        updateHardwareAdaptiveUI();
+      }
       pseudoState = createPseudoState(coords.x, coords.y, tSec, isMouse);
     } else if (isPen && hwP > 0 && Math.abs(hwP - 0.5) > 0.015) {
       // Android Chromeのタッチ面積由来e.pressure変動を誤認しないよう、実筆圧への切替はペン入力のみに限定
@@ -3209,6 +3336,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     drawing = true;
     activePointerId = e.pointerId;
     activePointerType = e.pointerType || null;
+    resetActiveStrokeCaches();
+    strokeCache.canvasRect = el.displayCanvas.getBoundingClientRect();
+    strokeCache.stageRect = el.stage ? el.stage.getBoundingClientRect() : null;
+    strokeCache.paperAbsorb = getPaperAbsorb(state.paperId);
     try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) {}
 
     const tSec = (typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : performance.now()) / 1000;
@@ -3222,8 +3353,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     ensureBufferSizes();
     strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+    strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
     strokeHasCross = false;
     baseCompDirty = true;
 
@@ -3231,6 +3361,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     pt.inkStart = strokeStartInk;
     pt.inkEnd = state.bellyInk;
     pt.tipsSnap = state.tips.slice();
+    expandActiveStrokeDirtyRect(pt.x, pt.y, state.brushSize * 0.6 + 12);
     rawPoints.push(pt);
 
     if (state.tool === 'eraser') {
@@ -3327,6 +3458,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   function onPointerMove(e) {
     if (!drawing || e.pointerId !== activePointerId) return;
     e.preventDefault();
+    updateBrush3DCursorFromEvent(e);
 
     const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
     const events = (coalesced && coalesced.length > 0) ? coalesced : [e];
@@ -3354,6 +3486,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         pt.inkEnd = state.bellyInk;
         pt.tipsSnap = state.tips.slice();
         lastPoint = pt;
+        expandActiveStrokeDirtyRect(pt.x, pt.y);
         rawPoints.push(pt);
         continue;
       }
@@ -3367,7 +3500,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       pt.speed = smoothedSpeed;
       pt.dist = (lastPoint.dist || 0) + dist;
 
-      if (dist < 1.2) continue;
+      const pDelta = Math.abs((pt.p != null ? pt.p : 0) - (lastPoint.p != null ? lastPoint.p : 0));
+      if (dist < 0.6 || (dist < 1.2 && (!strokeHasRealPressure || pDelta < 0.035))) continue;
 
       const startInkAtSeg = state.bellyInk;
       consumeInk(dist, pt.p);
@@ -3377,10 +3511,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
       const isFirst = rawPoints.length === 1;
       const prevPt = lastPoint;
+      expandActiveStrokeDirtyRect(pt.x, pt.y);
       rawPoints.push(pt);
 
       // 高速移動時はサブステップ補間でリアルタイムプレビューの折れ線を防ぐ
-      const subSteps = dist > 7 ? Math.min(8, Math.ceil(dist / 5)) : 1;
+      const subSteps = dist > 8 ? Math.min(4, Math.ceil(dist / 8)) : 1;
       if (subSteps === 1) {
         renderSegmentToBuffers(strokeCtx, bleedCtx, prevPt, pt, startInkAtSeg, state.bellyInk, state.tips, isFirst, false, 9999, 0);
       } else {
@@ -3451,7 +3586,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           offsetX: job.offsetX,
           offsetY: job.offsetY,
           alphaThresh: 68,
-          maxGrid: 720,
+          maxGrid: 512,
         });
         job.strokeObj.d = res.d || '';
         job.canvas.width = 0;
@@ -3493,7 +3628,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         offsetX: job.offsetX,
         offsetY: job.offsetY,
         alphaThresh: 68,
-        maxGrid: 720,
+        maxGrid: 512,
       });
       job.strokeObj.d = res.d || '';
       job.canvas.width = 0;
@@ -3507,6 +3642,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     drawing = false;
     activePointerId = null;
     activePointerType = null;
+    resetActiveStrokeCaches();
     if (pid != null) {
       try { el.displayCanvas.releasePointerCapture(pid); } catch (_) {}
     }
@@ -3590,7 +3726,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       });
 
       bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
-      strokeMaskCtx.clearRect(0, 0, state.sheetW, state.sheetH);
       strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
       strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
       renderLayerList();

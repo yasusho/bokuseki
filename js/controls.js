@@ -2161,7 +2161,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     });
     window.addEventListener('pointermove', (e) => {
       if (!isDrawing()) return;
-      updateBrush3DCursorFromEvent(e);
       onPointerMove(e);
     }, { passive: false });
     window.addEventListener('pointerup', finishStroke, { passive: false });

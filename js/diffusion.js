@@ -57,11 +57,11 @@ function createWetDiffusionEngine(deps) {
     const bh = ey - sy;
     if (bw < 6 || bh < 6) return;
 
-    // 1/2スケールで計算（大面積は自動でさらに間引いてフレーム落ちを防ぐ）
-    let scale = 0.5;
+    // 0.4スケールで計算（大面積は自動でさらに間引いてフレーム落ちを防ぐ）
+    let scale = 0.4;
     let gw = Math.max(8, Math.ceil(bw * scale));
     let gh = Math.max(8, Math.ceil(bh * scale));
-    const maxCells = 110000;
+    const maxCells = 65000;
     if (gw * gh > maxCells) {
       const k = Math.sqrt(maxCells / (gw * gh));
       scale *= k;
@@ -82,7 +82,7 @@ function createWetDiffusionEngine(deps) {
     const tmpCtx = window._wetTmpCtx;
     tmpCtx.clearRect(0, 0, gw, gh);
     tmpCtx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in tmpCtx) tmpCtx.imageSmoothingQuality = 'high';
+    if ('imageSmoothingQuality' in tmpCtx) tmpCtx.imageSmoothingQuality = 'low';
     tmpCtx.drawImage(strokeCanvas, sx, sy, bw, bh, 0, 0, gw, gh);
     const strokePix = tmpCtx.getImageData(0, 0, gw, gh).data;
 
@@ -184,8 +184,8 @@ function createWetDiffusionEngine(deps) {
     outC.height = gh;
     const outCtx = outC.getContext('2d');
     const outImg = outCtx.createImageData(gw, gh);
-    // ステップ数を最大56に抑えつつ1ステップ流量を最適化して軽快に完了させる
-    const totalSteps = Math.min(56, Math.round((18 + waterGain * 30) * clamp(paperAbsorb, 0.55, 1.9)));
+    // ステップ数を最大40に抑えつつ1ステップ流量を最適化して軽快に完了させる
+    const totalSteps = Math.min(40, Math.round((18 + waterGain * 30) * clamp(paperAbsorb, 0.55, 1.9)));
 
     activeWetJobs.push({
       layer,
@@ -359,7 +359,7 @@ function createWetDiffusionEngine(deps) {
       }
 
       if (dirty) {
-        job.outCtx.putImageData(outImg, 0, 0);
+        job.outCtx.putImageData(outImg, 0, 0, outX0, outY0, outX1 - outX0 + 1, outY1 - outY0 + 1);
         const lCtx = job.layer.ctx;
         lCtx.save();
         lCtx.imageSmoothingEnabled = true;
