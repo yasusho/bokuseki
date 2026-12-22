@@ -4279,12 +4279,16 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
     });
   }
-  let initialLang = 'ja';
+  let initialLang = null;
   try {
     const saved = localStorage.getItem('bokuseki_lang');
     if (saved && I18N[saved]) initialLang = saved;
   } catch (_) {}
-  applyLanguage(initialLang);
+  if (initialLang) {
+    applyLanguage(initialLang, { persist: true });
+  } else {
+    applyLanguage(I18N_HELPER.detectBrowserLanguage(), { persist: false });
+  }
 
   // Custom brush presets (localStorage, multi-slot named)
   const CUSTOM_BRUSHES_KEY = 'bokuseki_custom_brushes_v2';

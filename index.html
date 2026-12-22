@@ -238,14 +238,14 @@
 
         <div class="env-slots-section">
           <div class="preset-footer-head" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span>設定スロット</span>
+            <span id="envSlotsTitle">設定スロット</span>
             <button id="btnAddEnvSlot" class="env-slot-btn" type="button" title="現在の設定を新しいスロットとして保存">＋ 追加</button>
           </div>
           <div id="envSlotsList" class="env-slots-list" aria-label="設定プリセットスロット（ダブルクリックで名前変更）"></div>
         </div>
 
         <div class="preset-footer">
-          <div class="preset-footer-head">環境設定JSON</div>
+          <div id="presetJsonHead" class="preset-footer-head">環境設定JSON</div>
           <div class="preset-grid">
             <button id="btnExportPreset" class="preset-btn is-save" type="button" title="現在の設定・作品データをJSONで保存">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

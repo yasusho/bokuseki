@@ -95,6 +95,8 @@
       projectUntitled: '無題',
       projectBadgeActive: '編集中',
       projectOpen: '開く',
+      projectPreview: '拡大',
+      projectPreviewTip: '簡易プレビュー',
       projectDuplicate: '複製',
       projectDelete: '削除',
       projectDeleteConfirmShort: '確認',
@@ -114,6 +116,11 @@
       toastProjectSaveFailed: '保存に失敗しました（容量不足の可能性があります）',
       toastProjectLoadFailed: 'プロジェクトを読み込めませんでした',
       toastProjectImportInvalid: '対応していないプロジェクトファイルです',
+      wipeInkTip: '穂先の余分な墨を落とす（しごき）',
+      helpBtnTip: 'ヘルプ・バージョン',
+      envSlotsTitle: '設定スロット',
+      btnAddEnvSlot: '＋ 追加',
+      presetJsonHead: '環境設定JSON',
       layerColorPopTitle: 'このレイヤーの色',
       layerColorCustom: '自由色',
       layerColorChangeTip: 'このレイヤーの色を変更',
@@ -134,12 +141,12 @@
       color: 'Ink Color (Right-click to edit)', inkstone: 'Refill Ink (R)',
       brushSize: 'Brush Size (6–240, scroll wheel)', inkShade: 'Ink & Water (Wheel: Ink / Shift: Water)',
       waterJar: 'Water / Bleed', hairTip: 'Brush Presets / Hair / Tip (1-4)',
-      rack_chufude: 'Scroll', rack_kofude: 'Small', rack_kana: 'Kana', rack_tenrei: 'Seal',
-      rackTip_chufude: 'Scroll (1) — Mixed / Std / 38px',
-      rackTip_kofude: 'Small (2) — Wolf / Short / 10px',
+      rack_chufude: 'Scroll', rack_kofude: 'Small', rack_kana: 'Kana', rack_tenrei: 'Tensho',
+      rackTip_chufude: 'Scroll (1) — Mixed / Med / 38px',
+      rackTip_kofude: 'Small Script (2) — Wolf / Short / 10px',
       rackTip_kana: 'Kana (3) — Wolf / Long / 22px',
-      rackTip_tenrei: 'Seal (4) — Goat / Short / 84px',
-      hair_langhao: 'Wolf Hair (Stiff)', hair_jianhao: 'Mixed Hair (Med)', hair_yanghao: 'Goat Hair (Soft)',
+      rackTip_tenrei: 'Seal & Clerical (4) — Goat / Short / 84px',
+      hair_langhao: 'Wolf / Weasel Hair (Stiff)', hair_jianhao: 'Mixed Hair (Med)', hair_yanghao: 'Goat Hair (Soft)',
       hairLbl_langhao: 'Wolf', hairLbl_jianhao: 'Mixed', hairLbl_yanghao: 'Goat',
       tip_short: 'Short Tip', tip_medium: 'Medium Tip', tip_long: 'Long Tip',
       tipLbl_short: 'Short', tipLbl_medium: 'Medium', tipLbl_long: 'Long',
@@ -153,7 +160,7 @@
       optBlendNormal: 'Normal', optBlendMultiply: 'Multiply', optBlendDarken: 'Darken', optBlendBurn: 'Color Burn', optBlendScreen: 'Screen', optBlendOverlay: 'Overlay',
       lblDiagType: 'Input / Press.', lblDiagTilt: 'Tilt / Cal.',
       ttlBrushFine: 'Input & Smoothing (Global)', ttlTiltCal: 'Tilt Calibration', ttlPaperUnderlay: 'Paper & Underlay',
-      lblLanguage: 'Language', lblPresetJson: 'Preset (JSON)',
+      lblLanguage: 'Language', lblPresetJson: 'Settings Preset (JSON)',
       btnExportPreset: 'Save JSON', btnImportPreset: 'Load JSON', btnCopyShareUrl: 'Copy Share URL', hwPressure: 'Pressure', hwPseudo: 'Simulated', hwTilt: 'Tilt', hwCalBtn: 'Calibrate', hwCalBtnDone: 'Calibrated', pseudoCurveNote: 'Simulated', curveHint: 'Tap to add · Drag to move · Double-tap to delete', calModalTitle: 'Pen Calibration', calTabPressure: 'Pressure', calTabTilt: 'Tilt', btnCalRetry: 'Retry', btnCalClear: 'Clear', btnCalApply: 'Apply', calTiltPrompt: 'Hold pen upright and record', calStepLight: '1/3 Draw lightly', calStepMid: '2/3 Draw normally', calStepHeavy: '3/3 Draw firmly', calStepDone: 'Test stroke & confirm', toastShareCopied: 'Share URL copied', toastShareLoaded: 'Loaded settings from URL',
       btnCalTilt: 'Set Upright (C)', btnResetTilt: 'Reset',
       btnResetPaperBg: 'Reset', btnApplySheetSize: 'Apply',
@@ -165,16 +172,16 @@
       lblColsRows: 'Col×Row', lblMargin: 'Margin', lblOpacity: 'Opacity', lblGuideColor: 'Color',
       lblSealImg: 'Image', lblSealText: 'Text', lblSealShape: 'Shape',
       lblSealStyle: 'Carving', lblSealChip: 'Chip', lblSealSize: 'Size',
-      optSizeDefault: 'Standard (1600×1131)', optSizeHanshi: 'Practice Sheet (1350×1800)',
-      optSizeHansetsu: 'Half Sheet (700×2400)', optSizeTanzaku: 'Poem Strip (420×2040)',
-      optSizeShikishi: 'Square Board (1440×1620)', optSizeSquare: 'Square (1500×1500)',
+      optSizeDefault: 'Standard (1600×1131)', optSizeHanshi: 'Hanshi (1350×1800)',
+      optSizeHansetsu: 'Hansetsu / Half-cut (700×2400)', optSizeTanzaku: 'Tanzaku / Strip (420×2040)',
+      optSizeShikishi: 'Shikishi / Board (1440×1620)', optSizeSquare: 'Square (1500×1500)',
       optSizeCustom: 'Custom',
       optGuideNone: 'None', optGuideKeishiV: 'Ruled (Vertical)',
-      optGuideKeishiH: 'Ruled (Horizontal)', optGuideMizige: 'Mizige (Star)', optGuideJiugong: 'Jiugong (9-grid)',
+      optGuideKeishiH: 'Ruled (Horizontal)', optGuideMizige: 'Mizige (8-sector)', optGuideJiugong: 'Jiugongge (9-grid)',
       optGcAuto: 'Auto', optGcShu: 'Vermilion', optGcAi: 'Indigo',
       optGcCha: 'Sepia', optGcSumi: 'Gray',
       optSealSquare: 'Square', optSealCircle: 'Circle',
-      optSealHakubun: 'Intaglio (White)', optSealShubun: 'Relief (Red)',
+      optSealHakubun: 'Intaglio (White Text)', optSealShubun: 'Relief (Red Text)',
       btnCurveReset: 'Reset', btnCustomBrushApply: 'My Brush', btnCustomBrushSave: '+ Save', btnNewDoc: 'New Canvas', lblPaperBleed: 'Bleed', bleed_0: 'Off', bleed_low: 'Low', bleed_std: 'Std', bleed_high: 'High',
       lblInkCap: 'Ink Capacity', lblDryStr: 'Dryness', lblSplatter: 'Splatter',
       lblSmooth: 'Stabilizer', lblTiltSens: 'Tilt Sens.', lblTwistSens: 'Twist Sens.', lblCurve: 'Pressure Curve',
@@ -217,6 +224,8 @@
       projectUntitled: 'Untitled',
       projectBadgeActive: 'Active',
       projectOpen: 'Open',
+      projectPreview: 'Preview',
+      projectPreviewTip: 'Quick preview',
       projectDuplicate: 'Copy',
       projectDelete: 'Delete',
       projectDeleteConfirmShort: 'Confirm',
@@ -236,6 +245,11 @@
       toastProjectSaveFailed: 'Failed to save (storage may be full)',
       toastProjectLoadFailed: 'Failed to load project',
       toastProjectImportInvalid: 'Unsupported project file',
+      wipeInkTip: 'Wipe excess ink from tip (for dry-brush)',
+      helpBtnTip: 'Help & Version',
+      envSlotsTitle: 'Settings Slots',
+      btnAddEnvSlot: '+ Add',
+      presetJsonHead: 'Settings JSON',
       layerColorPopTitle: 'Layer Color',
       layerColorCustom: 'Custom',
       layerColorChangeTip: 'Change this layer color',
@@ -247,10 +261,10 @@
     },
     'zh-Hant': {
       docTitle: 'bokuseki',
-      undo: '撤銷 (Ctrl+Z)', redo: '重做 (Ctrl+Y)', clear: '清除圖層',
+      undo: '復原 (Ctrl+Z)', redo: '重做 (Ctrl+Y)', clear: '清除圖層',
       penOnly: '僅限觸控筆', paperBtn: '紙張・尺寸・格線',
       orient: '切換橫豎', brush3d: '筆鋒引導',
-      layers: '圖層', settings: '設定', exportBtn: '導出 (PNG / SVG)',
+      layers: '圖層', settings: '設定', exportBtn: '匯出 (PNG / SVG)',
       brush: '毛筆 (B) / Shift: 直線', waterBrush: '水筆 (W)',
       eraser: '吸水紙 (E)', seal: '落款 (S)',
       color: '墨色・顏彩（右鍵改色）', inkstone: '蘸墨 (R)',
@@ -268,17 +282,17 @@
       lblHairStiff: '筆鋒硬度', lblTipLen: '筆鋒長度', lblSplitEase: '分叉易度',
       metallicToggleText: '箔', metallicTip: '箔（金屬光澤）',
       splitTip: '分叉（雙筆・飛白易度）', sheenTip: '墨澤（左：松煙墨・潤澤／右：油煙墨・光亮）',
-      infInkTip: '不枯墨', resetPalTip: '重置調色盤為默認色',
+      infInkTip: '不枯墨', resetPalTip: '重置調色盤為預設色',
       tabLayers: '圖層', tabSettings: '設定',
       btnAddLayer: '+ 新增', btnMergeLayer: '合併', btnDelLayer: '刪除',
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
-      optBlendNormal: '正常', optBlendMultiply: '正片疊底', optBlendDarken: '變暗', optBlendBurn: '顏色加深', optBlendScreen: '濾色', optBlendOverlay: '疊加',
+      optBlendNormal: '正常', optBlendMultiply: '色彩增值', optBlendDarken: '變暗', optBlendBurn: '顏色加深', optBlendScreen: '濾色', optBlendOverlay: '覆蓋',
       lblDiagType: '輸入 / 筆壓', lblDiagTilt: '傾斜 / 校準',
       ttlBrushFine: '輸入與修正（全域）', ttlTiltCal: '筆身垂直校準', ttlPaperUnderlay: '紙張與底圖',
-      lblLanguage: '語言', lblPresetJson: '環境預設 (JSON)',
-      btnExportPreset: '保存 JSON', btnImportPreset: '導入 JSON', btnCopyShareUrl: '複製分享連結', hwPressure: '壓感', hwPseudo: '模擬壓感', hwTilt: '傾斜', hwCalBtn: '校正', hwCalBtnDone: '已校正', pseudoCurveNote: '模擬壓感中', curveHint: '點擊新增 · 拖曳調整 · 雙擊刪除', calModalTitle: '筆刷校正', calTabPressure: '壓感', calTabTilt: '傾斜', btnCalRetry: '重來', btnCalClear: '清除', btnCalApply: '套用', calTiltPrompt: '將觸控筆直立並記錄', calStepLight: '1/3 輕畫一筆', calStepMid: '2/3 正常畫一筆', calStepHeavy: '3/3 重壓一筆', calStepDone: '試寫確認', toastShareCopied: '已複製分享連結', toastShareLoaded: '已載入連結設定',
+      lblLanguage: '語言', lblPresetJson: '環境設定 (JSON)',
+      btnExportPreset: '儲存 JSON', btnImportPreset: '匯入 JSON', btnCopyShareUrl: '複製分享連結', hwPressure: '壓感', hwPseudo: '模擬壓感', hwTilt: '傾斜', hwCalBtn: '校正', hwCalBtnDone: '已校正', pseudoCurveNote: '模擬壓感中', curveHint: '點擊新增 · 拖曳調整 · 雙擊刪除', calModalTitle: '筆刷校正', calTabPressure: '壓感', calTabTilt: '傾斜', btnCalRetry: '重來', btnCalClear: '清除', btnCalApply: '套用', calTiltPrompt: '將觸控筆直立並記錄', calStepLight: '1/3 輕畫一筆', calStepMid: '2/3 正常畫一筆', calStepHeavy: '3/3 重壓一筆', calStepDone: '試寫確認', toastShareCopied: '已複製分享連結', toastShareLoaded: '已載入連結設定',
       btnCalTilt: '設為垂直 (C)', btnResetTilt: '重置',
-      btnResetPaperBg: '恢復', btnApplySheetSize: '應用',
+      btnResetPaperBg: '恢復', btnApplySheetSize: '套用',
       btnLoadPaperTex: '載入', btnClearPaperTex: '清除',
       btnLoadGuideImg: '載入', btnClearGuideImg: '清除',
       btnLoadSealImg: '載入', btnClearSealImg: '清除',
@@ -287,28 +301,28 @@
       lblColsRows: '列×行', lblMargin: '留白', lblOpacity: '濃淡', lblGuideColor: '線色',
       lblSealImg: '印章圖', lblSealText: '印文', lblSealShape: '形狀',
       lblSealStyle: '刻法', lblSealChip: '擊邊', lblSealSize: '大小',
-      optSizeDefault: '標準 (1600×1131)', optSizeHanshi: '練習紙 (1350×1800)',
-      optSizeHansetsu: '半開 (700×2400)', optSizeTanzaku: '詩箋 (420×2040)',
-      optSizeShikishi: '方形紙板 (1440×1620)', optSizeSquare: '正方形 (1500×1500)',
-      optSizeCustom: '自定義',
-      optGuideNone: '無', optGuideKeishiV: '豎格紙',
-      optGuideKeishiH: '橫格紙', optGuideMizige: '米字格', optGuideJiugong: '九宮格',
+      optSizeDefault: '標準 (1600×1131)', optSizeHanshi: '半紙 (1350×1800)',
+      optSizeHansetsu: '半切／條幅 (700×2400)', optSizeTanzaku: '詩箋／短冊 (420×2040)',
+      optSizeShikishi: '色紙 (1440×1620)', optSizeSquare: '正方形 (1500×1500)',
+      optSizeCustom: '自訂',
+      optGuideNone: '無', optGuideKeishiV: '直行格（豎罫）',
+      optGuideKeishiH: '橫行格（橫罫）', optGuideMizige: '米字格', optGuideJiugong: '九宮格',
       optGcAuto: '自動', optGcShu: '朱紅', optGcAi: '靛藍',
       optGcCha: '茶褐', optGcSumi: '墨灰',
       optSealSquare: '方印', optSealCircle: '圓印',
       optSealHakubun: '白文（陰刻）', optSealShubun: '朱文（陽刻）',
-      btnCurveReset: '重置', btnCustomBrushApply: '自定筆', btnCustomBrushSave: '＋保存', btnNewDoc: '新增畫布', lblPaperBleed: '滲度', bleed_0: '無', bleed_low: '弱', bleed_std: '標', bleed_high: '強',
+      btnCurveReset: '重置', btnCustomBrushApply: '自訂筆', btnCustomBrushSave: '＋儲存', btnNewDoc: '新增畫布', lblPaperBleed: '滲度', bleed_0: '無', bleed_low: '弱', bleed_std: '標', bleed_high: '強',
       lblInkCap: '含墨量', lblDryStr: '飛白強度', lblSplatter: '飛沫擴散',
-      lblSmooth: '防抖', lblTiltSens: '傾斜靈敏度', lblTwistSens: '旋轉靈敏度', lblCurve: '筆壓曲線',
+      lblSmooth: '防手震', lblTiltSens: '傾斜靈敏度', lblTwistSens: '旋轉靈敏度', lblCurve: '筆壓曲線',
       lblBgColor: '背景色', lblPaperImg: '紙紋圖片', lblGuideImg: '格線・範本',
       lblUnderlayOp: '底圖濃度',
       toastTiltCalibrated: '已校準垂直（X {x}° / Y {y}°）',
       toastCanvasResized: '紙張尺寸已變更 ({w}×{h})',
       toastSwitchedBrush: '已切換至{label}',
-      toastSvgSaved: '已保存 SVG（{count} 筆）',
-      toastSplitSvgSaved: '已保存分版 SVG（{count} 版）',
-      toastCustomBrushSaved: '已保存自定義毛筆',
-      toastCustomBrushLoaded: '已載入自定義毛筆',
+      toastSvgSaved: '已儲存 SVG（{count} 筆）',
+      toastSplitSvgSaved: '已儲存分版 SVG（{count} 版）',
+      toastCustomBrushSaved: '已儲存自訂毛筆',
+      toastCustomBrushLoaded: '已載入自訂毛筆',
       btnNewDocConfirm: '再次點擊確認重置',
       toastNewDocDone: '已重置為空白畫布',
       inkInfiniteVal: '常潤 ∞',
@@ -316,7 +330,7 @@
       inkEmptyTip: '墨已耗盡 — 點擊或按 R 蘸墨',
       layerVisibleTip: '顯示中（點擊隱藏）',
       layerHiddenTip: '已隱藏（點擊顯示）',
-      layerRenameTip: '雙擊重命名',
+      layerRenameTip: '雙擊重新命名',
       layerDotTip: '{name}（點擊切換 / 右鍵切換顯示 / 拖曳排序）',
       hwPressureTip: '真實筆壓模式',
       hwPseudoTip: '速度模擬筆壓模式',
@@ -339,6 +353,8 @@
       projectUntitled: '無題',
       projectBadgeActive: '編輯中',
       projectOpen: '開啟',
+      projectPreview: '放大',
+      projectPreviewTip: '簡易預覽',
       projectDuplicate: '複製',
       projectDelete: '刪除',
       projectDeleteConfirmShort: '確認',
@@ -358,6 +374,11 @@
       toastProjectSaveFailed: '儲存失敗（空間可能不足）',
       toastProjectLoadFailed: '無法載入專案',
       toastProjectImportInvalid: '不支援的專案檔案',
+      wipeInkTip: '刮去筆鋒多餘墨汁（掭筆）',
+      helpBtnTip: '說明・版本',
+      envSlotsTitle: '設定插槽',
+      btnAddEnvSlot: '＋ 新增',
+      presetJsonHead: '環境設定 JSON',
       layerColorPopTitle: '此圖層顏色',
       layerColorCustom: '自訂色',
       layerColorChangeTip: '變更此圖層顏色',
@@ -397,7 +418,7 @@
       optBlendNormal: '正常', optBlendMultiply: '正片叠底', optBlendDarken: '变暗', optBlendBurn: '颜色加深', optBlendScreen: '滤色', optBlendOverlay: '叠加',
       lblDiagType: '输入 / 笔压', lblDiagTilt: '倾斜 / 校准',
       ttlBrushFine: '输入与修正（全局）', ttlTiltCal: '笔身垂直校准', ttlPaperUnderlay: '纸张与底图',
-      lblLanguage: '语言', lblPresetJson: '环境预设 (JSON)',
+      lblLanguage: '语言', lblPresetJson: '环境设置 (JSON)',
       btnExportPreset: '保存 JSON', btnImportPreset: '导入 JSON', btnCopyShareUrl: '复制分享链接', hwPressure: '压感', hwPseudo: '模拟压感', hwTilt: '倾斜', hwCalBtn: '校正', hwCalBtnDone: '已校正', pseudoCurveNote: '模拟压感中', curveHint: '点击添加 · 拖动调整 · 双击删除', calModalTitle: '笔刷校正', calTabPressure: '压感', calTabTilt: '倾斜', btnCalRetry: '重来', btnCalClear: '清除', btnCalApply: '应用', calTiltPrompt: '将触控笔直立并记录', calStepLight: '1/3 轻画一笔', calStepMid: '2/3 正常画一笔', calStepHeavy: '3/3 重压一笔', calStepDone: '试写确认', toastShareCopied: '已复制分享链接', toastShareLoaded: '已加载链接设置',
       btnCalTilt: '设为垂直 (C)', btnResetTilt: '重置',
       btnResetPaperBg: '恢复', btnApplySheetSize: '应用',
@@ -409,12 +430,12 @@
       lblColsRows: '列×行', lblMargin: '留白', lblOpacity: '浓淡', lblGuideColor: '线色',
       lblSealImg: '印章图', lblSealText: '印文', lblSealShape: '形状',
       lblSealStyle: '刻法', lblSealChip: '击边', lblSealSize: '大小',
-      optSizeDefault: '标准 (1600×1131)', optSizeHanshi: '练习纸 (1350×1800)',
-      optSizeHansetsu: '半开 (700×2400)', optSizeTanzaku: '诗笺 (420×2040)',
-      optSizeShikishi: '方形纸板 (1440×1620)', optSizeSquare: '正方形 (1500×1500)',
+      optSizeDefault: '标准 (1600×1131)', optSizeHanshi: '半纸 (1350×1800)',
+      optSizeHansetsu: '半切／条幅 (700×2400)', optSizeTanzaku: '诗笺／短册 (420×2040)',
+      optSizeShikishi: '色纸 (1440×1620)', optSizeSquare: '正方形 (1500×1500)',
       optSizeCustom: '自定义',
-      optGuideNone: '无', optGuideKeishiV: '竖格纸',
-      optGuideKeishiH: '横格纸', optGuideMizige: '米字格', optGuideJiugong: '九宫格',
+      optGuideNone: '无', optGuideKeishiV: '竖行格（竖罫）',
+      optGuideKeishiH: '横行格（横罫）', optGuideMizige: '米字格', optGuideJiugong: '九宫格',
       optGcAuto: '自动', optGcShu: '朱红', optGcAi: '靛蓝',
       optGcCha: '茶褐', optGcSumi: '墨灰',
       optSealSquare: '方印', optSealCircle: '圆印',
@@ -461,6 +482,8 @@
       projectUntitled: '无题',
       projectBadgeActive: '编辑中',
       projectOpen: '打开',
+      projectPreview: '放大',
+      projectPreviewTip: '快速预览',
       projectDuplicate: '复制',
       projectDelete: '删除',
       projectDeleteConfirmShort: '确认',
@@ -480,6 +503,11 @@
       toastProjectSaveFailed: '保存失败（空间可能不足）',
       toastProjectLoadFailed: '无法加载项目',
       toastProjectImportInvalid: '不支持的项目文件',
+      wipeInkTip: '刮去笔锋多余墨汁（掭笔）',
+      helpBtnTip: '帮助・版本',
+      envSlotsTitle: '设置槽',
+      btnAddEnvSlot: '＋ 添加',
+      presetJsonHead: '环境设置 JSON',
       layerColorPopTitle: '此图层颜色',
       layerColorCustom: '自定义',
       layerColorChangeTip: '更改此图层颜色',
@@ -494,14 +522,14 @@
   const TOAST_MAP = {
     '墨をつぎました': { en: 'Ink refilled', 'zh-Hant': '已蘸墨', 'zh-Hans': '已蘸墨' },
     '墨が切れました（硯ボタンをタップして墨つぎ）': { en: 'Out of ink (tap the inkstone to refill)', 'zh-Hant': '墨已耗盡（點按硯台蘸墨）', 'zh-Hans': '墨已耗尽（点按砚台蘸墨）' },
-    'PNGを保存しました': { en: 'PNG saved', 'zh-Hant': '已保存 PNG', 'zh-Hans': '已保存 PNG' },
+    'PNGを保存しました': { en: 'PNG saved', 'zh-Hant': '已儲存 PNG', 'zh-Hans': '已保存 PNG' },
     '現在のレイヤーを消去しました': { en: 'Layer cleared', 'zh-Hant': '已清除目前圖層', 'zh-Hans': '已清除当前图层' },
     'パレットを初期色に戻しました': { en: 'Palette reset', 'zh-Hant': '已重置調色盤', 'zh-Hans': '已重置调色盘' },
-    '標準の和紙に戻しました': { en: 'Reset to default paper', 'zh-Hant': '已恢復默認紙張', 'zh-Hans': '已恢复默认纸张' },
+    '標準の和紙に戻しました': { en: 'Reset to default paper', 'zh-Hant': '已恢復預設紙張', 'zh-Hans': '已恢复默认纸张' },
     'レイヤーを追加しました': { en: 'Layer added', 'zh-Hant': '已新增圖層', 'zh-Hans': '已添加图层' },
-  'レイヤーを削除しました': { en: 'Layer deleted', 'zh-Hant': '已刪除圖層', 'zh-Hans': '已删除图层' },
-  '最後のレイヤーは削除できません': { en: 'Cannot delete the last layer', 'zh-Hant': '無法刪除最後一個圖層', 'zh-Hans': '无法删除最后一个图层' },
-  '筆圧キャリブレーションを筆圧曲線へ反映しました': { en: 'Calibration applied to pressure curve', 'zh-Hant': '已將壓感校準套用至筆壓曲線', 'zh-Hans': '已将压感校准应用到笔压曲线' },
+    'レイヤーを削除しました': { en: 'Layer deleted', 'zh-Hant': '已刪除圖層', 'zh-Hans': '已删除图层' },
+    '最後のレイヤーは削除できません': { en: 'Cannot delete the last layer', 'zh-Hant': '無法刪除最後一個圖層', 'zh-Hans': '无法删除最后一个图层' },
+    '筆圧キャリブレーションを筆圧曲線へ反映しました': { en: 'Calibration applied to pressure curve', 'zh-Hant': '已將壓感校準套用至筆壓曲線', 'zh-Hans': '已将压感校准应用到笔压曲线' },
     '印画像を読み込みました': { en: 'Seal image loaded', 'zh-Hant': '已載入印章圖片', 'zh-Hans': '已载入印章图片' },
     '印画像を解除しました': { en: 'Seal image cleared', 'zh-Hant': '已清除印章圖片', 'zh-Hans': '已清除印章图片' },
     '紙画像を読み込みました': { en: 'Paper texture loaded', 'zh-Hant': '已載入紙紋圖片', 'zh-Hans': '已载入纸纹图片' },
@@ -509,20 +537,51 @@
     '罫紙画像を解除しました': { en: 'Guide image cleared', 'zh-Hant': '已清除格線底圖', 'zh-Hans': '已清除格线底图' },
     '落款を押印しました': { en: 'Seal stamped', 'zh-Hant': '已蓋印落款', 'zh-Hans': '已盖印落款' },
     'ペン専用モード': { en: 'Pen-only mode', 'zh-Hant': '僅限觸控筆模式', 'zh-Hans': '仅限触控笔模式' },
-    'タッチ／マウス許可': { en: 'Touch / Mouse enabled', 'zh-Hant': '允許觸摸／鼠標', 'zh-Hans': '允许触摸／鼠标' },
-    '書き出すストロークがありません': { en: 'No strokes to export', 'zh-Hant': '沒有可導出的筆畫', 'zh-Hans': '没有可导出的笔画' },
+    'タッチ／マウス許可': { en: 'Touch / Mouse enabled', 'zh-Hant': '允許觸控／滑鼠', 'zh-Hans': '允许触摸／鼠标' },
+    '書き出すストロークがありません': { en: 'No strokes to export', 'zh-Hant': '沒有可匯出的筆畫', 'zh-Hans': '没有可导出的笔画' },
     '書き出すストロークのある表示レイヤーがありません': { en: 'No visible layers with strokes', 'zh-Hant': '沒有包含筆畫的可見圖層', 'zh-Hans': '没有包含笔画的可见图层' },
     '垂直補正を解除しました': { en: 'Tilt calibration reset', 'zh-Hant': '已重置垂直校準', 'zh-Hans': '已重置垂直校准' },
     'ペンをキャンバス上にかざしてから押してください': { en: 'Hover pen over canvas first', 'zh-Hant': '請先將筆懸停於畫布上方', 'zh-Hans': '请先将笔悬停于画布上方' },
     'JSONの読み込みに失敗しました': { en: 'Failed to load JSON preset', 'zh-Hant': '載入 JSON 失敗', 'zh-Hans': '载入 JSON 失败' },
-    '環境プリセット(JSON)を保存しました': { en: 'Preset JSON saved', 'zh-Hant': '已保存環境預設 JSON', 'zh-Hans': '已保存环境预设 JSON' },
-    '環境プリセット(JSON)を読み込みました': { en: 'Preset JSON loaded', 'zh-Hant': '已載入環境預設 JSON', 'zh-Hans': '已载入环境预设 JSON' },
+    '環境プリセット(JSON)を保存しました': { en: 'Settings JSON saved', 'zh-Hant': '已儲存環境設定 JSON', 'zh-Hans': '已保存环境设置 JSON' },
+    '環境プリセット(JSON)を読み込みました': { en: 'Settings JSON loaded', 'zh-Hant': '已載入環境設定 JSON', 'zh-Hans': '已载入环境设置 JSON' },
     'もう一度押すと現在レイヤーを消去します': { en: 'Click again to clear current layer', 'zh-Hant': '再次點擊清除目前圖層', 'zh-Hans': '再次点击清除当前图层' },
     '差が小さすぎます。強弱を変えてやり直してください': { en: 'Range too small. Vary pressure and retry', 'zh-Hant': '差異過小，請改變力道重試', 'zh-Hans': '差异过小，请改变力度重试' },
     '筆圧キャリブレーションを適用しました': { en: 'Pressure calibration applied', 'zh-Hant': '已套用筆壓校正', 'zh-Hans': '已应用笔压校准' },
     '筆圧キャリブレーションを解除しました': { en: 'Pressure calibration cleared', 'zh-Hant': '已清除筆壓校正', 'zh-Hans': '已清除笔压校准' },
-    'URLを更新しました（アドレスバーからコピーしてください）': { en: 'URL updated (copy from address bar)', 'zh-Hant': '網址已更新（請從網址列複製）', 'zh-Hans': '网址已更新（请从地址栏复制）' }
+    'URLを更新しました（アドレスバーからコピーしてください）': { en: 'URL updated (copy from address bar)', 'zh-Hant': '網址已更新（請從網址列複製）', 'zh-Hans': '网址已更新（请从地址栏复制）' },
+    '常に潤筆オンのため残量は変わりません': { en: 'Always-wet ink is on; ink level unchanged', 'zh-Hant': '已開啟不枯墨，墨量不會減少', 'zh-Hans': '已开启不枯墨，墨量不会减少' },
+    'これ以上は落ちません': { en: 'Ink cannot be wiped any lower', 'zh-Hant': '墨量已達最低，無法再刮除', 'zh-Hans': '墨量已达最低，无法再刮除' },
+    '前回の作品を復元しました': { en: 'Restored your previous artwork', 'zh-Hant': '已恢復上次的作品', 'zh-Hans': '已恢复上次的作品' }
   };
+
+  function detectBrowserLanguage(langsInput) {
+    let list = [];
+    if (Array.isArray(langsInput)) {
+      list = langsInput;
+    } else if (typeof langsInput === 'string' && langsInput) {
+      list = [langsInput];
+    } else if (typeof navigator !== 'undefined') {
+      if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
+        list = navigator.languages;
+      } else if (navigator.language) {
+        list = [navigator.language];
+      }
+    }
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'string') continue;
+      const tag = raw.toLowerCase().replace(/_/g, '-');
+      if (tag === 'ja' || tag.startsWith('ja-')) return 'ja';
+      if (tag.startsWith('zh')) {
+        if (tag.includes('hant') || tag.includes('-tw') || tag.includes('-hk') || tag.includes('-mo')) {
+          return 'zh-Hant';
+        }
+        return 'zh-Hans';
+      }
+      if (tag === 'en' || tag.startsWith('en-')) return 'en';
+    }
+    return 'en';
+  }
 
   function t(lang, key, params) {
     const dict = I18N[lang] || I18N.ja || {};
@@ -552,7 +611,7 @@
     return (m && m[name]) || name;
   }
 
-  const I18N_HELPER = { t, translateToast, colorName };
+  const I18N_HELPER = { t, translateToast, colorName, detectBrowserLanguage };
 
 // UI 4言語（ja / en / zh-Hant / zh-Hans）DOM適用
   function createLanguageApplier(deps) {
@@ -569,7 +628,8 @@
       updateHardwareAdaptiveUI,
     } = deps;
 
-  function applyLanguage(lang) {
+  function applyLanguage(lang, opts = {}) {
+    const persist = opts.persist !== false;
     const nextLang = I18N[lang] ? lang : 'ja';
     setCurrentLang(nextLang);
     const currentLang = nextLang;
@@ -594,11 +654,17 @@
     const newDocBtn = document.getElementById('btnNewDoc');
     if (newDocBtn && d.newDocTip) { newDocBtn.title = d.newDocTip; newDocBtn.setAttribute('aria-label', d.newDocTip); }
     setTip('btnProjects', 'projectsBtn');
+    setTip('btnOpenHelp', 'helpBtnTip');
+    setTip('wipeInkBtn', 'wipeInkTip');
     setTxt('projectsModalTitle', 'projectsModalTitle');
     setTxt('btnProjectSaveOverwrite', 'btnProjectSaveOverwrite');
     setTxt('btnProjectSaveNew', 'btnProjectSaveNew');
     setTxt('btnProjectExportFile', 'btnProjectExportFile');
     setTxt('btnProjectImportFile', 'btnProjectImportFile');
+    setTxt('btnProjectPreviewOpen', 'projectOpen');
+    setTxt('envSlotsTitle', 'envSlotsTitle');
+    setTxt('btnAddEnvSlot', 'btnAddEnvSlot');
+    setTxt('presetJsonHead', 'presetJsonHead');
     const projTitleInput = document.getElementById('projectTitleInput');
     if (projTitleInput && d.projectTitlePlaceholder) {
       projTitleInput.placeholder = d.projectTitlePlaceholder;
@@ -749,10 +815,12 @@
     if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
     if (typeof renderLayerList === 'function') renderLayerList();
     if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI();
-    try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) {}
+    if (persist) {
+      try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) {}
+    }
   }
 
     return applyLanguage;
   }
 
-export { I18N, TOAST_MAP, I18N_HELPER, createLanguageApplier };
+export { I18N, TOAST_MAP, I18N_HELPER, detectBrowserLanguage, createLanguageApplier };

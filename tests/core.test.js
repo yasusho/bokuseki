@@ -6,6 +6,7 @@ import * as PM from '../js/pigment-mix.js';
 import * as S from '../js/spline.js';
 import * as P from '../js/pressure.js';
 import * as ST from '../js/storage.js';
+import { detectBrowserLanguage } from '../i18n.js';
 
 // utils
 assert.strictEqual(U.clamp(1.5, 0, 1), 1);
@@ -81,4 +82,16 @@ assert.ok(gg > gr && gg > gb, `expected green-dominant mix, got rgb(${gr},${gg},
   assert.throws(() => ST.parseProjectFile(JSON.stringify({ format: ST.PROJECT_FILE_FORMAT, workspace: { layers: [] } })));
 }
 
-console.log('core.test.js PASS (utils / spline / pressure / storage)');
+// --- i18n.js (ブラウザ言語自動判定) ---
+{
+  assert.strictEqual(detectBrowserLanguage(['ja-JP', 'en-US']), 'ja');
+  assert.strictEqual(detectBrowserLanguage(['en-US']), 'en');
+  assert.strictEqual(detectBrowserLanguage(['zh-TW']), 'zh-Hant');
+  assert.strictEqual(detectBrowserLanguage(['zh-HK']), 'zh-Hant');
+  assert.strictEqual(detectBrowserLanguage(['zh-Hant-TW']), 'zh-Hant');
+  assert.strictEqual(detectBrowserLanguage(['zh-CN']), 'zh-Hans');
+  assert.strictEqual(detectBrowserLanguage(['zh-SG']), 'zh-Hans');
+  assert.strictEqual(detectBrowserLanguage(['fr-FR']), 'en');
+}
+
+console.log('core.test.js PASS (utils / spline / pressure / storage / i18n)');
