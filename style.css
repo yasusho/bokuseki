@@ -2949,16 +2949,16 @@ svg.ico {
   margin: 0;
 }
 
-/* 上部バー ヘルプボタン（赤丸にハテナ） */
+/* 上部バー ヘルプボタン（白抜き・赤枠ハテナ） */
 .help-top-btn {
   width: 24px;
   height: 24px;
   min-width: 24px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #FAF8F4;
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
   font-family: ui-serif, Georgia, "Yu Mincho", serif;
   font-size: 13px;
   font-weight: 700;
@@ -2967,12 +2967,12 @@ svg.ico {
   align-items: center;
   justify-content: center;
   margin: 0 2px;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
 }
 .help-top-btn:hover {
-  background: #8F281E;
+  background: rgba(168, 50, 38, 0.1);
   border-color: #8F281E;
-  color: #FAF8F4;
+  color: #8F281E;
 }
 .help-top-btn:active {
   transform: scale(0.95);
