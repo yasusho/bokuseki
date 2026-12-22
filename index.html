@@ -868,78 +868,96 @@
     <div class="cal-modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
       <div class="cal-modal-head help-hero-head">
         <div class="help-brand">
-          <img class="help-logo" src="assets/icon-512.png" width="40" height="40" alt="bokuseki ロゴ" />
+          <img class="help-logo" src="assets/icon-512.png" width="32" height="32" alt="bokuseki" />
           <div class="help-brand-text">
             <div class="help-brand-row">
               <span id="helpModalTitle" class="help-brand-name">bokuseki</span>
               <span class="help-ver-text">v2.1</span>
             </div>
-            <span class="help-brand-sub">デジタル毛筆アプリ</span>
+            <span class="help-brand-sub">操作ガイド・更新履歴</span>
           </div>
         </div>
         <button id="btnHelpClose" class="icon-btn" type="button" style="height:28px;min-width:28px;padding:0;border:none;background:transparent;" aria-label="閉じる">×</button>
       </div>
       <div class="help-tabs" role="tablist">
-        <button id="helpTabGuide" class="cal-tab active" type="button" role="tab" aria-selected="true">操作・用語</button>
+        <button id="helpTabGuide" class="cal-tab active" type="button" role="tab" aria-selected="true">操作・機能</button>
         <button id="helpTabVersion" class="cal-tab" type="button" role="tab" aria-selected="false">更新内容</button>
       </div>
       <div id="helpPaneGuide" class="help-pane" role="tabpanel">
         <div class="help-section">
-          <div class="help-section-title">ツール</div>
+          <div class="help-section-title">描画ツール</div>
           <div class="help-tool-list">
             <div class="help-tool-row">
               <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/brush.svg');"></span>
               <span class="help-tool-name">毛筆</span>
-              <span class="help-tool-desc">B ／ Shift 直線</span>
+              <span class="help-tool-desc">文字や線を描きます。Shiftキーを押しながらドラッグすると直線になります（B）。</span>
             </div>
             <div class="help-tool-row">
               <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/water-brush.svg');"></span>
               <span class="help-tool-name">水筆</span>
-              <span class="help-tool-desc">W ／ 現層をぼかす</span>
+              <span class="help-tool-desc">現在レイヤーの墨を水でぼかし、にじみを広げます（W）。</span>
             </div>
             <div class="help-tool-row">
               <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/eraser.svg');"></span>
               <span class="help-tool-name">吸い取り紙</span>
-              <span class="help-tool-desc">E ／ 現層を吸う</span>
+              <span class="help-tool-desc">現在レイヤーの墨を吸い取って薄くしたり消したりします（E）。</span>
             </div>
             <div class="help-tool-row">
-              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/seal.svg');"></span>
+              <span class="seal-tool-glyph help-tool-glyph" aria-hidden="true">印</span>
               <span class="help-tool-name">落款</span>
-              <span class="help-tool-desc">S ／ 印を押す</span>
-            </div>
-            <div class="help-tool-row">
-              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/paper.svg');"></span>
-              <span class="help-tool-name">用紙・補助線</span>
-              <span class="help-tool-desc">寸法・罫線</span>
-            </div>
-            <div class="help-tool-row">
-              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/layers.svg');"></span>
-              <span class="help-tool-name">レイヤー</span>
-              <span class="help-tool-desc">色別に自動追加</span>
-            </div>
-            <div class="help-tool-row">
-              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/clear.svg');"></span>
-              <span class="help-tool-name">層消去</span>
-              <span class="help-tool-desc">現層のみ・2回押し</span>
-            </div>
-            <div class="help-tool-row">
-              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/clear-all.svg');"></span>
-              <span class="help-tool-name">新規作成</span>
-              <span class="help-tool-desc">2回押し・Ctrl+Z可</span>
+              <span class="help-tool-desc">文字印や読み込んだ印画像を押します。押した印は独立したレイヤーに入ります（S）。</span>
             </div>
           </div>
         </div>
         <div class="help-section">
-          <div class="help-section-title">キー操作</div>
+          <div class="help-section-title">キャンバス・保存</div>
+          <div class="help-tool-list">
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/paper.svg');"></span>
+              <span class="help-tool-name">用紙・補助線</span>
+              <span class="help-tool-desc">紙質・寸法・滲み・背景色・罫線（米字格や九宮格など）や下絵を設定します。</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/layers.svg');"></span>
+              <span class="help-tool-name">レイヤー</span>
+              <span class="help-tool-desc">色を変えて描くと新しいレイヤーが上に追加され、描いた順番や重なりが保たれます。</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/projects.svg');"></span>
+              <span class="help-tool-name">プロジェクト</span>
+              <span class="help-tool-desc">複数の作品をブラウザ内に保存・一覧表示でき、簡易プレビューや <code>.bokuseki.json</code> での書き出し・読み込みにも対応しています。</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/export.svg');"></span>
+              <span class="help-tool-name">書き出し</span>
+              <span class="help-tool-desc">PNG画像・ベクターSVG・レイヤーごとの分版SVGとして保存できます。</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/clear.svg');"></span>
+              <span class="help-tool-name">レイヤー消去</span>
+              <span class="help-tool-desc">現在レイヤーの内容だけを消します（誤操作防止のため2回押し）。</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/clear-all.svg');"></span>
+              <span class="help-tool-name">新規作成</span>
+              <span class="help-tool-desc">キャンバス全体を白紙に戻します（2回押し・実行後もCtrl+Zで戻せます）。</span>
+            </div>
+          </div>
+        </div>
+        <div class="help-section">
+          <div class="help-section-title">キーボード操作</div>
           <div class="help-key-list">
             <div class="help-key-row"><span>墨つぎ（残墨を回復）</span><span class="help-kbd">R</span></div>
-            <div class="help-key-row"><span>筆（条幅・小楷・仮名・篆隷）</span><span class="help-kbd">1–4</span></div>
+            <div class="help-key-row"><span>筆の切り替え（条幅・小楷・仮名・篆隷）</span><span class="help-kbd">1–4</span></div>
+            <div class="help-key-row"><span>毛筆 ／ 水筆 ／ 吸い取り紙 ／ 落款</span><span class="help-kbd">B / W / E / S</span></div>
+            <div class="help-key-row"><span>直線描画</span><span class="help-kbd">Shift + ドラッグ</span></div>
             <div class="help-key-row"><span>戻す ／ 進む</span><span class="help-kbd">Ctrl+Z / Y</span></div>
-            <div class="help-key-row"><span>ペン垂直補正 ／ 閉じる</span><span class="help-kbd">C / Esc</span></div>
+            <div class="help-key-row"><span>ペンの現在角度を垂直として記録</span><span class="help-kbd">C</span></div>
+            <div class="help-key-row"><span>開いているパネルやプレビューを閉じる</span><span class="help-kbd">Esc</span></div>
           </div>
         </div>
         <p class="help-colophon">
-          色を変えて描くと新規レイヤーが最上位に作られ、描順が保たれます。作品はブラウザ内に自動保存されます。保管には書き出し（PNG / SVG）や JSON保存をご利用ください。
+          作業中のキャンバスはブラウザ内に自動保存されます。長期保管や別環境への移動には「プロジェクト」のファイル保存、または「書き出し」をご利用ください。
         </p>
       </div>
       <div id="helpPaneVersion" class="help-pane" role="tabpanel" hidden>
