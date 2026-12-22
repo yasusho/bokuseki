@@ -594,7 +594,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   });
   const renderPaper = () => paperEngine.renderPaper();
 
-  const getGuideStrokeColor = (paper, mode) => _getGuideStrokeColor(paper, mode);
+  const getGuideStrokeColor = (paper, mode) => _getGuideStrokeColor(paper, mode, state);
   const drawPaperGuides = (paper) => _drawPaperGuides(paper, paperCtx, state);
 
   const buildPaperHeightMapFromCanvas = (srcCanvas) => paperEngine.buildPaperHeightMapFromCanvas(srcCanvas);

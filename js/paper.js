@@ -355,9 +355,9 @@ import { clamp } from './utils.js';
 
 
   // --- 罫紙・補助線グリッド描画 ---
-  function getGuideStrokeColor(paper, mode) {
-    const cm = state.guideColorMode || 'auto';
-    const op = clamp(state.guideOpacity != null ? state.guideOpacity : 0.50, 0.08, 1.0);
+  function getGuideStrokeColor(paper, mode, state) {
+    const cm = (state && state.guideColorMode) || 'auto';
+    const op = clamp(state && state.guideOpacity != null ? state.guideOpacity : 0.50, 0.08, 1.0);
     if (cm === 'shu' || (cm === 'auto' && (mode === 'keishi-v' || mode === 'keishi-h'))) {
       return paper.dark ? `rgba(218, 118, 102, ${op.toFixed(2)})` : `rgba(182, 70, 54, ${op.toFixed(2)})`;
     }
@@ -400,7 +400,7 @@ import { clamp } from './utils.js';
     const rh = Math.max(40, h - pad * 2);
     const cols = clamp(Math.round(state.guideCols || 2), 1, 24);
     const rows = clamp(Math.round(state.guideRows || 2), 1, 24);
-    const strokeMain = getGuideStrokeColor(paper, mode);
+    const strokeMain = getGuideStrokeColor(paper, mode, state);
 
     paperCtx.save();
     paperCtx.strokeStyle = strokeMain;

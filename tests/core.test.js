@@ -7,6 +7,7 @@ import * as S from '../js/spline.js';
 import * as P from '../js/pressure.js';
 import * as ST from '../js/storage.js';
 import { detectBrowserLanguage } from '../i18n.js';
+import { getGuideStrokeColor, drawPaperGuides } from '../js/paper.js';
 
 // utils
 assert.strictEqual(U.clamp(1.5, 0, 1), 1);
@@ -94,4 +95,23 @@ assert.ok(gg > gr && gg > gb, `expected green-dominant mix, got rgb(${gr},${gg},
   assert.strictEqual(detectBrowserLanguage(['fr-FR']), 'en');
 }
 
-console.log('core.test.js PASS (utils / spline / pressure / storage / i18n)');
+// --- paper.js (補助線描画の回帰テスト) ---
+{
+  const paper = { dark: false };
+  const s = { sheetW: 800, sheetH: 600, guideMode: 'mizige', guideCols: 2, guideRows: 2, guideMargin: 0.06, guideOpacity: 0.5, guideColorMode: 'shu' };
+  const col = getGuideStrokeColor(paper, 'mizige', s);
+  assert.ok(col.startsWith('rgba('), `expected rgba color, got ${col}`);
+  let strokes = 0;
+  const mockCtx = {
+    save() {}, restore() {}, setLineDash() {}, beginPath() {},
+    moveTo() {}, lineTo() {}, strokeRect() { strokes++; }, stroke() { strokes++; },
+    globalCompositeOperation: 'source-over', globalAlpha: 1, strokeStyle: '', lineWidth: 1
+  };
+  for (const mode of ['keishi-v', 'keishi-h', 'mizige', 'jiugong']) {
+    strokes = 0;
+    drawPaperGuides(paper, mockCtx, { ...s, guideMode: mode });
+    assert.ok(strokes > 0, `guide mode ${mode} should draw strokes`);
+  }
+}
+
+console.log('core.test.js PASS (utils / spline / pressure / storage / i18n / paper)');
