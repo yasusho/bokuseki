@@ -28,10 +28,19 @@ import { clamp, lerp } from './utils.js';
         ox.drawImage(state.sealImg, dx, dy, dw, dh);
         const idata = ox.getImageData(0, 0, off.width, off.height);
         const d = idata.data;
-        let hasTransparent = false;
-        for (let i = 3; i < d.length; i += 16) {
-          if (d[i] < 240) { hasTransparent = true; break; }
+        const rx0 = Math.max(0, Math.floor(dx) + 1);
+        const ry0 = Math.max(0, Math.floor(dy) + 1);
+        const rx1 = Math.min(off.width, Math.ceil(dx + dw) - 1);
+        const ry1 = Math.min(off.height, Math.ceil(dy + dh) - 1);
+        let transparentPx = 0;
+        let sampledPx = 0;
+        for (let y = ry0; y < ry1; y += 2) {
+          for (let x = rx0; x < rx1; x += 2) {
+            sampledPx++;
+            if (d[(y * off.width + x) * 4 + 3] < 240) transparentPx++;
+          }
         }
+        const hasTransparent = sampledPx > 0 && transparentPx > Math.max(4, sampledPx * 0.02);
         if (!hasTransparent) {
           for (let i = 0; i < d.length; i += 4) {
             const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;

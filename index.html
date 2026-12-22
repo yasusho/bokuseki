@@ -55,10 +55,6 @@
         <button id="btnNewDoc" class="icon-btn danger" title="キャンバスを削除して新規作成（2回押しで確認）" aria-label="キャンバスを削除して新規作成">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/clear-all.svg');"></span>
         </button>
-        <div class="top-sep"></div>
-        <button id="btnProjects" class="icon-btn" title="プロジェクト（保存・一覧・ファイル入出力）" aria-label="プロジェクト">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/projects.svg');"></span>
-        </button>
       </div>
 
       <div class="bar-group">
@@ -74,6 +70,9 @@
         </button>
         <button id="btnOpenHelp" class="icon-btn help-top-btn" type="button" title="ヘルプ・バージョン" aria-label="ヘルプ・バージョン">?</button>
         <div class="top-sep"></div>
+        <button id="btnProjects" class="icon-btn" title="プロジェクト（保存・一覧・ファイル入出力）" aria-label="プロジェクト">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/projects.svg');"></span>
+        </button>
         <button id="btnExport" class="icon-btn" title="書き出し (PNG / SVG)" aria-label="書き出し">
           <span class="ico ico-mask" style="--ico-url:url('assets/icons/export.svg');"></span>
         </button>
@@ -246,7 +245,7 @@
         </div>
 
         <div class="preset-footer">
-          <div class="preset-footer-head">JSON</div>
+          <div class="preset-footer-head">環境設定JSON</div>
           <div class="preset-grid">
             <button id="btnExportPreset" class="preset-btn is-save" type="button" title="現在の設定・作品データをJSONで保存">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -875,7 +874,7 @@
           <div class="help-brand-text">
             <div class="help-brand-row">
               <span id="helpModalTitle" class="help-brand-name">bokuseki</span>
-              <span class="help-ver-text">v2.1</span>
+              <span class="help-ver-text">v2.2</span>
             </div>
             <span class="help-brand-sub">操作ガイド・更新履歴</span>
           </div>
@@ -980,6 +979,16 @@
         </p>
       </div>
       <div id="helpPaneVersion" class="help-pane" role="tabpanel" hidden>
+        <div class="help-section">
+          <div class="help-section-title">bokuseki v2.2 主な更新</div>
+          <ul class="help-changelog">
+            <li>上部バーの「プロジェクト」ボタンを右側の「書き出し」隣へ移動し、設定パネルの「環境設定JSON」と役割を整理</li>
+            <li>落款（ハンコ）画像の白背景判定を修正し、透過のない画像でもベタ塗りにならないように改善</li>
+            <li>設定スロットの固定3件を廃止し、自由に追加・名前変更・削除できるよう変更</li>
+            <li>筆プリセット切り替え時に墨の濃さ・水量を維持するよう変更し、各プリセット値を各選択ボタンと統一</li>
+            <li>ヘルプモーダルの表現・落款アイコン・レイアウトを改善し、墨つぎ／墨を落とすの説明を追加</li>
+          </ul>
+        </div>
         <div class="help-section">
           <div class="help-section-title">bokuseki v2.1 主な更新</div>
           <ul class="help-changelog">
