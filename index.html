@@ -842,6 +842,24 @@
       </div>
 
       <div id="projectsList" class="projects-list" aria-live="polite"></div>
+
+      <div id="projectPreviewOverlay" class="project-preview-overlay" hidden>
+        <div class="project-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="projectPreviewTitle">
+          <div class="project-preview-head">
+            <span id="projectPreviewTitle" class="project-preview-title"></span>
+            <button id="btnProjectPreviewClose" class="icon-btn" type="button" style="height:26px;min-width:26px;padding:0;border:none;background:transparent;" aria-label="閉じる">×</button>
+          </div>
+          <div class="project-preview-stage">
+            <img id="projectPreviewImg" alt="" />
+          </div>
+          <div class="project-preview-foot">
+            <span id="projectPreviewMeta" class="project-preview-meta"></span>
+            <div class="project-preview-actions">
+              <button id="btnProjectPreviewOpen" class="icon-btn cal-apply-btn projects-btn-sm" type="button">開く</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

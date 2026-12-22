@@ -4573,7 +4573,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     return snap;
   };
 
-  const generateProjectThumbnail = (maxW = 320, maxH = 200) => {
+  const generateProjectThumbnail = (maxW = 640, maxH = 400) => {
     try {
       const w = Math.max(1, state.sheetW);
       const h = Math.max(1, state.sheetH);
@@ -4831,7 +4831,40 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     };
   };
 
+  let previewOpenAction = null;
+  const closeProjectPreview = () => {
+    previewOpenAction = null;
+    if (el.projectPreviewOverlay) el.projectPreviewOverlay.hidden = true;
+    if (el.projectPreviewImg) el.projectPreviewImg.removeAttribute('src');
+  };
+  const openProjectPreview = (p, metaText, openFn) => {
+    if (!el.projectPreviewOverlay) return;
+    if (el.projectPreviewTitle) el.projectPreviewTitle.textContent = p.title || (t('projectUntitled') || '無題');
+    if (el.projectPreviewMeta) el.projectPreviewMeta.textContent = metaText || '';
+    if (el.projectPreviewImg) {
+      el.projectPreviewImg.alt = p.title || '';
+      if (p.thumbnail) el.projectPreviewImg.src = p.thumbnail;
+      else el.projectPreviewImg.removeAttribute('src');
+    }
+    previewOpenAction = openFn || null;
+    el.projectPreviewOverlay.hidden = false;
+  };
+  if (el.btnProjectPreviewClose) el.btnProjectPreviewClose.onclick = closeProjectPreview;
+  if (el.btnProjectPreviewOpen) {
+    el.btnProjectPreviewOpen.onclick = () => {
+      const fn = previewOpenAction;
+      closeProjectPreview();
+      if (typeof fn === 'function') fn();
+    };
+  }
+  if (el.projectPreviewOverlay) {
+    el.projectPreviewOverlay.addEventListener('click', (e) => {
+      if (e.target === el.projectPreviewOverlay) closeProjectPreview();
+    });
+  }
+
   const closeProjectsModal = () => {
+    closeProjectPreview();
     if (el.projectsModal) el.projectsModal.hidden = true;
   };
 
@@ -4879,6 +4912,13 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         thumb.appendChild(badge);
       }
 
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'project-thumb-preview-btn';
+      previewBtn.textContent = t('projectPreview') || '拡大';
+      previewBtn.title = t('projectPreview') || '簡易プレビュー';
+      if (p.thumbnail) thumb.appendChild(previewBtn);
+
       const body = document.createElement('div');
       body.className = 'project-card-body';
       const titleEl = document.createElement('div');
@@ -4889,7 +4929,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       metaEl.className = 'project-card-meta';
       const sizeText = (p.sheetW && p.sheetH) ? `${p.sheetW}×${p.sheetH}` : '';
       const layerText = Number.isFinite(p.layerCount) ? `${p.layerCount}層` : '';
-      metaEl.textContent = [formatProjectDate(p.updatedAt), sizeText, layerText].filter(Boolean).join(' · ');
+      const metaText = [formatProjectDate(p.updatedAt), sizeText, layerText].filter(Boolean).join(' · ');
+      metaEl.textContent = metaText;
       body.appendChild(titleEl);
       body.appendChild(metaEl);
 
@@ -4937,7 +4978,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         closeProjectsModal();
       };
 
-      thumb.onclick = openThisProject;
+      const previewThisProject = (ev) => {
+        if (ev) ev.stopPropagation();
+        if (!p.thumbnail) {
+          openThisProject();
+          return;
+        }
+        openProjectPreview(p, metaText, openThisProject);
+      };
+      thumb.title = t('projectPreview') || '簡易プレビュー';
+      thumb.onclick = previewThisProject;
+      previewBtn.onclick = previewThisProject;
       openBtn.onclick = openThisProject;
 
       titleEl.ondblclick = () => {
@@ -5061,6 +5112,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     });
   }
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.projectPreviewOverlay && !el.projectPreviewOverlay.hidden) {
+      closeProjectPreview();
+      return;
+    }
     if (e.key === 'Escape' && el.projectsModal && !el.projectsModal.hidden) {
       closeProjectsModal();
     }
