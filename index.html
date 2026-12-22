@@ -233,6 +233,11 @@
           </button>
         </div>
 
+        <div class="env-slots-section">
+          <div class="preset-footer-head">設定スロット</div>
+          <div id="envSlotsList" class="env-slots-list" aria-label="設定プリセットスロット（ダブルクリックで名前変更）"></div>
+        </div>
+
         <div class="preset-footer">
           <div class="preset-footer-head">JSON</div>
           <div class="preset-grid">
@@ -712,6 +717,11 @@
     <span id="updateToastMsg" data-i18n="updateToastMsg">新しい版があります</span>
     <button id="btnUpdateReload" class="update-toast-btn" type="button" data-i18n="btnUpdateReload">再読み込み</button>
     <button id="btnUpdateDismiss" class="update-toast-close" type="button" aria-label="閉じる">×</button>
+  </div>
+  <div id="sharedBrushToast" class="update-toast" role="status" aria-live="polite">
+    <span id="sharedBrushToastMsg">共有された筆を読み込みました</span>
+    <button id="btnSharedBrushSave" class="update-toast-btn" type="button">マイ筆に追加</button>
+    <button id="btnSharedBrushDismiss" class="update-toast-close" type="button" aria-label="閉じる">×</button>
   </div>
 
   

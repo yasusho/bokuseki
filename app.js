@@ -3538,7 +3538,117 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
       lastPoint = pt;
       renderSegmentToBuffers(strokeCtx, bleedCtx, pt, pt, strokeStartInk, state.bellyInk, state.tips, true, false, 9999, 0);
+      startDwellAt(pt);
       scheduleDisplay(true);
+    }
+  }
+
+  // 静止滞留（インク溜まり）リアルタイムループ：
+  // 同じ場所に 120ms 以上置くと Washburn 則（√t）で外側の水暈がじわっと広がり、
+  // 離筆後のセルラー拡散（diffusion.js）へ pt.dwellMs を引き継ぐ。
+  let dwellRafId = null;
+  let dwellAnchor = null;
+
+  function stopDwellLoop() {
+    if (dwellRafId != null) {
+      cancelAnimationFrame(dwellRafId);
+      dwellRafId = null;
+    }
+    dwellAnchor = null;
+  }
+
+  function stampDwellHalosForPoints(points) {
+    if (!Array.isArray(points) || points.length === 0) return;
+    const waterGain = clamp((state.waterAmount - 0.08) / 0.92, 0, 1.4);
+    const paperAbsorb = strokeCache.paperAbsorb != null ? strokeCache.paperAbsorb : getPaperAbsorb(state.paperId);
+    if (waterGain <= 0.02 || paperAbsorb <= 0.02) return;
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      if (!pt || !Number.isFinite(pt.dwellMs) || pt.dwellMs <= 120) continue;
+      const tSec = Math.min(pt.dwellMs, 4000) / 1000;
+      const baseR = Math.max(4, (state.brushSize * 0.5) * lerp(0.55, 1.0, clamp(pt.p != null ? pt.p : 0.5, 0, 1)));
+      const pressW = lerp(0.65, 1.25, clamp(pt.p != null ? pt.p : 0.5, 0, 1));
+      const steps = Math.max(1, Math.min(8, Math.round(tSec * 2.5)));
+      for (let s = 1; s <= steps; s++) {
+        const st = (tSec * s) / steps;
+        const haloR = baseR * (1.0 + 0.55 * waterGain * clamp(paperAbsorb, 0.4, 2.0) * pressW * Math.sqrt(st));
+        const haloAlpha = clamp((0.024 * waterGain * Math.min(1.6, paperAbsorb)) / (Math.sqrt(1 + st * 1.4) * Math.sqrt(steps)), 0.004, 0.036);
+        const prevA = bleedCtx.globalAlpha;
+        bleedCtx.globalAlpha = haloAlpha;
+        bleedCtx.drawImage(getSoftDotSprite(state.color, 0.52), pt.x - haloR, pt.y - haloR, haloR * 2, haloR * 2);
+        bleedCtx.globalAlpha = prevA;
+      }
+    }
+  }
+
+  function tickDwell() {
+    dwellRafId = null;
+    if (!drawing || state.tool !== 'brush' || !dwellAnchor) return;
+    const now = performance.now();
+    const elapsedMs = now - dwellAnchor.startMs;
+    if (elapsedMs >= 120) {
+      const cappedMs = Math.min(elapsedMs, 4000);
+      dwellAnchor.pt.dwellMs = cappedMs;
+      if (now - dwellAnchor.lastStampMs >= 42) {
+        dwellAnchor.lastStampMs = now;
+        const waterGain = clamp((state.waterAmount - 0.08) / 0.92, 0, 1.4);
+        const paperAbsorb = strokeCache.paperAbsorb != null ? strokeCache.paperAbsorb : getPaperAbsorb(state.paperId);
+        if (waterGain > 0.02 && paperAbsorb > 0.02 && state.bellyInk > 0.04) {
+          const tSec = cappedMs / 1000;
+          const baseR = Math.max(4, dwellAnchor.baseRadius);
+          const pressW = lerp(0.65, 1.25, clamp(dwellAnchor.pt.p != null ? dwellAnchor.pt.p : 0.5, 0, 1));
+          const haloR = baseR * (1.0 + 0.55 * waterGain * clamp(paperAbsorb, 0.4, 2.0) * pressW * Math.sqrt(tSec));
+          const haloAlpha = clamp(
+            0.012 * waterGain * Math.min(1.6, paperAbsorb) * (0.35 + state.bellyInk * 0.65) / Math.sqrt(1 + tSec * 1.4),
+            0.002,
+            0.022
+          );
+          expandActiveStrokeDirtyRect(dwellAnchor.x, dwellAnchor.y, haloR + 8);
+          const prevBA = bleedCtx.globalAlpha;
+          bleedCtx.globalAlpha = haloAlpha;
+          bleedCtx.drawImage(getSoftDotSprite(state.color, 0.52), dwellAnchor.x - haloR, dwellAnchor.y - haloR, haloR * 2, haloR * 2);
+          bleedCtx.globalAlpha = prevBA;
+
+          if (tSec < 0.9) {
+            const coreR = baseR * 0.85;
+            const prevSA = strokeCtx.globalAlpha;
+            strokeCtx.globalAlpha = clamp(0.007 * (1.0 - tSec / 0.9) * (0.5 + state.inkDensity * 0.5), 0.002, 0.010);
+            strokeCtx.drawImage(getSoftDotSprite(state.color, 0.62), dwellAnchor.x - coreR, dwellAnchor.y - coreR, coreR * 2, coreR * 2);
+            strokeCtx.globalAlpha = prevSA;
+          }
+          if (!state.infiniteInk) {
+            state.bellyInk = Math.max(0.02, state.bellyInk - 0.0025 * Math.min(1.5, paperAbsorb));
+          }
+          scheduleDisplay(true);
+        }
+      }
+    }
+    if (elapsedMs < 4200) {
+      dwellRafId = requestAnimationFrame(tickDwell);
+    }
+  }
+
+  function startDwellAt(pt) {
+    stopDwellLoop();
+    if (!pt || state.tool !== 'brush') return;
+    const now = performance.now();
+    dwellAnchor = {
+      x: pt.x,
+      y: pt.y,
+      pt,
+      startMs: now,
+      lastStampMs: now,
+      baseRadius: Math.max(4, (state.brushSize * 0.5) * lerp(0.55, 1.0, clamp(pt.p != null ? pt.p : 0.5, 0, 1)))
+    };
+    dwellRafId = requestAnimationFrame(tickDwell);
+  }
+
+  function resetDwellAt(pt) {
+    if (!pt || state.tool !== 'brush') return;
+    if (!dwellAnchor || Math.hypot(pt.x - dwellAnchor.x, pt.y - dwellAnchor.y) >= 3.0) {
+      startDwellAt(pt);
+    } else {
+      dwellAnchor.pt = pt;
     }
   }
 
@@ -3600,6 +3710,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const prevPt = lastPoint;
       expandActiveStrokeDirtyRect(pt.x, pt.y);
       rawPoints.push(pt);
+      resetDwellAt(pt);
 
       // 高速移動時はサブステップ補間でリアルタイムプレビューの折れ線を防ぐ
       const subSteps = dist > 8 ? Math.min(4, Math.ceil(dist / 8)) : 1;
@@ -3725,6 +3836,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function finishStroke(e) {
     if (!drawing || (e && e.pointerId !== activePointerId)) return;
+    stopDwellLoop();
     const pid = activePointerId;
     drawing = false;
     activePointerId = null;
@@ -3746,6 +3858,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
       if (state.refineOnCommit && rawPoints.length >= 3) {
         replayStrokeWithExitShaping(rawPoints);
+        stampDwellHalosForPoints(rawPoints);
       }
 
       const layer = getActiveLayer();
@@ -3754,14 +3867,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
       const strokeAlpha = composeActiveStrokeBuffer();
       let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
+      let maxDwellMs = 0;
       for (let i = 0; i < rawPoints.length; i++) {
         const pt = rawPoints[i];
         if (pt.x < cMinX) cMinX = pt.x;
         if (pt.x > cMaxX) cMaxX = pt.x;
         if (pt.y < cMinY) cMinY = pt.y;
         if (pt.y > cMaxY) cMaxY = pt.y;
+        if (Number.isFinite(pt.dwellMs) && pt.dwellMs > maxDwellMs) maxDwellMs = pt.dwellMs;
       }
-      const cPad = Math.ceil(state.brushSize * 1.6 + 48);
+      const dwellPad = maxDwellMs > 120
+        ? Math.ceil(state.brushSize * 0.65 * Math.sqrt(Math.min(maxDwellMs, 4000) / 1000) * Math.max(0.2, state.waterAmount))
+        : 0;
+      const cPad = Math.ceil(state.brushSize * 1.6 + 48 + dwellPad);
       const strokeBbox = Number.isFinite(cMinX)
         ? { sx: cMinX - cPad, sy: cMinY - cPad, ex: cMaxX + cPad, ey: cMaxY + cPad }
         : null;
@@ -4061,6 +4179,14 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         }
         renderLayerList();
         if (typeof scheduleAutosave === 'function') scheduleAutosave();
+      } else if (activeLayer) {
+        const sameColor = !activeLayer.isSeal
+          && (activeLayer.paletteIdx != null ? activeLayer.paletteIdx === idx : false)
+          && (!activeLayer.paletteColor || activeLayer.paletteColor.toLowerCase() === hex.toLowerCase());
+        if (!sameColor) {
+          const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
+          showToast(`次の線から「${baseName}」の新規レイヤーに描画します`, 2400);
+        }
       }
     }
     bus.emit('brush:changed');
@@ -4165,6 +4291,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   const btnCustomSave = el.btnCustomBrushSave;
   const customBrushListEl = el.customBrushList;
   let activeCustomBrushId = null;
+  let copyCustomBrushShareUrl = null;
 
   const captureCurrentBrushPreset = () => ({
     v: 2,
@@ -4279,6 +4406,20 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       nameSpan.className = 'brush-my-name';
       nameSpan.textContent = item.name;
       chip.appendChild(nameSpan);
+
+      const shareBtn = document.createElement('span');
+      shareBtn.className = 'brush-my-share';
+      shareBtn.title = `「${item.name}」の共有リンクをコピー`;
+      shareBtn.setAttribute('role', 'button');
+      shareBtn.setAttribute('aria-label', `${item.name}の共有リンクをコピー`);
+      shareBtn.innerHTML = '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+      shareBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        if (typeof copyCustomBrushShareUrl === 'function') {
+          copyCustomBrushShareUrl(item);
+        }
+      };
+      chip.appendChild(shareBtn);
 
       const delBtn = document.createElement('span');
       delBtn.className = 'brush-my-del';
@@ -4469,6 +4610,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           renderLayerList();
           compositeDisplay(false);
           fitCanvas();
+          const hasRestoredArtwork = restored.some(l => l.hasInk || (l.vectorStrokes && l.vectorStrokes.length > 0));
+          if (hasRestoredArtwork) {
+            showToast('前回の作品を復元しました', 2400);
+          }
         }
       };
       const img = new Image();
@@ -5048,9 +5193,50 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const r2 = (v) => Math.round(Number(v) * 100) / 100;
     const r3 = (v) => Math.round(Number(v) * 1000) / 1000;
 
-    function buildBrushSharePayload() {
+    function resolveCurrentBrushName() {
+      if (activeCustomBrushId) {
+        const hit = loadCustomBrushes().find(x => x.id === activeCustomBrushId);
+        if (hit && hit.name) return hit.name.slice(0, 20);
+      }
+      const rackBtn = document.querySelector('.brush-rack-btn.active');
+      if (rackBtn && rackBtn.textContent && rackBtn.textContent.trim()) {
+        return rackBtn.textContent.trim().slice(0, 20);
+      }
+      return '';
+    }
+
+    function buildBrushSharePayload(overrideData, overrideName) {
+      if (overrideData && typeof overrideData === 'object') {
+        const pc = Array.isArray(overrideData.pressureCurve)
+          ? overrideData.pressureCurve.map((pt) => [r3(pt.x), r3(pt.y)])
+          : undefined;
+        const p = {
+          bs: Math.round(Number.isFinite(overrideData.size) ? overrideData.size : state.brushSize),
+          id: r2(Number.isFinite(overrideData.density) ? overrideData.density : state.inkDensity),
+          wa: r2(Number.isFinite(overrideData.water) ? overrideData.water : state.waterAmount),
+          hs: r2(Number.isFinite(overrideData.hair) ? overrideData.hair : state.hairSoftness),
+          tl: r2(Number.isFinite(overrideData.tip) ? overrideData.tip : state.tipLengthRatio),
+          sp: r2(Number.isFinite(overrideData.split) ? overrideData.split : state.splitStrength),
+          sh: r2(Number.isFinite(overrideData.sheen) ? overrideData.sheen : state.sheenStrength),
+          mt: overrideData.metallic ? 1 : 0,
+          ic: r2(Number.isFinite(overrideData.inkCapacity) ? overrideData.inkCapacity : state.inkCapacity),
+          dr: r2(Number.isFinite(overrideData.dryStrength) ? overrideData.dryStrength : state.dryStrength),
+          sl: r2(Number.isFinite(overrideData.splatterStrength) ? overrideData.splatterStrength : state.splatterStrength),
+          sm: r2(state.smoothLevel),
+          ts: r2(state.tiltSens),
+          tw: r2(state.twistSens),
+          es: typeof overrideData.entryStyle === 'string' ? overrideData.entryStyle : 'auto',
+          inf: overrideData.infiniteInk ? 1 : 0,
+          cp: typeof overrideData.curvePreset === 'string' ? overrideData.curvePreset : 'jianhao',
+          pc
+        };
+        if (overrideName && String(overrideName).trim()) {
+          p.n = String(overrideName).trim().slice(0, 20);
+        }
+        return p;
+      }
       const pts = (typeof ensureSplineCurve === 'function') ? ensureSplineCurve() : state.pressureCurve;
-      return {
+      const p = {
         bs: Math.round(state.brushSize),
         id: r2(state.inkDensity),
         wa: r2(state.waterAmount),
@@ -5070,6 +5256,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         cp: typeof state.curvePreset === 'string' ? state.curvePreset : 'jianhao',
         pc: Array.isArray(pts) ? pts.map((pt) => [r3(pt.x), r3(pt.y)]) : undefined
       };
+      const curName = resolveCurrentBrushName();
+      if (curName) p.n = curName;
+      return p;
     }
 
     function applyBrushSharePayload(d) {
@@ -5191,10 +5380,22 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
     }
 
-    const copyBrushShareUrl = () => writeHashAndCopy(
-      encodeBrushHash(buildBrushSharePayload()),
-      '筆の共有リンクをコピーしました'
-    );
+    const copyBrushShareUrl = () => {
+      const payload = buildBrushSharePayload();
+      const label = payload.n ? `「${payload.n}」の` : '筆の';
+      return writeHashAndCopy(
+        encodeBrushHash(payload),
+        `${label}共有リンクをコピーしました`
+      );
+    };
+    copyCustomBrushShareUrl = (item) => {
+      if (!item || !item.data) return;
+      const payload = buildBrushSharePayload(item.data, item.name);
+      return writeHashAndCopy(
+        encodeBrushHash(payload),
+        `「${item.name}」の共有リンクをコピーしました`
+      );
+    };
     const copyPaletteShareUrl = () => writeHashAndCopy(
       encodePaletteHash(buildPaletteSharePayload()),
       'パレットの共有リンクをコピーしました'
@@ -5204,12 +5405,49 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const btnSharePalette = el.btnSharePaletteUrl;
     if (btnSharePalette) btnSharePalette.onclick = copyPaletteShareUrl;
 
+    const showSharedBrushSaveBar = (sharedName) => {
+      const bar = document.getElementById('sharedBrushToast');
+      const msgEl = document.getElementById('sharedBrushToastMsg');
+      const btnSave = document.getElementById('btnSharedBrushSave');
+      const btnDismiss = document.getElementById('btnSharedBrushDismiss');
+      if (!bar || !btnSave) {
+        showToast(sharedName ? `共有筆「${sharedName}」を読み込みました` : '共有された筆設定を読み込みました');
+        return;
+      }
+      const displayName = sharedName ? `「${sharedName}」` : '共有された筆';
+      if (msgEl) msgEl.textContent = `${displayName}を読み込みました`;
+      bar.classList.add('show');
+      const closeBar = () => bar.classList.remove('show');
+      if (btnDismiss) btnDismiss.onclick = closeBar;
+      btnSave.onclick = () => {
+        const list = loadCustomBrushes();
+        const name = (sharedName && sharedName.trim()) ? sharedName.trim().slice(0, 20) : `共有筆 ${list.length + 1}`;
+        const data = captureCurrentBrushPreset();
+        const sig = `${name}|${JSON.stringify(data)}`;
+        const existing = list.find(it => `${it.name}|${JSON.stringify(it.data)}` === sig);
+        if (existing) {
+          activeCustomBrushId = existing.id;
+          renderCustomBrushList();
+          showToast(`「${existing.name}」はすでにマイ筆にあります`);
+        } else {
+          const entry = { id: 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name, data };
+          list.push(entry);
+          saveCustomBrushes(list);
+          activeCustomBrushId = entry.id;
+          renderCustomBrushList();
+          showToast(`マイ筆に「${name}」を追加しました`);
+        }
+        closeBar();
+      };
+    };
+
     // 起動時に共有ハッシュ（#brush=... または #palette=...）があれば自動復元
     if (location.hash && location.hash.startsWith('#brush=')) {
       try {
         const parsed = decodeBrushHash(location.hash);
         if (parsed && applyBrushSharePayload(parsed)) {
-          showToast('共有された筆設定を読み込みました');
+          const sharedName = (typeof parsed.n === 'string' && parsed.n.trim()) ? parsed.n.trim().slice(0, 20) : '';
+          showSharedBrushSaveBar(sharedName);
         }
       } catch (_) {}
     } else if (location.hash && location.hash.startsWith('#palette=')) {

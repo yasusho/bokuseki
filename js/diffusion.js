@@ -39,6 +39,7 @@ function createWetDiffusionEngine(deps) {
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     let maxR = state.brushSize * 0.6;
+    let maxDwellMs = 0;
     for (let i = 0; i < points.length; i++) {
       const pt = points[i];
       if (pt.x < minX) minX = pt.x;
@@ -47,8 +48,12 @@ function createWetDiffusionEngine(deps) {
       if (pt.y > maxY) maxY = pt.y;
       const r = (pt.size || state.brushSize) * 0.65;
       if (r > maxR) maxR = r;
+      if (Number.isFinite(pt.dwellMs) && pt.dwellMs > maxDwellMs) maxDwellMs = pt.dwellMs;
     }
-    const spreadMargin = Math.ceil(maxR + (14 + water * 28) * clamp(paperAbsorb, 0.5, 2.2));
+    const dwellExpand = maxDwellMs > 120
+      ? Math.round((12 + water * 22) * Math.sqrt(Math.min(maxDwellMs, 4000) / 1000) * clamp(paperAbsorb, 0.4, 2.0))
+      : 0;
+    const spreadMargin = Math.ceil(maxR + (14 + water * 28) * clamp(paperAbsorb, 0.5, 2.2) + Math.min(dwellExpand, 68));
     const sx = Math.max(0, Math.floor(minX - spreadMargin));
     const sy = Math.max(0, Math.floor(minY - spreadMargin));
     const ex = Math.min(state.sheetW, Math.ceil(maxX + spreadMargin));
@@ -103,7 +108,7 @@ function createWetDiffusionEngine(deps) {
     const waterGain = clamp((water - 0.08) / 0.82, 0, 1.65);
     const initWaterScale = 1.15 + waterGain * 3.15 * clamp(paperAbsorb, 0.4, 2.2);
 
-    // 速度・滞留ベースの初期水分マップ（固定24×24の超軽量グリッドでO(1)参照）
+    // 速度・滞留時間ベースの初期水分マップ（固定24×24の超軽量グリッドでO(1)参照）
     const DWN = 24;
     const dwSum = new Float32Array(DWN * DWN);
     const dwCnt = new Float32Array(DWN * DWN);
@@ -117,9 +122,12 @@ function createWetDiffusionEngine(deps) {
         const dt = Math.max(4, (pt.t || 0) - (prev.t || 0));
         spd = (Math.hypot(pt.x - prev.x, pt.y - prev.y) / dt) * 1000;
       }
-      // 遅い起筆・転折・留めは多く滲み(1.48x)、速い払いはシャープに抑える(0.50x)
+      // 遅い起筆・転折・留めは多く滲み(1.48x)、速い払いはシャープに抑える(0.50x)。
+      // さらに同じ場所で長く置いた滞留時間(dwellMs)を √t 則で上乗せする。
       const isHoldEnd = (i <= 1 || i >= points.length - 2) && spd < 240;
-      const dw = clamp(lerp(1.48, 0.50, clamp((spd - 80) / 870, 0, 1)) + (isHoldEnd ? 0.14 : 0), 0.48, 1.62);
+      const ptDwellMs = Number.isFinite(pt.dwellMs) ? clamp(pt.dwellMs, 0, 4000) : 0;
+      const dwellTimeBoost = ptDwellMs > 120 ? 0.65 * Math.sqrt(Math.min(ptDwellMs / 600, 4.0)) : 0;
+      const dw = clamp(lerp(1.48, 0.50, clamp((spd - 80) / 870, 0, 1)) + (isHoldEnd ? 0.14 : 0) + dwellTimeBoost, 0.48, 3.10);
       const bx = clamp(((pt.x - sx) * invBw) | 0, 0, DWN - 1);
       const by = clamp(((pt.y - sy) * invBh) | 0, 0, DWN - 1);
       for (let oy = -1; oy <= 1; oy++) {
@@ -184,8 +192,11 @@ function createWetDiffusionEngine(deps) {
     outC.height = gh;
     const outCtx = outC.getContext('2d');
     const outImg = outCtx.createImageData(gw, gh);
-    // ステップ数を最大40に抑えつつ1ステップ流量を最適化して軽快に完了させる
-    const totalSteps = Math.min(40, Math.round((18 + waterGain * 30) * clamp(paperAbsorb, 0.55, 1.9)));
+    // 滞留点がある場合はステップ数を最大56まで緩やかに伸ばし、通常運筆は最大40に抑えて軽快に完了させる
+    const extraDwellSteps = maxDwellMs > 120
+      ? Math.min(16, Math.round(8 * Math.sqrt(Math.min(maxDwellMs, 4000) / 1000)))
+      : 0;
+    const totalSteps = Math.min(56, Math.round((18 + waterGain * 30) * clamp(paperAbsorb, 0.55, 1.9)) + extraDwellSteps);
 
     activeWetJobs.push({
       layer,
