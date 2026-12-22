@@ -4667,7 +4667,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (typeof s.sealText === 'string') { state.sealText = s.sealText.slice(0, 4); if (el.sealText) el.sealText.value = state.sealText; }
       if (s.sealShape === 'square' || s.sealShape === 'circle') { state.sealShape = s.sealShape; if (el.sealShape) el.sealShape.value = s.sealShape; }
       if (s.sealStyle === 'hakubun' || s.sealStyle === 'shubun') { state.sealStyle = s.sealStyle; if (el.sealStyle) el.sealStyle.value = s.sealStyle; }
-      if (Number.isFinite(s.sealSize)) { state.sealSize = clamp(s.sealSize, 24, 300); if (el.sealSize) el.sealSize.value = String(state.sealSize); }
+      if (Number.isFinite(s.sealSize)) { state.sealSize = clamp(s.sealSize, 24, 300); if (el.sealSize) el.sealSize.value = String(state.sealSize); if (el.sealSizeVal) el.sealSizeVal.textContent = state.sealSize + 'px'; }
       if (Number.isFinite(s.sealChip)) { state.sealChip = clamp(s.sealChip, 0, 1); if (el.sealChip) el.sealChip.value = String(state.sealChip); }
     }
     if (Number.isFinite(d.sheetW) && Number.isFinite(d.sheetH)) {

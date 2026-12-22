@@ -885,7 +885,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (sealStyleEl) sealStyleEl.onchange = (e) => { state.sealStyle = e.target.value; };
       if (sealSizeEl) sealSizeEl.oninput = (e) => {
         state.sealSize = clamp(Number(e.target.value), 36, 240);
-        if (sealSizeValEl) sealSizeValEl.textContent = String(state.sealSize);
+        if (sealSizeValEl) sealSizeValEl.textContent = state.sealSize + 'px';
       };
       const sealChipEl = el.sealChip;
       const sealChipValEl = el.sealChipVal;
@@ -1235,7 +1235,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
               if (Number.isFinite(s.sealSize)) {
                 state.sealSize = clamp(Math.round(s.sealSize), 36, 240);
                 if (el.sealSize) el.sealSize.value = String(state.sealSize);
-                if (el.sealSizeVal) el.sealSizeVal.textContent = String(state.sealSize);
+                if (el.sealSizeVal) el.sealSizeVal.textContent = state.sealSize + 'px';
               }
               if (Number.isFinite(s.sealChip)) {
                 state.sealChip = clamp(s.sealChip, 0, 1);
