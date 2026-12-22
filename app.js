@@ -4,7 +4,7 @@
 //       7.URL共有コーデック / 8.多言語連携
   import { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus } from './js/utils.js';
 import { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline as _smoothResampleSpline } from './js/spline.js';
-import { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, encodeBrushHash, decodeBrushHash, encodePaletteHash, decodePaletteHash } from './js/storage.js';
+import { LEGACY_LS_KEY, idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, idbListProjects, idbPutProject, idbGetProject, idbDeleteProject, encodeBrushHash, decodeBrushHash, encodePaletteHash, decodePaletteHash, serializeProjectFile, parseProjectFile, sanitizeProjectFilename } from './js/storage.js';
 import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure } from './js/pressure.js';
 import { createPaperEngine, getGuideStrokeColor as _getGuideStrokeColor, drawPaperGuides as _drawPaperGuides } from './js/paper.js';
 import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/brush-tip.js';
@@ -4509,6 +4509,96 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   bus.on('customBrushes:changed', renderCustomBrushList);
   renderCustomBrushList();
 
+  // ワークスペース / プロジェクト スナップショット用ヘルパー
+  const imgElementToDataUrl = (img) => {
+    if (!img || !(img.naturalWidth || img.width)) return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      c.getContext('2d').drawImage(img, 0, 0);
+      return c.toDataURL('image/png');
+    } catch (_) {
+      return null;
+    }
+  };
+  const loadImageFromDataUrl = (src) => new Promise((resolve) => {
+    if (!src || typeof src !== 'string') { resolve(null); return; }
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+  const syncSealImgRowsUI = (hasImg) => {
+    ['sealTextRow', 'sealShapeRow', 'sealStyleRow'].forEach(id => {
+      const r = document.getElementById(id);
+      if (r) r.style.display = hasImg ? 'none' : '';
+    });
+    if (el.btnClearSealImg) el.btnClearSealImg.style.display = hasImg ? '' : 'none';
+  };
+
+  const buildWorkspaceSnapshot = ({ includeAssets = false } = {}) => {
+    const snap = {
+      sheetW: state.sheetW, sheetH: state.sheetH,
+      orientation: state.orientation, paperId: state.paperId, paperBleed: getPaperAbsorb(),
+      paperSizePreset: state.paperSizePreset || 'default',
+      customBg: state.customBg || null,
+      guideMode: state.guideMode, guideCols: state.guideCols, guideRows: state.guideRows,
+      guideMargin: state.guideMargin, guideOpacity: state.guideOpacity,
+      guideColorMode: state.guideColorMode,
+      guideImgOpacity: state.guideImgOpacity,
+      colors: COLORS.map(c => ({ name: c.name, hex: c.hex })),
+      layers: state.layers.map(l => ({
+        name: l.name, visible: l.visible, opacity: l.opacity,
+        blend: l.blend || 'source-over',
+        isSeal: !!l.isSeal,
+        paletteIdx: l.isSeal ? null : (l.paletteIdx ?? 0),
+        paletteColor: l.paletteColor || null,
+        data: l.canvas.toDataURL('image/png'),
+        vectorStrokes: Array.isArray(l.vectorStrokes) ? l.vectorStrokes.slice() : []
+      }))
+    };
+    if (includeAssets) {
+      snap.customPaperImgData = imgElementToDataUrl(state.customPaperImg);
+      snap.guideImgData = imgElementToDataUrl(state.guideImg);
+      snap.seal = {
+        sealText: state.sealText,
+        sealShape: state.sealShape,
+        sealStyle: state.sealStyle,
+        sealSize: state.sealSize,
+        sealChip: state.sealChip,
+        sealImgData: imgElementToDataUrl(state.sealImg)
+      };
+    }
+    return snap;
+  };
+
+  const generateProjectThumbnail = (maxW = 320, maxH = 200) => {
+    try {
+      const w = Math.max(1, state.sheetW);
+      const h = Math.max(1, state.sheetH);
+      const scale = Math.min(maxW / w, maxH / h, 1);
+      const tw = Math.max(1, Math.round(w * scale));
+      const th = Math.max(1, Math.round(h * scale));
+      const c = document.createElement('canvas');
+      c.width = tw;
+      c.height = th;
+      const cx = c.getContext('2d');
+      cx.drawImage(paperCanvas, 0, 0, tw, th);
+      const visible = state.layers.filter(l => l.visible);
+      for (const l of visible) {
+        cx.save();
+        cx.globalAlpha = Number.isFinite(l.opacity) ? l.opacity : 1;
+        cx.globalCompositeOperation = l.blend || 'source-over';
+        cx.drawImage(l.canvas, 0, 0, tw, th);
+        cx.restore();
+      }
+      return c.toDataURL('image/jpeg', 0.82);
+    } catch (_) {
+      return null;
+    }
+  };
+
   // Debounced IndexedDB workspace autosave (preserves both raster PNG and vectorStrokes)
   let autosaveTimer = null;
   const saveWorkspaceNow = async () => {
@@ -4517,24 +4607,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       autosaveTimer = null;
     }
     try {
-      const payload = {
-        sheetW: state.sheetW, sheetH: state.sheetH,
-        orientation: state.orientation, paperId: state.paperId, paperBleed: getPaperAbsorb(),
-        customBg: state.customBg || null,
-        guideMode: state.guideMode, guideCols: state.guideCols, guideRows: state.guideRows,
-        guideMargin: state.guideMargin, guideOpacity: state.guideOpacity,
-        guideColorMode: state.guideColorMode,
-        colors: COLORS.map(c => c.hex),
-        layers: state.layers.map(l => ({
-          name: l.name, visible: l.visible, opacity: l.opacity,
-          blend: l.blend || 'source-over',
-          isSeal: !!l.isSeal,
-          paletteIdx: l.isSeal ? null : (l.paletteIdx ?? 0),
-          paletteColor: l.paletteColor || null,
-          data: l.canvas.toDataURL('image/png'),
-          vectorStrokes: Array.isArray(l.vectorStrokes) ? l.vectorStrokes.slice() : []
-        }))
-      };
+      const payload = buildWorkspaceSnapshot({ includeAssets: false });
       return await idbPutWorkspace(payload);
     } catch (_) {
       return false;
@@ -4557,12 +4630,24 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   };
   window.addEventListener('pointerup', scheduleAutosave);
 
-  const applyRestoredWorkspace = (d) => {
+  const applyRestoredWorkspace = (d, opts = {}) => {
     if (!d || !Array.isArray(d.layers) || d.layers.length === 0) return;
+    stopAllWetDiffusion();
     if (Array.isArray(d.colors)) {
-      d.colors.forEach((hex, idx) => { if (COLORS[idx] && /^#[0-9a-fA-F]{6}$/.test(hex)) COLORS[idx].hex = hex; });
+      d.colors.forEach((entry, idx) => {
+        if (!COLORS[idx]) return;
+        const hex = typeof entry === 'string' ? entry : (entry && typeof entry.hex === 'string' ? entry.hex : '');
+        if (/^#[0-9a-fA-F]{6}$/.test(hex)) COLORS[idx].hex = hex;
+        if (entry && typeof entry === 'object' && typeof entry.name === 'string' && entry.name.trim()) {
+          COLORS[idx].name = entry.name.trim().slice(0, 24);
+        }
+      });
     }
     if (d.paperId) state.paperId = d.paperId;
+    if (d.paperSizePreset) {
+      state.paperSizePreset = d.paperSizePreset;
+      if (el.paperSizePreset) el.paperSizePreset.value = d.paperSizePreset;
+    }
     if (Number.isFinite(d.paperBleed)) state.paperBleed = clamp(d.paperBleed, 0, 3);
     else { const pDef = PAPERS.find(p => p.id === state.paperId); if (pDef && Number.isFinite(pDef.absorb)) state.paperBleed = pDef.absorb; }
     syncPaperBleedUI();
@@ -4575,15 +4660,70 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (Number.isFinite(d.guideRows)) state.guideRows = d.guideRows;
     if (Number.isFinite(d.guideMargin)) state.guideMargin = d.guideMargin;
     if (Number.isFinite(d.guideOpacity)) state.guideOpacity = d.guideOpacity;
+    if (Number.isFinite(d.guideImgOpacity)) state.guideImgOpacity = d.guideImgOpacity;
     if (d.guideColorMode) state.guideColorMode = d.guideColorMode;
+    if (d.seal && typeof d.seal === 'object') {
+      const s = d.seal;
+      if (typeof s.sealText === 'string') { state.sealText = s.sealText.slice(0, 4); if (el.sealText) el.sealText.value = state.sealText; }
+      if (s.sealShape === 'square' || s.sealShape === 'circle') { state.sealShape = s.sealShape; if (el.sealShape) el.sealShape.value = s.sealShape; }
+      if (s.sealStyle === 'hakubun' || s.sealStyle === 'shubun') { state.sealStyle = s.sealStyle; if (el.sealStyle) el.sealStyle.value = s.sealStyle; }
+      if (Number.isFinite(s.sealSize)) { state.sealSize = clamp(s.sealSize, 24, 300); if (el.sealSize) el.sealSize.value = String(state.sealSize); }
+      if (Number.isFinite(s.sealChip)) { state.sealChip = clamp(s.sealChip, 0, 1); if (el.sealChip) el.sealChip.value = String(state.sealChip); }
+    }
     if (Number.isFinite(d.sheetW) && Number.isFinite(d.sheetH)) {
       state.sheetW = clamp(Math.round(d.sheetW), 200, 4000);
       state.sheetH = clamp(Math.round(d.sheetH), 200, 4000);
       state.orientation = d.orientation || (state.sheetW >= state.sheetH ? 'landscape' : 'portrait');
       ensureBufferSizes();
     }
+
+    const assetJobs = [];
+    if ('customPaperImgData' in d) {
+      assetJobs.push(loadImageFromDataUrl(d.customPaperImgData).then((img) => {
+        state.customPaperImg = img;
+        if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = img ? '' : 'none';
+      }));
+    }
+    if ('guideImgData' in d) {
+      assetJobs.push(loadImageFromDataUrl(d.guideImgData).then((img) => {
+        state.guideImg = img;
+        if (el.btnClearGuideImg) el.btnClearGuideImg.style.display = img ? '' : 'none';
+      }));
+    }
+    if (d.seal && 'sealImgData' in d.seal) {
+      assetJobs.push(loadImageFromDataUrl(d.seal.sealImgData).then((img) => {
+        state.sealImg = img;
+        syncSealImgRowsUI(!!img);
+      }));
+    }
+
     const restored = [];
     let pending = d.layers.length;
+    const finishRestore = () => {
+      Promise.all(assetJobs).then(() => {
+        state.layers = restored;
+        state.activeLayerId = restored[0].id;
+        if (opts.resetHistory) {
+          state.history = [];
+          state.redoStack = [];
+          updateHistoryUI();
+        }
+        if (typeof updateOrientIcon === 'function') updateOrientIcon();
+        renderPaper();
+        renderLayerList();
+        compositeDisplay(false);
+        fitCanvas();
+        if (opts.autosave) scheduleAutosave();
+        if (opts.toastText) {
+          showToast(opts.toastText, 2400);
+        } else {
+          const hasRestoredArtwork = restored.some(l => l.hasInk || (l.vectorStrokes && l.vectorStrokes.length > 0));
+          if (hasRestoredArtwork) {
+            showToast('前回の作品を復元しました', 2400);
+          }
+        }
+      });
+    };
     d.layers.forEach((ld, idx) => {
       const c = document.createElement('canvas');
       c.width = state.sheetW; c.height = state.sheetH;
@@ -4601,27 +4741,432 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         canvas: c, ctx: cx,
         vectorStrokes: Array.isArray(ld.vectorStrokes) ? ld.vectorStrokes.slice() : []
       };
-      const done = () => {
-        if (--pending === 0) {
-          state.layers = restored;
-          state.activeLayerId = restored[0].id;
-          if (typeof updateOrientIcon === 'function') updateOrientIcon();
-          renderPaper();
-          renderLayerList();
-          compositeDisplay(false);
-          fitCanvas();
-          const hasRestoredArtwork = restored.some(l => l.hasInk || (l.vectorStrokes && l.vectorStrokes.length > 0));
-          if (hasRestoredArtwork) {
-            showToast('前回の作品を復元しました', 2400);
-          }
-        }
-      };
+      const done = () => { if (--pending === 0) finishRestore(); };
       const img = new Image();
       img.onload = () => { cx.drawImage(img, 0, 0); restored[idx].hasInk = true; done(); };
       img.onerror = done;
       img.src = ld.data;
     });
   };
+
+  // --- プロジェクト管理（IndexedDB複数保存 ＋ .bokuseki.json 入出力） ---
+  const ACTIVE_PROJECT_LS_KEY = 'bokuseki_active_project_v1';
+  let activeProjectMeta = null;
+  try {
+    const raw = localStorage.getItem(ACTIVE_PROJECT_LS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.id === 'string' && parsed.id) {
+        activeProjectMeta = { id: parsed.id, title: String(parsed.title || '') };
+      }
+    }
+  } catch (_) {}
+
+  const setActiveProject = (id, title = '') => {
+    if (id) {
+      activeProjectMeta = { id, title: String(title || '').trim() };
+      try { localStorage.setItem(ACTIVE_PROJECT_LS_KEY, JSON.stringify(activeProjectMeta)); } catch (_) {}
+    } else {
+      activeProjectMeta = null;
+      try { localStorage.removeItem(ACTIVE_PROJECT_LS_KEY); } catch (_) {}
+    }
+    syncActiveProjectUI();
+  };
+
+  const syncActiveProjectUI = () => {
+    if (el.btnProjectSaveOverwrite) {
+      el.btnProjectSaveOverwrite.disabled = !activeProjectMeta;
+    }
+    if (el.projectsActiveHint) {
+      if (activeProjectMeta && activeProjectMeta.title) {
+        el.projectsActiveHint.textContent = t('projectEditingHint', { title: activeProjectMeta.title }) || `編集中: ${activeProjectMeta.title}`;
+      } else {
+        el.projectsActiveHint.textContent = t('projectUnsavedHint') || '未保存のキャンバス';
+      }
+    }
+  };
+
+  const formatProjectDate = (ts) => {
+    if (!Number.isFinite(ts)) return '';
+    try {
+      const d = new Date(ts);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch (_) {
+      return '';
+    }
+  };
+
+  const makeDefaultProjectTitle = () => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${t('projectUntitled') || '無題'} ${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const downloadProjectFile = (projectObj) => {
+    const json = serializeProjectFile(projectObj);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = sanitizeProjectFilename(projectObj.title);
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const buildCurrentProjectRecord = (id, title, createdAt = null) => {
+    const now = Date.now();
+    const ws = buildWorkspaceSnapshot({ includeAssets: true });
+    return {
+      id,
+      title: String(title || '').trim().slice(0, 80) || makeDefaultProjectTitle(),
+      createdAt: Number.isFinite(createdAt) ? createdAt : now,
+      updatedAt: now,
+      sheetW: state.sheetW,
+      sheetH: state.sheetH,
+      paperId: state.paperId,
+      layerCount: ws.layers.length,
+      thumbnail: generateProjectThumbnail(),
+      workspace: ws
+    };
+  };
+
+  const closeProjectsModal = () => {
+    if (el.projectsModal) el.projectsModal.hidden = true;
+  };
+
+  let armedDeleteProjectId = null;
+  let armedDeleteProjectTimer = null;
+  const clearArmedDelete = () => {
+    armedDeleteProjectId = null;
+    if (armedDeleteProjectTimer) { clearTimeout(armedDeleteProjectTimer); armedDeleteProjectTimer = null; }
+  };
+
+  const renderProjectsList = async () => {
+    const listEl = el.projectsList;
+    if (!listEl) return;
+    const projects = await idbListProjects();
+    if (activeProjectMeta && !projects.some(p => p.id === activeProjectMeta.id)) {
+      setActiveProject(null);
+    }
+    syncActiveProjectUI();
+    listEl.innerHTML = '';
+    if (projects.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'projects-empty';
+      empty.textContent = t('projectsEmpty') || '保存済みのプロジェクトはまだありません。上の「新規保存」または「ファイル読込」から始められます。';
+      listEl.appendChild(empty);
+      return;
+    }
+    projects.forEach((p) => {
+      const isActive = !!(activeProjectMeta && activeProjectMeta.id === p.id);
+      const card = document.createElement('div');
+      card.className = 'project-card' + (isActive ? ' is-active' : '');
+
+      const thumb = document.createElement('div');
+      thumb.className = 'project-card-thumb';
+      thumb.title = t('projectOpen') || '開く';
+      if (p.thumbnail) {
+        const img = document.createElement('img');
+        img.src = p.thumbnail;
+        img.alt = p.title || '';
+        thumb.appendChild(img);
+      }
+      if (isActive) {
+        const badge = document.createElement('span');
+        badge.className = 'project-card-badge';
+        badge.textContent = t('projectBadgeActive') || '編集中';
+        thumb.appendChild(badge);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'project-card-body';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'project-card-title';
+      titleEl.textContent = p.title || (t('projectUntitled') || '無題');
+      titleEl.title = t('projectRenameTip') || 'ダブルクリックで名前変更';
+      const metaEl = document.createElement('div');
+      metaEl.className = 'project-card-meta';
+      const sizeText = (p.sheetW && p.sheetH) ? `${p.sheetW}×${p.sheetH}` : '';
+      const layerText = Number.isFinite(p.layerCount) ? `${p.layerCount}層` : '';
+      metaEl.textContent = [formatProjectDate(p.updatedAt), sizeText, layerText].filter(Boolean).join(' · ');
+      body.appendChild(titleEl);
+      body.appendChild(metaEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'project-card-actions';
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'project-act-btn';
+      openBtn.textContent = t('projectOpen') || '開く';
+
+      const right = document.createElement('div');
+      right.className = 'project-card-actions-right';
+
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'project-act-btn';
+      dupBtn.textContent = t('projectDuplicate') || '複製';
+
+      const expBtn = document.createElement('button');
+      expBtn.type = 'button';
+      expBtn.className = 'project-act-btn';
+      expBtn.textContent = '↓';
+      expBtn.title = t('projectExportOne') || 'ファイル保存';
+      expBtn.setAttribute('aria-label', t('projectExportOne') || 'ファイル保存');
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'project-act-btn is-danger' + (armedDeleteProjectId === p.id ? ' armed' : '');
+      delBtn.textContent = armedDeleteProjectId === p.id ? (t('projectDeleteConfirmShort') || '確認') : (t('projectDelete') || '削除');
+
+      const openThisProject = async () => {
+        const rec = await idbGetProject(p.id);
+        if (!rec || !rec.workspace) {
+          showToast(t('toastProjectLoadFailed') || 'プロジェクトを読み込めませんでした', 2600);
+          return;
+        }
+        setActiveProject(rec.id, rec.title);
+        if (el.projectTitleInput) el.projectTitleInput.value = rec.title;
+        applyRestoredWorkspace(rec.workspace, {
+          resetHistory: true,
+          autosave: true,
+          toastText: (t('toastProjectOpened', { title: rec.title }) || `「${rec.title}」を開きました`)
+        });
+        closeProjectsModal();
+      };
+
+      thumb.onclick = openThisProject;
+      openBtn.onclick = openThisProject;
+
+      titleEl.ondblclick = () => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = p.title || '';
+        input.maxLength = 80;
+        input.className = 'projects-title-input';
+        input.style.height = '24px';
+        input.style.fontSize = '12px';
+        input.style.padding = '0 6px';
+        let committed = false;
+        const commit = async () => {
+          if (committed) return;
+          committed = true;
+          const nextTitle = input.value.trim().slice(0, 80);
+          if (nextTitle && nextTitle !== p.title) {
+            const rec = await idbGetProject(p.id);
+            if (rec) {
+              rec.title = nextTitle;
+              rec.updatedAt = Date.now();
+              await idbPutProject(rec);
+              if (activeProjectMeta && activeProjectMeta.id === p.id) {
+                setActiveProject(rec.id, rec.title);
+                if (el.projectTitleInput) el.projectTitleInput.value = rec.title;
+              }
+              showToast(t('toastProjectRenamed') || '作品名を変更しました', 1800);
+            }
+          }
+          renderProjectsList();
+        };
+        input.onblur = commit;
+        input.onkeydown = (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+          else if (ev.key === 'Escape') { committed = true; renderProjectsList(); }
+        };
+        titleEl.replaceWith(input);
+        input.focus();
+        input.select();
+      };
+
+      dupBtn.onclick = async () => {
+        const rec = await idbGetProject(p.id);
+        if (!rec) return;
+        const now = Date.now();
+        const copy = {
+          ...rec,
+          id: 'proj_' + now + '_' + Math.random().toString(36).slice(2, 7),
+          title: `${rec.title || (t('projectUntitled') || '無題')} ${t('projectCopySuffix') || '(コピー)'}`.slice(0, 80),
+          createdAt: now,
+          updatedAt: now
+        };
+        const ok = await idbPutProject(copy);
+        if (ok) {
+          showToast(t('toastProjectDuplicated') || 'プロジェクトを複製しました', 2000);
+          renderProjectsList();
+        }
+      };
+
+      expBtn.onclick = async () => {
+        const rec = await idbGetProject(p.id);
+        if (!rec) return;
+        try {
+          downloadProjectFile(rec);
+          showToast(t('toastProjectExported') || 'プロジェクトファイルを保存しました', 2200);
+        } catch (_) {
+          showToast(t('toastProjectSaveFailed') || '保存に失敗しました', 2400);
+        }
+      };
+
+      delBtn.onclick = async () => {
+        if (armedDeleteProjectId !== p.id) {
+          clearArmedDelete();
+          armedDeleteProjectId = p.id;
+          delBtn.classList.add('armed');
+          delBtn.textContent = t('projectDeleteConfirmShort') || '確認';
+          showToast(t('toastProjectDeleteConfirm') || 'もう一度押すと削除します', 2400);
+          armedDeleteProjectTimer = setTimeout(() => {
+            clearArmedDelete();
+            renderProjectsList();
+          }, 3500);
+          return;
+        }
+        clearArmedDelete();
+        await idbDeleteProject(p.id);
+        if (activeProjectMeta && activeProjectMeta.id === p.id) {
+          setActiveProject(null);
+        }
+        showToast(t('toastProjectDeleted') || 'プロジェクトを削除しました', 2000);
+        renderProjectsList();
+      };
+
+      right.appendChild(dupBtn);
+      right.appendChild(expBtn);
+      right.appendChild(delBtn);
+      actions.appendChild(openBtn);
+      actions.appendChild(right);
+
+      card.appendChild(thumb);
+      card.appendChild(body);
+      card.appendChild(actions);
+      listEl.appendChild(card);
+    });
+  };
+
+  const openProjectsModal = async () => {
+    if (!el.projectsModal) return;
+    if (el.projectTitleInput) {
+      el.projectTitleInput.value = (activeProjectMeta && activeProjectMeta.title) ? activeProjectMeta.title : '';
+    }
+    syncActiveProjectUI();
+    el.projectsModal.hidden = false;
+    await renderProjectsList();
+  };
+
+  if (el.btnProjects) el.btnProjects.onclick = openProjectsModal;
+  if (el.btnProjectsClose) el.btnProjectsClose.onclick = closeProjectsModal;
+  if (el.projectsModal) {
+    el.projectsModal.addEventListener('click', (e) => {
+      if (e.target === el.projectsModal) closeProjectsModal();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.projectsModal && !el.projectsModal.hidden) {
+      closeProjectsModal();
+    }
+  });
+
+  if (el.btnProjectSaveNew) {
+    el.btnProjectSaveNew.onclick = async () => {
+      const titleInput = el.projectTitleInput ? el.projectTitleInput.value.trim() : '';
+      const id = 'proj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      const rec = buildCurrentProjectRecord(id, titleInput || makeDefaultProjectTitle());
+      const ok = await idbPutProject(rec);
+      if (ok) {
+        setActiveProject(rec.id, rec.title);
+        if (el.projectTitleInput) el.projectTitleInput.value = rec.title;
+        await saveWorkspaceNow();
+        showToast(t('toastProjectSaved', { title: rec.title }) || `「${rec.title}」を保存しました`, 2400);
+        await renderProjectsList();
+      } else {
+        showToast(t('toastProjectSaveFailed') || '保存に失敗しました（容量不足の可能性があります）', 2800);
+      }
+    };
+  }
+
+  if (el.btnProjectSaveOverwrite) {
+    el.btnProjectSaveOverwrite.onclick = async () => {
+      if (!activeProjectMeta) return;
+      const existing = await idbGetProject(activeProjectMeta.id);
+      const titleInput = el.projectTitleInput ? el.projectTitleInput.value.trim() : '';
+      const rec = buildCurrentProjectRecord(
+        activeProjectMeta.id,
+        titleInput || (existing && existing.title) || activeProjectMeta.title || makeDefaultProjectTitle(),
+        existing ? existing.createdAt : null
+      );
+      const ok = await idbPutProject(rec);
+      if (ok) {
+        setActiveProject(rec.id, rec.title);
+        if (el.projectTitleInput) el.projectTitleInput.value = rec.title;
+        await saveWorkspaceNow();
+        showToast(t('toastProjectOverwritten', { title: rec.title }) || `「${rec.title}」を上書き保存しました`, 2400);
+        await renderProjectsList();
+      } else {
+        showToast(t('toastProjectSaveFailed') || '保存に失敗しました（容量不足の可能性があります）', 2800);
+      }
+    };
+  }
+
+  if (el.btnProjectExportFile) {
+    el.btnProjectExportFile.onclick = () => {
+      try {
+        const titleInput = el.projectTitleInput ? el.projectTitleInput.value.trim() : '';
+        const rec = buildCurrentProjectRecord(
+          (activeProjectMeta && activeProjectMeta.id) || ('proj_' + Date.now()),
+          titleInput || (activeProjectMeta && activeProjectMeta.title) || makeDefaultProjectTitle()
+        );
+        downloadProjectFile(rec);
+        showToast(t('toastProjectExported') || 'プロジェクトファイルを保存しました', 2400);
+      } catch (_) {
+        showToast(t('toastProjectSaveFailed') || '保存に失敗しました', 2600);
+      }
+    };
+  }
+
+  if (el.btnProjectImportFile && el.projectFileInput) {
+    el.btnProjectImportFile.onclick = () => el.projectFileInput.click();
+    el.projectFileInput.onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      el.projectFileInput.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const parsed = parseProjectFile(String(reader.result || ''));
+          const fallbackName = file.name.replace(/\.bokuseki\.json$/i, '').replace(/\.(json|bokuseki)$/i, '');
+          const title = (parsed.title && parsed.title !== 'Untitled') ? parsed.title : (fallbackName || makeDefaultProjectTitle());
+          const now = Date.now();
+          const rec = {
+            id: 'proj_' + now + '_' + Math.random().toString(36).slice(2, 7),
+            title: title.slice(0, 80),
+            createdAt: parsed.createdAt || now,
+            updatedAt: now,
+            sheetW: parsed.workspace.sheetW || state.sheetW,
+            sheetH: parsed.workspace.sheetH || state.sheetH,
+            paperId: parsed.workspace.paperId || state.paperId,
+            layerCount: parsed.workspace.layers.length,
+            thumbnail: parsed.thumbnail || null,
+            workspace: parsed.workspace
+          };
+          await idbPutProject(rec);
+          setActiveProject(rec.id, rec.title);
+          if (el.projectTitleInput) el.projectTitleInput.value = rec.title;
+          applyRestoredWorkspace(rec.workspace, {
+            resetHistory: true,
+            autosave: true,
+            toastText: t('toastProjectImported', { title: rec.title }) || `「${rec.title}」を読み込みました`
+          });
+          closeProjectsModal();
+        } catch (_) {
+          showToast(t('toastProjectImportInvalid') || '対応していないプロジェクトファイルです', 2800);
+        }
+      };
+      reader.onerror = () => {
+        showToast(t('toastProjectLoadFailed') || 'ファイルの読み込みに失敗しました', 2600);
+      };
+      reader.readAsText(file, 'utf-8');
+    };
+  }
 
   const tryRestoreAutosave = async () => {
     try {
@@ -4669,6 +5214,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
       disarmNewDoc();
       if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+      setActiveProject(null);
       pushHistory(true);
       stopAllWetDiffusion();
       const prevLayer = getActiveLayer();

@@ -5,6 +5,7 @@ import * as U from '../js/utils.js';
 import * as PM from '../js/pigment-mix.js';
 import * as S from '../js/spline.js';
 import * as P from '../js/pressure.js';
+import * as ST from '../js/storage.js';
 
 // utils
 assert.strictEqual(U.clamp(1.5, 0, 1), 1);
@@ -63,4 +64,21 @@ assert.ok(gg > gr && gg > gb, `expected green-dominant mix, got rgb(${gr},${gg},
   assert.ok(dst[1] > dst[0] && dst[1] > dst[2], `RGBA混色でも黄+青は緑優勢になるべき: ${Array.from(dst)}`);
 }
 
-console.log('core.test.js PASS (utils / spline / pressure)');
+// --- storage.js (プロジェクトファイル codec) ---
+{
+  const serialized = ST.serializeProjectFile({
+    title: '春風 / テスト',
+    createdAt: 1700000000000,
+    updatedAt: 1700000001000,
+    thumbnail: 'data:image/jpeg;base64,AAA',
+    workspace: { sheetW: 1600, sheetH: 1120, layers: [{ name: '墨層 1', data: 'data:image/png;base64,BBB' }] }
+  });
+  const parsed = ST.parseProjectFile(serialized);
+  assert.strictEqual(parsed.title, '春風 / テスト');
+  assert.strictEqual(parsed.workspace.layers.length, 1);
+  assert.strictEqual(ST.sanitizeProjectFilename('春風 / テスト:*?'), '春風___テスト_.bokuseki.json');
+  assert.throws(() => ST.parseProjectFile(JSON.stringify({ format: 'other', workspace: { layers: [{}] } })));
+  assert.throws(() => ST.parseProjectFile(JSON.stringify({ format: ST.PROJECT_FILE_FORMAT, workspace: { layers: [] } })));
+}
+
+console.log('core.test.js PASS (utils / spline / pressure / storage)');

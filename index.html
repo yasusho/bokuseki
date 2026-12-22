@@ -55,6 +55,10 @@
         <button id="btnNewDoc" class="icon-btn danger" title="キャンバスを削除して新規作成（2回押しで確認）" aria-label="キャンバスを削除して新規作成">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/clear-all.svg');"></span>
         </button>
+        <div class="top-sep"></div>
+        <button id="btnProjects" class="icon-btn" title="プロジェクト（保存・一覧・ファイル入出力）" aria-label="プロジェクト">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/projects.svg');"></span>
+        </button>
       </div>
 
       <div class="bar-group">
@@ -811,6 +815,33 @@
           <button id="btnPresetImportApply" class="icon-btn cal-apply-btn" type="button" style="height:30px;padding:0 14px;font-size:12px;">適用</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- プロジェクト管理モーダル（ブラウザ保存一覧＋ファイル入出力） -->
+  <div id="projectsModal" class="cal-modal-backdrop" hidden>
+    <div class="cal-modal projects-modal" role="dialog" aria-modal="true" aria-labelledby="projectsModalTitle">
+      <div class="cal-modal-head">
+        <span id="projectsModalTitle" class="cal-modal-title">プロジェクト</span>
+        <button id="btnProjectsClose" class="icon-btn" type="button" style="height:26px;min-width:26px;padding:0;border:none;background:transparent;" aria-label="閉じる">×</button>
+      </div>
+
+      <div class="projects-toolbar">
+        <input id="projectTitleInput" class="projects-title-input" type="text" maxlength="80" placeholder="作品名（例：春風）" aria-label="作品名" />
+        <button id="btnProjectSaveOverwrite" class="icon-btn projects-btn" type="button" disabled>上書き保存</button>
+        <button id="btnProjectSaveNew" class="icon-btn cal-apply-btn projects-btn" type="button">新規保存</button>
+      </div>
+
+      <div class="projects-file-bar">
+        <span id="projectsActiveHint" class="projects-active-hint">未保存のキャンバス</span>
+        <div class="projects-file-actions">
+          <button id="btnProjectExportFile" class="icon-btn projects-btn-sm" type="button">ファイル保存</button>
+          <button id="btnProjectImportFile" class="icon-btn projects-btn-sm" type="button">ファイル読込</button>
+          <input id="projectFileInput" type="file" accept=".json,.bokuseki,application/json" style="display:none;" />
+        </div>
+      </div>
+
+      <div id="projectsList" class="projects-list" aria-live="polite"></div>
     </div>
   </div>
 
