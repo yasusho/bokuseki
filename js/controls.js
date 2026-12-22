@@ -1764,11 +1764,17 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const RACK_STORAGE_KEY = 'bokuseki_brush_rack_v1';
     const MAX_RACK_SLOTS = 8;
     const DEFAULT_RACK_SLOTS = [
-      { id: 'chufude', label: '条幅', isDefault: true, size: 38, density: 0.95, water: 0.45, hair: 0.46, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
-      { id: 'kofude',  label: '小楷', isDefault: true, size: 14, density: 0.98, water: 0.28, hair: 0.08, tip: 0.12, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
-      { id: 'kana',    label: '仮名', isDefault: true, size: 18, density: 0.92, water: 0.36, hair: 0.10, tip: 0.92, split: 0.22, sheen: 0.48, inkCap: 1.35, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
-      { id: 'tenrei',  label: '篆隷', isDefault: true, size: 44, density: 0.97, water: 0.42, hair: 0.90, tip: 0.10, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 }
+      { id: 'chufude', label: '条幅', isDefault: true, size: 38, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
+      { id: 'kofude',  label: '小楷', isDefault: true, size: 10, density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
+      { id: 'kana',    label: '仮名', isDefault: true, size: 22, density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 1.35, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
+      { id: 'tenrei',  label: '篆隷', isDefault: true, size: 84, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 }
     ];
+    const LEGACY_RACK_DEFAULTS = {
+      chufude: { size: 38, hair: 0.46, tip: 0.50 },
+      kofude:  { size: 14, hair: 0.08, tip: 0.12 },
+      kana:    { size: 18, hair: 0.10, tip: 0.92 },
+      tenrei:  { size: 44, hair: 0.90, tip: 0.10 }
+    };
     const cloneDefaultRack = () => DEFAULT_RACK_SLOTS.map(s => ({ ...s }));
     const loadRackSlots = () => {
       try {
@@ -1777,12 +1783,23 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.slots) && parsed.slots.length > 0) {
             return {
-              slots: parsed.slots.slice(0, MAX_RACK_SLOTS).map((s, i) => ({
-                ...cloneDefaultRack()[Math.min(i, 3)],
-                ...s,
-                id: s.id || `slot_${Date.now()}_${i}`,
-                label: String(s.label || `筆 ${i + 1}`).slice(0, 12)
-              })),
+              slots: parsed.slots.slice(0, MAX_RACK_SLOTS).map((s, i) => {
+                const base = cloneDefaultRack()[Math.min(i, 3)];
+                const merged = {
+                  ...base,
+                  ...s,
+                  id: s.id || `slot_${Date.now()}_${i}`,
+                  label: String(s.label || `筆 ${i + 1}`).slice(0, 12)
+                };
+                const legacy = LEGACY_RACK_DEFAULTS[merged.id];
+                const def = DEFAULT_RACK_SLOTS.find(d => d.id === merged.id);
+                if (legacy && def) {
+                  if (merged.size === legacy.size) merged.size = def.size;
+                  if (Math.abs((merged.hair ?? -1) - legacy.hair) < 0.001) merged.hair = def.hair;
+                  if (Math.abs((merged.tip ?? -1) - legacy.tip) < 0.001) merged.tip = def.tip;
+                }
+                return merged;
+              }),
               activeId: parsed.activeId || parsed.slots[0].id
             };
           }
@@ -1806,8 +1823,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       const cur = rackSlots.find(s => s.id === activeRackId);
       if (!cur) return;
       cur.size = state.brushSize;
-      cur.density = state.inkDensity;
-      cur.water = state.waterAmount;
       cur.hair = state.hairSoftness;
       cur.tip = state.tipLengthRatio;
       cur.split = state.splitStrength;
@@ -1827,8 +1842,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       isApplyingRack = true;
       activeRackId = p.id;
       state.brushSize = p.size;
-      state.inkDensity = p.density;
-      state.waterAmount = p.water;
       state.hairSoftness = p.hair;
       state.tipLengthRatio = p.tip;
       state.splitStrength = p.split;
@@ -1837,8 +1850,9 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (Number.isFinite(p.dry)) state.dryStrength = p.dry;
       if (Number.isFinite(p.splatter)) state.splatterStrength = p.splatter;
       if (Number.isFinite(p.dunbi)) state.dunbiStrength = p.dunbi;
-      // 毛質に連動して表現カーブを更新（入力段の state.pressureCal は保持）
+      // 毛質に連動して表現カーブを更新（入力段の state.pressureCal と墨濃さ・水量は保持）
       const hs = clamp(p.hair, 0, 1);
+      const tl = clamp(p.tip, 0, 1);
       const a = hs <= 0.5 ? CURVE_PRESETS.langhao : CURVE_PRESETS.jianhao;
       const b = hs <= 0.5 ? CURVE_PRESETS.jianhao : CURVE_PRESETS.yanghao;
       const k = hs <= 0.5 ? hs * 2 : (hs - 0.5) * 2;
@@ -1847,16 +1861,17 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) }
       ];
       state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
+      state.tipLength = tl < 0.34 ? 'short' : tl < 0.67 ? 'medium' : 'long';
       document.querySelectorAll('[data-curve]').forEach(btn => {
         const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
         btn.classList.toggle('active', Math.abs(hs - target) <= 0.08);
       });
+      document.querySelectorAll('.tip-len-btn').forEach(btn => {
+        const target = btn.dataset.tiplen === 'short' ? 0 : btn.dataset.tiplen === 'medium' ? 0.5 : 1;
+        btn.classList.toggle('active', Math.abs(tl - target) <= 0.08);
+      });
       if (el.brushSize) el.brushSize.value = String(p.size);
       updateBrushSizeDot();
-      if (el.inkDensity) el.inkDensity.value = String(Math.round(p.density * 100));
-      if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(p.density * 100) + '%';
-      if (el.waterAmount) el.waterAmount.value = String(Math.round(p.water * 100));
-      if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(p.water * 100) + '%';
       if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
       if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
       if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
@@ -1867,12 +1882,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(p.split * 100) + '%';
       if (el.sheenSlider) el.sheenSlider.value = String(Math.round(p.sheen * 100));
       if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(p.sheen * 100) + '%';
-      document.querySelectorAll('.ink-shade-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - p.density) < 0.005);
-      });
-      document.querySelectorAll('.water-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.water) - p.water) < 0.005);
-      });
       updateHairTipRailUI();
       drawPressureCurve();
       renderBrushRack();
