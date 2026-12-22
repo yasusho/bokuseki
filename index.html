@@ -68,6 +68,7 @@
         <button id="btnSettings" class="icon-btn" title="設定" aria-label="設定">
           <span class="ico ico-mask" style="--ico-url:url('assets/icons/settings.svg');"></span>
         </button>
+        <button id="btnOpenHelp" class="icon-btn help-top-btn" type="button" title="ヘルプ・バージョン" aria-label="ヘルプ・バージョン">?</button>
         <div class="top-sep"></div>
         <button id="btnExport" class="icon-btn" title="書き出し (PNG / SVG)" aria-label="書き出し">
           <span class="ico ico-mask" style="--ico-url:url('assets/icons/export.svg');"></span>
@@ -418,13 +419,13 @@
       <button class="size-preset-btn" type="button" data-size="10" title="10px" aria-label="極細 10px">
         <span class="size-dot-box"><span class="size-dot-sample" style="width:4px;height:4px;"></span></span>
       </button>
-      <button class="size-preset-btn" type="button" data-size="22" title="22px" aria-label="小筆 22px">
+      <button class="size-preset-btn" type="button" data-size="22" title="22px" aria-label="細 22px">
         <span class="size-dot-box"><span class="size-dot-sample" style="width:7px;height:7px;"></span></span>
       </button>
-      <button class="size-preset-btn active" type="button" data-size="38" title="38px" aria-label="中筆 38px">
+      <button class="size-preset-btn active" type="button" data-size="38" title="38px" aria-label="中 38px">
         <span class="size-dot-box"><span class="size-dot-sample" style="width:11px;height:11px;"></span></span>
       </button>
-      <button class="size-preset-btn" type="button" data-size="84" title="84px" aria-label="太筆 84px">
+      <button class="size-preset-btn" type="button" data-size="84" title="84px" aria-label="太 84px">
         <span class="size-dot-box"><span class="size-dot-sample" style="width:16px;height:16px;"></span></span>
       </button>
       <button class="size-preset-btn" type="button" data-size="160" title="160px" aria-label="大字 160px">
@@ -752,6 +753,151 @@
           <button id="btnResetTilt" class="icon-btn" type="button" style="height:30px;padding:0 10px;font-size:12px;" title="垂直補正を解除">解除</button>
           <button id="btnCalTilt" class="icon-btn cal-apply-btn" type="button" style="height:30px;padding:0 14px;font-size:12px;" title="ペンを垂直に立てた状態で押すか、キャンバス上で C キー">現在位置を垂直に (C)</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JSONプリセット読込（項目別選択）モーダル -->
+  <div id="presetImportModal" class="cal-modal-backdrop" hidden>
+    <div class="cal-modal preset-import-modal" role="dialog" aria-modal="true" aria-labelledby="presetImportTitle">
+      <div class="cal-modal-head">
+        <span id="presetImportTitle" class="cal-modal-title">JSONから取り込む項目</span>
+        <button id="btnPresetImportClose" class="icon-btn" type="button" style="height:26px;min-width:26px;padding:0;border:none;background:transparent;" aria-label="閉じる">×</button>
+      </div>
+      <div id="presetImportList" class="preset-import-list">
+        <label id="piRowBrush" class="preset-import-row">
+          <input id="piChkBrush" type="checkbox" checked />
+          <span class="preset-import-label">現在の筆設定<span class="preset-import-meta">（太さ・毛質・穂長など）</span></span>
+        </label>
+        <label id="piRowCustomBrushes" class="preset-import-row">
+          <input id="piChkCustomBrushes" type="checkbox" checked />
+          <span class="preset-import-label">マイ筆<span id="piMetaCustomBrushes" class="preset-import-meta"></span></span>
+        </label>
+        <div id="piSubCustomBrushes" class="preset-import-sub">
+          <label><input type="radio" name="piCustomBrushMode" value="append" checked /> 既存に追加</label>
+          <label><input type="radio" name="piCustomBrushMode" value="replace" /> すべて置換</label>
+        </div>
+        <label id="piRowColors" class="preset-import-row">
+          <input id="piChkColors" type="checkbox" />
+          <span class="preset-import-label">パレット（墨色・顔彩）<span id="piMetaColors" class="preset-import-meta"></span></span>
+        </label>
+        <label id="piRowPaper" class="preset-import-row">
+          <input id="piChkPaper" type="checkbox" />
+          <span class="preset-import-label">用紙・サイズ・補助線</span>
+        </label>
+        <label id="piRowSeal" class="preset-import-row">
+          <input id="piChkSeal" type="checkbox" />
+          <span class="preset-import-label">落款・印画像</span>
+        </label>
+        <label id="piRowPenCal" class="preset-import-row">
+          <input id="piChkPenCal" type="checkbox" />
+          <span class="preset-import-label">筆圧曲線・補正<span class="preset-import-meta">（ペン環境依存）</span></span>
+        </label>
+      </div>
+      <div class="cal-actions" style="justify-content:space-between;align-items:center;">
+        <button id="btnPresetImportToggleAll" class="icon-btn" type="button" style="height:28px;padding:0 8px;font-size:11px;border:none;background:transparent;">すべて選択</button>
+        <div style="display:flex;gap:6px;">
+          <button id="btnPresetImportCancel" class="icon-btn" type="button" style="height:30px;padding:0 12px;font-size:12px;">キャンセル</button>
+          <button id="btnPresetImportApply" class="icon-btn cal-apply-btn" type="button" style="height:30px;padding:0 14px;font-size:12px;">適用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ヘルプ・バージョンモーダル -->
+  <div id="helpModal" class="cal-modal-backdrop" hidden>
+    <div class="cal-modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+      <div class="cal-modal-head help-hero-head">
+        <div class="help-brand">
+          <img class="help-logo" src="assets/icon-512.png" width="40" height="40" alt="bokuseki ロゴ" />
+          <div class="help-brand-text">
+            <div class="help-brand-row">
+              <span id="helpModalTitle" class="help-brand-name">bokuseki</span>
+              <span class="help-ver-text">v2</span>
+            </div>
+            <span class="help-brand-sub">デジタル毛筆アプリ</span>
+          </div>
+        </div>
+        <button id="btnHelpClose" class="icon-btn" type="button" style="height:28px;min-width:28px;padding:0;border:none;background:transparent;" aria-label="閉じる">×</button>
+      </div>
+      <div class="help-tabs" role="tablist">
+        <button id="helpTabGuide" class="cal-tab active" type="button" role="tab" aria-selected="true">操作・用語</button>
+        <button id="helpTabVersion" class="cal-tab" type="button" role="tab" aria-selected="false">更新内容</button>
+      </div>
+      <div id="helpPaneGuide" class="help-pane" role="tabpanel">
+        <div class="help-section">
+          <div class="help-section-title">ツール</div>
+          <div class="help-tool-list">
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/brush.svg');"></span>
+              <span class="help-tool-name">毛筆</span>
+              <span class="help-tool-desc">B ／ Shift 直線</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/water-brush.svg');"></span>
+              <span class="help-tool-name">水筆</span>
+              <span class="help-tool-desc">W ／ 現層をぼかす</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/eraser.svg');"></span>
+              <span class="help-tool-name">吸い取り紙</span>
+              <span class="help-tool-desc">E ／ 現層を吸う</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/seal.svg');"></span>
+              <span class="help-tool-name">落款</span>
+              <span class="help-tool-desc">S ／ 印を押す</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/paper.svg');"></span>
+              <span class="help-tool-name">用紙・補助線</span>
+              <span class="help-tool-desc">寸法・罫線</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/layers.svg');"></span>
+              <span class="help-tool-name">レイヤー</span>
+              <span class="help-tool-desc">色別に自動追加</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/clear.svg');"></span>
+              <span class="help-tool-name">層消去</span>
+              <span class="help-tool-desc">現層のみ・2回押し</span>
+            </div>
+            <div class="help-tool-row">
+              <span class="ico ico-mask help-tool-ico" style="--ico-url:url('assets/icons/clear-all.svg');"></span>
+              <span class="help-tool-name">新規作成</span>
+              <span class="help-tool-desc">2回押し・Ctrl+Z可</span>
+            </div>
+          </div>
+        </div>
+        <div class="help-section">
+          <div class="help-section-title">キー操作</div>
+          <div class="help-key-list">
+            <div class="help-key-row"><span>墨つぎ（残墨を回復）</span><span class="help-kbd">R</span></div>
+            <div class="help-key-row"><span>筆（条幅・小楷・仮名・篆隷）</span><span class="help-kbd">1–4</span></div>
+            <div class="help-key-row"><span>戻す ／ 進む</span><span class="help-kbd">Ctrl+Z / Y</span></div>
+            <div class="help-key-row"><span>ペン垂直補正 ／ 閉じる</span><span class="help-kbd">C / Esc</span></div>
+          </div>
+        </div>
+        <p class="help-colophon">
+          色を変えて描くと新規レイヤーが最上位に作られ、描順が保たれます。作品はブラウザ内に自動保存されます。保管には書き出し（PNG / SVG）や JSON保存をご利用ください。
+        </p>
+      </div>
+      <div id="helpPaneVersion" class="help-pane" role="tabpanel" hidden>
+        <div class="help-section">
+          <div class="help-section-title">bokuseki v2 主な更新</div>
+          <ul class="help-changelog">
+            <li>筆プリセットを「条幅 / 小楷 / 仮名 / 篆隷」に整理し、太さプリセットと重複を解消</li>
+            <li>JSONプリセット読込を項目別チェック適用に変更（マイ筆は追加が初期値）</li>
+            <li>新規作成のUndo対応と、パネル外クリック時の誤描画防止</li>
+            <li>カスタムサイズ変更時の縮小確認とUndo整合、半紙選択時の向き維持</li>
+            <li>別レイヤー上の吸い取り紙・水筆操作時に案内を表示</li>
+            <li>描画・滲み拡散・履歴メモリの最適化</li>
+          </ul>
+        </div>
+        <p class="help-colophon">
+          ブラウザ完結のデジタル毛筆アプリ（HTML / Canvas / SVG書き出し・JSON環境プリセット v2）。
+        </p>
       </div>
     </div>
   </div>

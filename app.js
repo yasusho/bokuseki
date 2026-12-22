@@ -393,7 +393,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   // 濃さ＝主線の明暗のみ、水量＝外縁のにじみ・粒子拡散のみ（完全分離）
   function getStrokeCompositeAlphas() {
     const water = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
-    const strokeAlpha = clamp(state.inkDensity, 0.14, 1.0);
+    const d = clamp(state.inkDensity, 0.14, 1.0);
+    const strokeAlpha = clamp(Math.pow(d, 0.72), 0.22, 1.0);
     const absorbScale = clamp(getPaperAbsorb() / 0.90, 0, 2.0);
     const richInk = clamp((state.inkDensity - 0.78) / 0.22, 0, 1);
     const glueTighten = lerp(1.0, 0.62, richInk * (1.0 - clamp((water - 0.90) / 0.60, 0, 0.85)));
@@ -811,7 +812,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
     document.querySelectorAll('.size-preset-btn[data-size], .q-size-btn[data-size]').forEach(b => {
       const s = Number(b.dataset.size);
-      b.classList.toggle('active', Math.abs(s - state.brushSize) <= Math.max(6, s * 0.18));
+      b.classList.toggle('active', Math.abs(s - state.brushSize) <= 1);
     });
   }
 
@@ -964,6 +965,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       orientation: state.orientation,
       sheetW: state.sheetW,
       sheetH: state.sheetH,
+      paperSizePreset: state.paperSizePreset || 'default',
+      guideCols: state.guideCols,
+      guideRows: state.guideRows,
+      guideMode: state.guideMode,
       activeLayerId: state.activeLayerId,
       layerSeq: state.layerSeq,
       layers: state.layers.map(l => ({
@@ -1020,8 +1025,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     state.orientation = entry.orientation;
     state.sheetW = entry.sheetW;
     state.sheetH = entry.sheetH;
+    if (entry.paperSizePreset != null) state.paperSizePreset = entry.paperSizePreset;
+    if (entry.guideCols != null) state.guideCols = entry.guideCols;
+    if (entry.guideRows != null) state.guideRows = entry.guideRows;
+    if (entry.guideMode != null) state.guideMode = entry.guideMode;
     state.layerSeq = entry.layerSeq;
     state.activeLayerId = entry.activeLayerId;
+    ensureBufferSizes();
+    if (el.paperSizePreset) el.paperSizePreset.value = state.paperSizePreset || 'default';
+    if (el.customSheetSizeRow) el.customSheetSizeRow.style.display = state.paperSizePreset === 'custom' ? 'flex' : 'none';
+    if (el.customSheetW) el.customSheetW.value = String(state.sheetW);
+    if (el.customSheetH) el.customSheetH.value = String(state.sheetH);
+    if (el.guideMode && state.guideMode != null) el.guideMode.value = state.guideMode;
+    if (typeof syncGuideOptionsUI === 'function') syncGuideOptionsUI();
     updateOrientIcon();
     state.layers = entry.layers.map(s => {
       let c;
@@ -3203,7 +3219,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (!layer || !p1) return;
     const r = Math.max(16, state.brushSize * 0.85);
     const press = clamp(p1.p != null ? p1.p : 0.55, 0.15, 1.0);
-    const strength = clamp(0.11 + press * 0.24, 0.08, 0.40);
+    const strength = clamp(0.24 + press * 0.38, 0.20, 0.68);
     layer.ctx.save();
     layer.ctx.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 14; i++) {
@@ -3264,8 +3280,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (!hasInk) return;
 
     const wGain = 0.22 + clamp(state.waterAmount, 0, 1.5) * 0.60;
-    const step = Math.max(1, Math.round(1.0 + wGain * 1.4));
-    const blendBase = clamp(0.18 + wGain * 0.22, 0.14, 0.42);
+    const step = Math.max(1, Math.round(1.4 + wGain * 1.8));
+    const blendBase = clamp(0.32 + wGain * 0.30, 0.26, 0.64);
     const cx = pt.x - sx;
     const cy = pt.y - sy;
     const rSq = r * r;
@@ -3356,10 +3372,16 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
     e.preventDefault();
 
-    if (typeof closeAllPopovers === 'function') {
-      closeAllPopovers();
-    } else {
-      if (!window._platePopPinned) { const _pp = el.platePopover; if (_pp) _pp.classList.remove('open'); }
+    const hasOpenPopover = !!document.querySelector('.popover.open') ||
+      (!window._platePopPinned && el.platePopover && el.platePopover.classList.contains('open'));
+    if (hasOpenPopover) {
+      if (typeof closeAllPopovers === 'function') {
+        closeAllPopovers();
+      } else {
+        document.querySelectorAll('.popover.open').forEach(p => p.classList.remove('open'));
+        if (!window._platePopPinned && el.platePopover) el.platePopover.classList.remove('open');
+      }
+      return;
     }
 
     drawing = true;
@@ -3393,15 +3415,51 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     expandActiveStrokeDirtyRect(pt.x, pt.y, state.brushSize * 0.6 + 12);
     rawPoints.push(pt);
 
+    const warnIfInkOnlyOnOtherLayer = (activeL, p, toolLabel) => {
+      if (!activeL || !p) return;
+      const now = performance.now();
+      if (warnIfInkOnlyOnOtherLayer._lastTs && now - warnIfInkOnlyOnOtherLayer._lastTs < 3500) return;
+      const r = Math.max(20, Math.round(state.brushSize * 0.9));
+      const sx = Math.max(0, Math.floor(p.x - r));
+      const sy = Math.max(0, Math.floor(p.y - r));
+      const sw = Math.min(state.sheetW - sx, r * 2);
+      const sh = Math.min(state.sheetH - sy, r * 2);
+      if (sw <= 2 || sh <= 2) return;
+      const hasAlphaInRect = (layer) => {
+        if (!layer || !layer.hasInk || !layer.ctx) return false;
+        try {
+          const d = layer.ctx.getImageData(sx, sy, sw, sh).data;
+          for (let i = 3; i < d.length; i += 24) {
+            if (d[i] > 4) return true;
+          }
+        } catch (_) {}
+        return false;
+      };
+      if (hasAlphaInRect(activeL)) return;
+      for (let i = state.layers.length - 1; i >= 0; i--) {
+        const l = state.layers[i];
+        if (!l || l.id === activeL.id || !l.visible) continue;
+        if (hasAlphaInRect(l)) {
+          warnIfInkOnlyOnOtherLayer._lastTs = now;
+          showToast(`${toolLabel}は現在のレイヤーにのみ効きます（「${l.name}」を選択すると操作できます）`, 3200);
+          return;
+        }
+      }
+    };
+
     if (state.tool === 'eraser') {
       pushHistory(false);
       lastErased = pt;
-      eraseSegment(getActiveLayer(), null, pt);
+      const activeL = getActiveLayer();
+      warnIfInkOnlyOnOtherLayer(activeL, pt, '吸い取り紙');
+      eraseSegment(activeL, null, pt);
       scheduleDisplay(false);
     } else if (state.tool === 'waterBrush') {
       pushHistory(false);
       lastErased = pt;
-      applyWaterBrush(getActiveLayer(), pt);
+      const activeL = getActiveLayer();
+      warnIfInkOnlyOnOtherLayer(activeL, pt, '水筆');
+      applyWaterBrush(activeL, pt);
       scheduleDisplay(false);
     } else if (state.tool === 'seal') {
       // 落款も1レイヤー1色：常に最上位へ配置し、同じ色の落款レイヤーがあれば再利用、別色なら新規作成
@@ -4466,7 +4524,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
       disarmNewDoc();
       if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
-      await idbClearWorkspace();
+      pushHistory(true);
       stopAllWetDiffusion();
       const prevLayer = getActiveLayer();
       const prevPaletteIdx = (prevLayer && !prevLayer.isSeal && Number.isFinite(prevLayer.paletteIdx)) ? prevLayer.paletteIdx : 0;
@@ -4477,13 +4535,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       state.layers = [freshLayer];
       state.activeLayerId = freshLayer.id;
       state.customBg = null;
-      state.history.length = 0;
-      state.redoStack.length = 0;
       updateHistoryUI();
       renderPaper();
       renderLayerList();
       compositeDisplay(false);
-      showToast(t('toastNewDocDone'));
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
+      showToast(`${t('toastNewDocDone')}（Ctrl+Zで戻せます）`, 3200);
     };
   }
 

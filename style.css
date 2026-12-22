@@ -2165,17 +2165,19 @@ svg.ico {
   .rail {
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior: contain;
-    gap: 3px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    gap: 4px;
     border-right: none;
     border-top: 1px solid var(--outline-subtle);
     background: rgba(247, 244, 238, 0.96);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    padding: 6px 5px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   }
   .rail-group-pill {
     flex-direction: row;
@@ -2217,6 +2219,13 @@ svg.ico {
     width: auto;
     max-height: min(56vh, 420px);
     border-radius: 18px;
+  }
+  #exportPopover {
+    left: auto;
+    right: 10px;
+    top: 48px;
+    bottom: auto;
+    width: min(220px, calc(100vw - 20px));
   }
   .toast {
     bottom: calc(70px + env(safe-area-inset-bottom, 0px));
@@ -2852,6 +2861,249 @@ svg.ico {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* JSONプリセット項目別読込モーダル */
+.preset-import-modal {
+  width: min(380px, 100%);
+}
+.preset-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.preset-import-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-btn);
+  font-size: 12px;
+  color: var(--fg-main);
+  cursor: pointer;
+}
+.preset-import-row[hidden] {
+  display: none;
+}
+.preset-import-row input[type="checkbox"] {
+  accent-color: #1F1D1B;
+  margin: 0;
+}
+.preset-import-label {
+  flex: 1;
+  line-height: 1.3;
+}
+.preset-import-meta {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.preset-import-sub {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 2px 10px 4px 30px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.preset-import-sub[hidden] {
+  display: none;
+}
+.preset-import-sub label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.preset-import-sub input[type="radio"] {
+  accent-color: #1F1D1B;
+  margin: 0;
+}
+
+/* 上部バー ヘルプボタン */
+.help-top-btn {
+  font-family: ui-serif, Georgia, "Yu Mincho", serif;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 30px;
+}
+
+/* ヘルプ・バージョンモーダル（静かな組版） */
+.help-modal {
+  width: min(460px, 100%);
+  max-height: min(84vh, 660px);
+  padding: 18px 20px 16px;
+  gap: 14px;
+}
+.help-hero-head {
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.help-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.help-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.help-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.help-brand-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.help-brand-name {
+  font-family: "Yuji Syuku", "Yu Mincho", "Hiragino Mincho ProN", serif;
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--fg-main);
+  line-height: 1.1;
+}
+.help-ver-text {
+  font-size: 11px;
+  color: var(--fg-muted);
+  letter-spacing: 0.04em;
+}
+.help-brand-sub {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.help-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.help-tabs .cal-tab {
+  height: auto;
+  padding: 0 2px 7px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 1.5px solid transparent;
+  margin-bottom: -1px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+.help-tabs .cal-tab.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg-main);
+  font-weight: 600;
+  border-bottom-color: var(--fg-main);
+}
+.help-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.help-pane[hidden] {
+  display: none;
+}
+.help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.help-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  letter-spacing: 0.06em;
+}
+.help-tool-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+.help-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.4;
+  min-width: 0;
+}
+.help-tool-ico {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--fg-main);
+  opacity: 0.85;
+}
+.help-tool-name {
+  font-weight: 600;
+  color: var(--fg-main);
+  white-space: nowrap;
+}
+.help-tool-desc {
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.help-key-list {
+  display: flex;
+  flex-direction: column;
+}
+.help-key-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--fg-main);
+  border-bottom: 1px solid rgba(31, 29, 27, 0.07);
+}
+.help-key-row:last-child {
+  border-bottom: none;
+}
+.help-kbd {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.help-changelog {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-main);
+}
+.help-colophon {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--fg-muted);
+}
+@media (max-width: 480px) {
+  .help-tool-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* 共有・プリセット操作フッター */

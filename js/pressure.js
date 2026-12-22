@@ -38,7 +38,7 @@ import { clamp, lerp } from './utils.js';
   function createPseudoState(x, y, tSec, isMouse) {
     return {
       lastX: x, lastY: y, lastT: tSec, startT: tSec,
-      smoothP: isMouse ? 0.24 : 0.26,
+      smoothP: isMouse ? 0.34 : 0.26,
       smoothSpeed: 0, prevSpeed: 0,
       prevUx: 0, prevUy: 0, hasDir: false,
       turnBoost: 0,
@@ -88,12 +88,12 @@ import { clamp, lerp } from './utils.js';
 
     // 実筆の運筆レンジ（通常120〜380px/s、速い払い450〜1100px/s）に適合させた動的レンジ
     const speedFloor = isMouse ? 75 : 95;
-    const speedCeil = isMouse ? 1050 : 1250;
-    const pHigh = isMouse ? 0.88 : 0.84;
-    const pLow = isMouse ? 0.10 : 0.18;
+    const speedCeil = isMouse ? 1200 : 1250;
+    const pHigh = isMouse ? 0.94 : 0.84;
+    const pLow = isMouse ? 0.16 : 0.18;
     const sLin = clamp((smoothSpeed - speedFloor) / (speedCeil - speedFloor), 0, 1);
     const sCurve = sLin * sLin * (3 - 2 * sLin);
-    let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.90 : 0.94));
+    let targetP = lerp(pHigh, pLow, Math.pow(sCurve, isMouse ? 0.86 : 0.94));
 
     // 加減速による提按（減速＝押さえ込み／加速＝抜き上げ）
     const accel = (smoothSpeed - prevSpeed) / Math.max(rawDt, 0.012);
@@ -111,7 +111,7 @@ import { clamp, lerp } from './utils.js';
     }
 
     // 起筆（入り）：軽く入ってから滑らかに広がる（打ち込みの団子化を防ぐ）
-    const entryP = isMouse ? 0.26 : 0.28;
+    const entryP = isMouse ? 0.34 : 0.28;
     if (heldSec < 0.11 || strokeLen < 12) {
       const timeEase = clamp(heldSec / 0.11, 0, 1);
       const lenEase = clamp(strokeLen / 12, 0, 1);

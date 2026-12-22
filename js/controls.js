@@ -482,7 +482,9 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     document.querySelectorAll('.water-btn[data-water]').forEach(btn => {
       btn.onclick = () => {
         applyWaterAmount(btn.dataset.water);
-          };
+        if (el.inkPopover) el.inkPopover.classList.remove('open');
+        if (el.btnInkShade) el.btnInkShade.classList.remove('open');
+      };
     });
 
     const toggleBrush3D = (show) => {
@@ -539,14 +541,33 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (el.customSheetW) el.customSheetW.value = String(state.sheetW);
       if (el.customSheetH) el.customSheetH.value = String(state.sheetH);
     };
-    const applySheetDimensions = (nw, nh, presetKey = 'custom') => {
+    const applySheetDimensions = (nw, nh, presetKey = 'custom', opts = {}) => {
       const w = clamp(Math.round(Number(nw)), 200, 4000);
       const h = clamp(Math.round(Number(nh)), 200, 4000);
       if (!Number.isFinite(w) || !Number.isFinite(h)) return;
-      pushHistory(true);
-      stopAllWetDiffusion();
       const prevW = state.sheetW;
       const prevH = state.sheetH;
+      if (w === prevW && h === prevH && state.paperSizePreset === presetKey) {
+        if (el.paperSizePreset) el.paperSizePreset.value = presetKey;
+        if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
+        syncSheetSizeInputs();
+        return;
+      }
+      const hasArtwork = state.layers.some(l => l.hasInk || (l.vectorStrokes && l.vectorStrokes.length > 0));
+      const isShrinking = w < prevW || h < prevH;
+      let fitMode = opts.fitMode || 'center';
+      if (hasArtwork && isShrinking && !opts.skipConfirm) {
+        const msg = `サイズを縮小します（${prevW}×${prevH} → ${w}×${h}）。\n\nOK：作品全体を縮小して収める（切れません）\nキャンセル：サイズ変更を中止`;
+        if (!window.confirm(msg)) {
+          if (el.paperSizePreset) el.paperSizePreset.value = state.paperSizePreset || 'default';
+          if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
+          syncSheetSizeInputs();
+          return;
+        }
+        fitMode = 'fit';
+      }
+      pushHistory(true);
+      stopAllWetDiffusion();
       const prevOrient = state.orientation;
       state.paperSizePreset = presetKey;
       state.sheetW = w;
@@ -563,27 +584,33 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
       updateOrientIcon();
       ensureBufferSizes();
+      const scale = fitMode === 'fit' ? Math.min(w / prevW, h / prevH) : 1;
+      const drawW = Math.round(prevW * scale);
+      const drawH = Math.round(prevH * scale);
+      const ox = Math.round((w - drawW) / 2);
+      const oy = Math.round((h - drawH) / 2);
       for (const l of state.layers) {
         const c = document.createElement('canvas');
         c.width = state.sheetW;
         c.height = state.sheetH;
         const cx = c.getContext('2d');
-        const ox = Math.round((state.sheetW - prevW) / 2);
-        const oy = Math.round((state.sheetH - prevH) / 2);
-        cx.drawImage(l.canvas, ox, oy);
+        if (l.hasInk) {
+          cx.imageSmoothingEnabled = true;
+          if ('imageSmoothingQuality' in cx) cx.imageSmoothingQuality = 'high';
+          cx.drawImage(l.canvas, 0, 0, prevW, prevH, ox, oy, drawW, drawH);
+        }
         l.canvas = c;
         l.ctx = cx;
         if (l.vectorStrokes) {
           l.vectorStrokes = l.vectorStrokes.map(s => ({
             ...s,
-            points: s.points.map(p => ({ ...p, x: Number((p.x + ox).toFixed(2)), y: Number((p.y + oy).toFixed(2)) }))
+            points: s.points.map(p => ({ ...p, x: Number((p.x * scale + ox).toFixed(2)), y: Number((p.y * scale + oy).toFixed(2)) }))
           }));
         }
       }
       if (el.paperSizePreset) el.paperSizePreset.value = presetKey;
       if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
       syncSheetSizeInputs();
-    if (typeof syncCustomSizeRow === 'function') syncCustomSizeRow();
       renderPaper();
       fitCanvas();
       renderLayerList();
@@ -597,19 +624,14 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const applyPaperSizePreset = (presetKey) => {
       if (presetKey === 'custom') {
         state.paperSizePreset = 'custom';
+        syncSheetSizeInputs();
         syncCustomSizeRow();
         return;
       }
       const base = PAPER_SIZE_PRESETS[presetKey];
       if (!base) return;
-      let nw = base[0], nh = base[1];
-      if (presetKey !== 'square') {
-        const isBaseLandscape = nw > nh;
-        if ((state.orientation === 'landscape') !== isBaseLandscape) {
-          const tmp = nw; nw = nh; nh = tmp;
-        }
-      }
-      applySheetDimensions(nw, nh, presetKey);
+      // 用紙プリセットは固有の向き（半紙・半切・短冊は縦、デフォルトは横）をそのまま反映
+      applySheetDimensions(base[0], base[1], presetKey);
     };
     if (el.paperSizePreset) {
       el.paperSizePreset.onchange = (e) => applyPaperSizePreset(e.target.value);
@@ -977,31 +999,22 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         showToast('環境プリセット(JSON)を保存しました');
       };
     }
-    if (btnImportPresetEl && presetFileInputEl) {
-      btnImportPresetEl.onclick = () => presetFileInputEl.click();
-      presetFileInputEl.onchange = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const data = JSON.parse(String(reader.result || '{}'));
-            if (!data || data.app !== 'bokuseki' || data.version !== 2) {
-              showToast('非対応のJSON形式です');
-              return;
+    const applyImportedPreset = (data, opts) => {
+      const applied = [];
+      if (opts.colors && Array.isArray(data.colors)) {
+        data.colors.forEach((c, idx) => {
+          if (idx < COLORS.length && c && typeof c.hex === 'string') {
+            if (typeof c.name === 'string' && c.name.trim()) {
+              COLORS[idx].name = c.name.trim().slice(0, 24);
             }
-            if (Array.isArray(data.colors)) {
-              data.colors.forEach((c, idx) => {
-                if (idx < COLORS.length && c && typeof c.hex === 'string') {
-                  if (typeof c.name === 'string' && c.name.trim()) {
-                    COLORS[idx].name = c.name.trim().slice(0, 24);
-                  }
-                  applyPaletteSlotColor(idx, c.hex);
-                }
-              });
-            }
-            if (data.brush && typeof data.brush === 'object') {
-              const b = data.brush;
+            applyPaletteSlotColor(idx, c.hex);
+          }
+        });
+        applied.push('パレット');
+      }
+      if ((opts.brush || opts.penCal) && data.brush && typeof data.brush === 'object') {
+        const b = data.brush;
+        if (opts.brush) {
               if (Number.isFinite(b.brushSize)) {
                 state.brushSize = clamp(b.brushSize, 6, 240);
                 if (el.brushSize) el.brushSize.value = String(state.brushSize);
@@ -1041,22 +1054,31 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
               }
               if (typeof b.entryStyle === 'string') state.entryStyle = b.entryStyle;
               if (typeof b.infiniteInk === 'boolean') state.infiniteInk = b.infiniteInk;
-              if (typeof b.curvePreset === 'string') state.curvePreset = b.curvePreset;
+              applied.push('筆設定');
+        }
+        if (opts.penCal) {
+              let didCal = false;
+              if (typeof b.curvePreset === 'string') { state.curvePreset = b.curvePreset; didCal = true; }
               if (Array.isArray(b.pressureCurve) && b.pressureCurve.length >= 2 && b.pressureCurve.length <= 9) {
                 state.pressureCurve = b.pressureCurve;
                 drawPressureCurve();
+                didCal = true;
               }
               if (b.pressureCal !== undefined) {
                 state.pressureCal = sanitizePressureCal(b.pressureCal);
                 savePressureCal();
                 drawPressureCurve();
                 updateHardwareAdaptiveUI();
+                didCal = true;
               }
+              if (didCal) applied.push('筆圧補正');
+        }
               if (typeof updateDeskToolsUI === 'function') updateDeskToolsUI();
               bus.emit('brush:changed');
             }
-            if (data.paper && typeof data.paper === 'object') {
+            if (opts.paper && data.paper && typeof data.paper === 'object') {
               const p = data.paper;
+              applied.push('用紙・補助線');
               if (p.paperId) state.paperId = p.paperId;
               if (Number.isFinite(p.paperBleed)) { state.paperBleed = clamp(p.paperBleed, 0, 3); syncPaperBleedUI(); }
               if (p.customBg !== undefined) state.customBg = p.customBg;
@@ -1100,8 +1122,9 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
                 compositeDisplay(false);
               }
             }
-            if (data.seal && typeof data.seal === 'object') {
+            if (opts.seal && data.seal && typeof data.seal === 'object') {
               const s = data.seal;
+              applied.push('落款');
               if (typeof s.sealText === 'string') {
                 state.sealText = s.sealText;
                 if (el.sealText) el.sealText.value = s.sealText;
@@ -1135,14 +1158,152 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
                 });
               }
             }
-            if (Array.isArray(data.customBrushes)) {
+            if (opts.customBrushes && Array.isArray(data.customBrushes)) {
               const valid = data.customBrushes.filter(it => it && it.id && it.name && it.data);
+              let nextList = valid;
+              if (opts.customBrushMode !== 'replace') {
+                let existing = [];
+                try {
+                  const parsed = JSON.parse(localStorage.getItem(CUSTOM_BRUSHES_KEY) || '[]');
+                  if (Array.isArray(parsed)) existing = parsed;
+                } catch (_) {}
+                const existingIds = new Set(existing.map(it => it.id));
+                const existingSig = new Set(existing.map(it => `${it.name}|${JSON.stringify(it.data)}`));
+                const added = [];
+                valid.forEach((it, idx) => {
+                  const sig = `${it.name}|${JSON.stringify(it.data)}`;
+                  if (existingSig.has(sig)) return;
+                  const id = existingIds.has(it.id) ? `${it.id}_imp_${Date.now()}_${idx}` : it.id;
+                  existingIds.add(id);
+                  existingSig.add(sig);
+                  added.push({ ...it, id });
+                });
+                nextList = [...existing, ...added];
+                applied.push(added.length > 0 ? `マイ筆(+${added.length})` : 'マイ筆(追加なし)');
+              } else {
+                applied.push(`マイ筆(置換${valid.length})`);
+              }
               try {
-                localStorage.setItem(CUSTOM_BRUSHES_KEY, JSON.stringify(valid));
+                localStorage.setItem(CUSTOM_BRUSHES_KEY, JSON.stringify(nextList));
               } catch (_) {}
               bus.emit('customBrushes:changed');
             }
-            showToast('環境プリセット(JSON)を読み込みました');
+            showToast(applied.length > 0 ? `取り込み完了：${applied.join('・')}` : '適用する項目が選択されていません');
+    };
+
+    const openPresetImportModal = (data) => {
+      const modal = document.getElementById('presetImportModal');
+      if (!modal) {
+        applyImportedPreset(data, {
+          brush: true, customBrushes: true, customBrushMode: 'append',
+          colors: false, paper: false, seal: false, penCal: false
+        });
+        return;
+      }
+      const hasBrush = !!(data.brush && typeof data.brush === 'object');
+      const hasPenCal = hasBrush && (
+        typeof data.brush.curvePreset === 'string' ||
+        Array.isArray(data.brush.pressureCurve) ||
+        data.brush.pressureCal !== undefined
+      );
+      const validCustomBrushes = Array.isArray(data.customBrushes)
+        ? data.customBrushes.filter(it => it && it.id && it.name && it.data)
+        : [];
+      const hasCustom = validCustomBrushes.length > 0;
+      const hasColors = Array.isArray(data.colors) && data.colors.length > 0;
+      const hasPaper = !!(data.paper && typeof data.paper === 'object');
+      const hasSeal = !!(data.seal && typeof data.seal === 'object');
+
+      const setRow = (rowId, chkId, show, defChecked) => {
+        const row = document.getElementById(rowId);
+        const chk = document.getElementById(chkId);
+        if (row) row.hidden = !show;
+        if (chk) { chk.checked = show && defChecked; chk.disabled = !show; }
+      };
+      setRow('piRowBrush', 'piChkBrush', hasBrush, true);
+      setRow('piRowCustomBrushes', 'piChkCustomBrushes', hasCustom, true);
+      setRow('piRowColors', 'piChkColors', hasColors, false);
+      setRow('piRowPaper', 'piChkPaper', hasPaper, false);
+      setRow('piRowSeal', 'piChkSeal', hasSeal, false);
+      setRow('piRowPenCal', 'piChkPenCal', hasPenCal, false);
+
+      const metaCustom = document.getElementById('piMetaCustomBrushes');
+      if (metaCustom) metaCustom.textContent = hasCustom ? `（${validCustomBrushes.length}本）` : '';
+      const metaColors = document.getElementById('piMetaColors');
+      if (metaColors) metaColors.textContent = hasColors ? `（${data.colors.length}色）` : '';
+      const subCustom = document.getElementById('piSubCustomBrushes');
+      const chkCustom = document.getElementById('piChkCustomBrushes');
+      const syncSubCustom = () => {
+        if (subCustom) subCustom.hidden = !(hasCustom && chkCustom && chkCustom.checked);
+      };
+      syncSubCustom();
+      if (chkCustom) chkCustom.onchange = syncSubCustom;
+
+      const appendRadio = modal.querySelector('input[name="piCustomBrushMode"][value="append"]');
+      if (appendRadio) appendRadio.checked = true;
+
+      const closeModal = () => {
+        modal.hidden = true;
+        document.removeEventListener('keydown', onEsc);
+      };
+      const onEsc = (ev) => {
+        if (ev.key === 'Escape') closeModal();
+      };
+      document.addEventListener('keydown', onEsc);
+      modal.hidden = false;
+      modal.onclick = (ev) => { if (ev.target === modal) closeModal(); };
+      const btnClose = document.getElementById('btnPresetImportClose');
+      const btnCancel = document.getElementById('btnPresetImportCancel');
+      const btnApply = document.getElementById('btnPresetImportApply');
+      const btnToggleAll = document.getElementById('btnPresetImportToggleAll');
+      if (btnClose) btnClose.onclick = closeModal;
+      if (btnCancel) btnCancel.onclick = closeModal;
+      if (btnToggleAll) {
+        const chks = () => Array.from(modal.querySelectorAll('.preset-import-row:not([hidden]) input[type="checkbox"]'));
+        const syncLbl = () => {
+          const allOn = chks().every(c => c.checked);
+          btnToggleAll.textContent = allOn ? 'すべて解除' : 'すべて選択';
+        };
+        syncLbl();
+        btnToggleAll.onclick = () => {
+          const list = chks();
+          const allOn = list.every(c => c.checked);
+          list.forEach(c => { c.checked = !allOn; });
+          syncSubCustom();
+          syncLbl();
+        };
+      }
+      if (btnApply) {
+        btnApply.onclick = () => {
+          const modeEl = modal.querySelector('input[name="piCustomBrushMode"]:checked');
+          applyImportedPreset(data, {
+            brush: !!(document.getElementById('piChkBrush')?.checked),
+            customBrushes: !!(document.getElementById('piChkCustomBrushes')?.checked),
+            customBrushMode: modeEl ? modeEl.value : 'append',
+            colors: !!(document.getElementById('piChkColors')?.checked),
+            paper: !!(document.getElementById('piChkPaper')?.checked),
+            seal: !!(document.getElementById('piChkSeal')?.checked),
+            penCal: !!(document.getElementById('piChkPenCal')?.checked)
+          });
+          closeModal();
+        };
+      }
+    };
+
+    if (btnImportPresetEl && presetFileInputEl) {
+      btnImportPresetEl.onclick = () => presetFileInputEl.click();
+      presetFileInputEl.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result || '{}'));
+            if (!data || data.app !== 'bokuseki' || data.version !== 2) {
+              showToast('非対応のJSON形式です');
+              return;
+            }
+            openPresetImportModal(data);
           } catch (err) {
             showToast('JSONの読み込みに失敗しました');
           }
@@ -1151,6 +1312,39 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         e.target.value = '';
       };
     }
+    const btnOpenHelpEl = document.getElementById('btnOpenHelp');
+    const helpModalEl = document.getElementById('helpModal');
+    if (btnOpenHelpEl && helpModalEl) {
+      const btnHelpClose = document.getElementById('btnHelpClose');
+      const tabGuide = document.getElementById('helpTabGuide');
+      const tabVersion = document.getElementById('helpTabVersion');
+      const paneGuide = document.getElementById('helpPaneGuide');
+      const paneVersion = document.getElementById('helpPaneVersion');
+      const setHelpTab = (which) => {
+        const isGuide = which !== 'version';
+        if (tabGuide) { tabGuide.classList.toggle('active', isGuide); tabGuide.setAttribute('aria-selected', String(isGuide)); }
+        if (tabVersion) { tabVersion.classList.toggle('active', !isGuide); tabVersion.setAttribute('aria-selected', String(!isGuide)); }
+        if (paneGuide) paneGuide.hidden = !isGuide;
+        if (paneVersion) paneVersion.hidden = isGuide;
+      };
+      const onHelpEsc = (ev) => {
+        if (ev.key === 'Escape') closeHelp();
+      };
+      const closeHelp = () => {
+        helpModalEl.hidden = true;
+        document.removeEventListener('keydown', onHelpEsc);
+      };
+      btnOpenHelpEl.onclick = () => {
+        setHelpTab('guide');
+        helpModalEl.hidden = false;
+        document.addEventListener('keydown', onHelpEsc);
+      };
+      if (btnHelpClose) btnHelpClose.onclick = closeHelp;
+      helpModalEl.onclick = (ev) => { if (ev.target === helpModalEl) closeHelp(); };
+      if (tabGuide) tabGuide.onclick = () => setHelpTab('guide');
+      if (tabVersion) tabVersion.onclick = () => setHelpTab('version');
+    }
+
     el.toolPenOnly.onclick = () => {
       state.penOnly = !state.penOnly;
       el.toolPenOnly.classList.toggle('active', state.penOnly);
@@ -1275,8 +1469,8 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const RACK_STORAGE_KEY = 'bokuseki_brush_rack_v1';
     const MAX_RACK_SLOTS = 8;
     const DEFAULT_RACK_SLOTS = [
-      { id: 'chufude', label: '中筆', isDefault: true, size: 38, density: 0.95, water: 0.45, hair: 0.46, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
-      { id: 'kofude',  label: '小筆', isDefault: true, size: 14, density: 0.98, water: 0.28, hair: 0.08, tip: 0.12, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
+      { id: 'chufude', label: '条幅', isDefault: true, size: 38, density: 0.95, water: 0.45, hair: 0.46, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
+      { id: 'kofude',  label: '小楷', isDefault: true, size: 14, density: 0.98, water: 0.28, hair: 0.08, tip: 0.12, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
       { id: 'kana',    label: '仮名', isDefault: true, size: 18, density: 0.92, water: 0.36, hair: 0.10, tip: 0.92, split: 0.22, sheen: 0.48, inkCap: 1.35, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
       { id: 'tenrei',  label: '篆隷', isDefault: true, size: 44, density: 0.97, water: 0.42, hair: 0.90, tip: 0.10, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 }
     ];
