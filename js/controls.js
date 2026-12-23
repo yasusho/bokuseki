@@ -531,11 +531,72 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       state.infiniteInk = e.target.checked;
       updateInkUI();
     };
-    const applyWaterAmount = (val) => {
-      const w = clamp(Number(val), 0, 1.5);
+    const bindInlineValueInput = (valEl, opts) => {
+      if (!valEl || valEl.dataset.inlineBound) return;
+      valEl.dataset.inlineBound = '1';
+      valEl.classList.add('is-editable');
+      valEl.tabIndex = 0;
+      valEl.title = (valEl.title ? valEl.title + ' / ' : '') + 'クリックで直接入力';
+      const startEdit = () => {
+        if (valEl.dataset.editing === '1') return;
+        valEl.dataset.editing = '1';
+        const cur = opts.getValue();
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.inputMode = 'decimal';
+        inp.className = 'slider-val-input';
+        inp.value = String(cur);
+        inp.setAttribute('aria-label', opts.ariaLabel || '数値を入力');
+        const prevText = valEl.textContent;
+        const finish = (commit) => {
+          if (valEl.dataset.editing !== '1') return;
+          valEl.dataset.editing = '';
+          if (inp.parentNode === valEl) inp.remove();
+          valEl.textContent = prevText;
+          if (commit) {
+            const raw = inp.value.replace(/[^\d.\-]/g, '');
+            const num = parseFloat(raw);
+            if (Number.isFinite(num)) {
+              const v = clamp(opts.round ? opts.round(num) : num, opts.min, opts.max);
+              opts.apply(v);
+            }
+          }
+        };
+        inp.onkeydown = (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            finish(true);
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            finish(false);
+          }
+        };
+        inp.onblur = () => finish(true);
+        inp.onclick = (ev) => ev.stopPropagation();
+        inp.onpointerdown = (ev) => ev.stopPropagation();
+        valEl.textContent = '';
+        valEl.appendChild(inp);
+        inp.focus();
+        inp.select();
+      };
+      valEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        startEdit();
+      });
+      valEl.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          startEdit();
+        }
+      });
+    };
+    const applyWaterAmount = (val, maxVal = 3.0) => {
+      const w = clamp(Number(val), 0, maxVal);
       state.waterAmount = w;
       const pct = Math.round(w * 100);
-      if (el.waterAmount) el.waterAmount.value = String(pct);
+      if (el.waterAmount) el.waterAmount.value = String(clamp(pct, 0, 100));
       if (el.waterAmountVal) el.waterAmountVal.textContent = pct + '%';
       updateDeskToolsUI();
       document.querySelectorAll('.water-btn').forEach(b => {
@@ -544,8 +605,47 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       renderBrush3D();
     };
     if (el.waterAmount) {
-      el.waterAmount.oninput = (e) => applyWaterAmount(Number(e.target.value) / 100);
+      el.waterAmount.oninput = (e) => applyWaterAmount(Number(e.target.value) / 100, 1.0);
     }
+    bindInlineValueInput(el.waterAmountVal, {
+      getValue: () => Math.round((state.waterAmount != null ? state.waterAmount : 0.4) * 100),
+      min: 0, max: 300, round: Math.round,
+      ariaLabel: '水量を直接入力（%）',
+      apply: (pct) => applyWaterAmount(pct / 100, 3.0),
+    });
+    bindInlineValueInput(el.inkDensityVal, {
+      getValue: () => Math.round((state.inkDensity != null ? state.inkDensity : 1.0) * 100),
+      min: 1, max: 100, round: Math.round,
+      ariaLabel: '墨の濃さを直接入力（%）',
+      apply: (pct) => {
+        state.inkDensity = pct / 100;
+        if (el.inkDensity) el.inkDensity.value = String(clamp(pct, 20, 100));
+        if (el.inkDensityVal) el.inkDensityVal.textContent = pct + '%';
+        updateDeskToolsUI();
+      },
+    });
+    bindInlineValueInput(el.sheenStrengthVal, {
+      getValue: () => Math.round((state.sheenStrength != null ? state.sheenStrength : 0.5) * 100),
+      min: 0, max: 100, round: Math.round,
+      ariaLabel: '光沢を直接入力（%）',
+      apply: (pct) => {
+        state.sheenStrength = pct / 100;
+        if (el.sheenSlider) el.sheenSlider.value = String(pct);
+        if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = pct + '%';
+        if (typeof window._syncSheenTip === 'function') window._syncSheenTip(pct);
+      },
+    });
+    bindInlineValueInput(el.sizePopVal, {
+      getValue: () => Math.round(state.brushSize),
+      min: 1, max: 500, round: Math.round,
+      ariaLabel: '筆の太さを直接入力（px）',
+      apply: (px) => {
+        state.brushSize = px;
+        if (el.brushSize) el.brushSize.value = String(clamp(px, 6, 160));
+        updateBrushSizeDot();
+        renderBrush3D();
+      },
+    });
     // 硯・墨つぎ（純粋な墨つぎアクションボタン）
     if (el.inkstoneBtn) {
       el.inkstoneBtn.onclick = () => {
@@ -1130,18 +1230,18 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const b = data.brush;
         if (opts.brush) {
               if (Number.isFinite(b.brushSize)) {
-                state.brushSize = clamp(b.brushSize, 6, 160);
-                if (el.brushSize) el.brushSize.value = String(state.brushSize);
+                state.brushSize = clamp(b.brushSize, 1, 500);
+                if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
                 updateBrushSizeDot();
               }
               if (Number.isFinite(b.inkDensity)) {
-                state.inkDensity = clamp(b.inkDensity, 0.2, 1.0);
-                if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+                state.inkDensity = clamp(b.inkDensity, 0.01, 1.0);
+                if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
                 if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
               }
               if (Number.isFinite(b.waterAmount)) {
-                state.waterAmount = clamp(b.waterAmount, 0, 1.5);
-                if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+                state.waterAmount = clamp(b.waterAmount, 0, 3.0);
+                if (el.waterAmount) el.waterAmount.value = String(clamp(Math.round(state.waterAmount * 100), 0, 100));
                 if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
               }
               if (Number.isFinite(b.hairSoftness)) {
@@ -1761,7 +1861,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         e.preventDefault();
         const step = e.deltaY < 0 ? 0.05 : -0.05;
         if (e.shiftKey) {
-          state.waterAmount = clamp(Math.round((state.waterAmount + step) * 20) / 20, 0.0, 1.5);
+          state.waterAmount = clamp(Math.round((state.waterAmount + step) * 20) / 20, 0.0, 1.0);
           const wp = Math.round(state.waterAmount * 100);
           if (el.waterAmount) el.waterAmount.value = String(wp);
           if (el.waterAmountVal) el.waterAmountVal.textContent = wp + '%';

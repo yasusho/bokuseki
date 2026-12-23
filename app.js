@@ -87,7 +87,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     entryStyle: 'auto',
     inkCapacity: 1.0,
     infiniteInk: false,
-    waterAmount: 0.45,
+    waterAmount: 0.40,
     showBrush3D: true,
     dryStrength: 0.65,
     splatterStrength: 0.55,
@@ -831,7 +831,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   function updateDeskToolsUI() {
     const inkPct = Math.round(clamp(state.bellyInk, 0, 1) * 100);
     const denPct = Math.round(clamp(state.inkDensity, 0, 1) * 100);
-    const watPct = Math.round(clamp(state.waterAmount, 0, 1.5) * 100);
+    const watPct = Math.round(clamp(state.waterAmount, 0, 3.0) * 100);
     const _deskKey = `${inkPct}|${denPct}|${watPct}|${state.color}|${state.infiniteInk ? 1 : 0}|${currentLang}`;
     if (_deskKey === _lastDeskUiKey) return;
     _lastDeskUiKey = _deskKey;
@@ -863,7 +863,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       inkCoreEl.setAttribute('fill-opacity', clamp(0.24 + state.inkDensity * 0.76, 0.24, 1.0).toFixed(2));
     }
     const watHaloEl = el.inkWaterHalo;
-    const wNorm = clamp(state.waterAmount / 1.5, 0, 1);
+    const wNorm = clamp(state.waterAmount, 0, 1);
     if (watHaloEl) {
       watHaloEl.setAttribute('fill-opacity', (wNorm < 0.04 ? 0.04 : lerp(0.12, 0.86, wNorm)).toFixed(2));
       watHaloEl.setAttribute('stroke-opacity', (wNorm < 0.04 ? 0.32 : lerp(0.48, 0.96, wNorm)).toFixed(2));
@@ -4509,9 +4509,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   const applyCustomBrushData = (p) => {
     if (!p || typeof p !== 'object') return;
-    if (Number.isFinite(p.size)) state.brushSize = clamp(p.size, 6, 160);
-    if (Number.isFinite(p.density)) state.inkDensity = clamp(p.density, 0.2, 1.0);
-    if (Number.isFinite(p.water)) state.waterAmount = clamp(p.water, 0, 1.5);
+    if (Number.isFinite(p.size)) state.brushSize = clamp(p.size, 1, 500);
+    if (Number.isFinite(p.density)) state.inkDensity = clamp(p.density, 0.01, 1.0);
+    if (Number.isFinite(p.water)) state.waterAmount = clamp(p.water, 0, 3.0);
     if (Number.isFinite(p.hair)) state.hairSoftness = clamp(p.hair, 0, 1);
     if (Number.isFinite(p.tip)) state.tipLengthRatio = clamp(p.tip, 0, 1);
     if (Number.isFinite(p.split)) state.splitStrength = clamp(p.split, 0, 1);
@@ -4528,11 +4528,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (typeof p.curvePreset === 'string') state.curvePreset = p.curvePreset;
     }
 
-    if (el.brushSize) el.brushSize.value = String(state.brushSize);
+    if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
     updateBrushSizeDot();
-    if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+    if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
     if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
-    if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+    if (el.waterAmount) el.waterAmount.value = String(clamp(Math.round(state.waterAmount * 100), 0, 100));
     if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
     if (el.splitSlider) el.splitSlider.value = String(Math.round(state.splitStrength * 100));
     if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';
@@ -5466,17 +5466,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const p = JSON.parse(raw);
       if (!p || typeof p !== 'object') return;
       if (Number.isFinite(p.brushSize)) {
-        state.brushSize = clamp(p.brushSize, 6, 160);
-        if (el.brushSize) el.brushSize.value = String(state.brushSize);
+        state.brushSize = clamp(p.brushSize, 1, 500);
+        if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
       }
       if (Number.isFinite(p.inkDensity)) {
-        state.inkDensity = clamp(p.inkDensity, 0.1, 1);
-        if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+        state.inkDensity = clamp(p.inkDensity, 0.01, 1);
+        if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
         if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
       }
       if (Number.isFinite(p.waterAmount)) {
-        state.waterAmount = clamp(p.waterAmount, 0, 1.5);
-        if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+        state.waterAmount = clamp(p.waterAmount, 0, 3.0);
+        if (el.waterAmount) el.waterAmount.value = String(clamp(Math.round(state.waterAmount * 100), 0, 100));
         if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
       }
       if (typeof p.infiniteInk === 'boolean') {
@@ -6192,9 +6192,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     function applyBrushSharePayload(d) {
       if (!d || typeof d !== 'object') return false;
-      if (Number.isFinite(d.bs)) state.brushSize = clamp(d.bs, 6, 160);
-      if (Number.isFinite(d.id)) state.inkDensity = clamp(d.id, 0.2, 1.0);
-      if (Number.isFinite(d.wa)) state.waterAmount = clamp(d.wa, 0, 1.5);
+      if (Number.isFinite(d.bs)) state.brushSize = clamp(d.bs, 1, 500);
+      if (Number.isFinite(d.id)) state.inkDensity = clamp(d.id, 0.01, 1.0);
+      if (Number.isFinite(d.wa)) state.waterAmount = clamp(d.wa, 0, 3.0);
       if (Number.isFinite(d.hs)) state.hairSoftness = clamp(d.hs, 0, 1);
       if (Number.isFinite(d.tl)) state.tipLengthRatio = clamp(d.tl, 0, 1);
       if (Number.isFinite(d.sp)) state.splitStrength = clamp(d.sp, 0, 1);
@@ -6216,11 +6216,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         if (parsed.length >= 2) state.pressureCurve = parsed;
       }
 
-      if (el.brushSize) el.brushSize.value = String(state.brushSize);
+      if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
       if (typeof updateBrushSizeDot === 'function') updateBrushSizeDot();
-      if (el.inkDensity) el.inkDensity.value = String(Math.round(state.inkDensity * 100));
+      if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
       if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
-      if (el.waterAmount) el.waterAmount.value = String(Math.round(state.waterAmount * 100));
+      if (el.waterAmount) el.waterAmount.value = String(clamp(Math.round(state.waterAmount * 100), 0, 100));
       if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
       if (el.splitSlider) el.splitSlider.value = String(Math.round(state.splitStrength * 100));
       if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';

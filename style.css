@@ -2931,6 +2931,35 @@ svg.ico {
   border-radius: 99px;
   transition: width 0.12s ease, background 0.12s ease;
 }
+.slider-val.is-editable {
+  cursor: text;
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin: -1px -3px;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.slider-val.is-editable:hover,
+.slider-val.is-editable:focus-visible {
+  background: rgba(20, 18, 16, 0.07);
+  box-shadow: 0 0 0 1px rgba(20, 18, 16, 0.14);
+  outline: none;
+}
+.slider-val-input {
+  width: 44px;
+  height: 20px;
+  padding: 0 4px;
+  margin: -2px -2px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--fg-main);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+  box-sizing: border-box;
+}
 .zoom-pill {
   position: fixed;
   right: 14px;
