@@ -28,11 +28,34 @@ function createWetDiffusionEngine(deps) {
     }
   }
 
+  // ワールド座標に固定された軽量バリューノイズ（格子ムラが出ない滑らかな補間）
+  function hash2(ix, iy) {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+    n = (n ^ (n >>> 13)) | 0;
+    n = Math.imul(n, 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) * 2.3283064365386963e-10;
+  }
+
+  function vnoise2(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy);
+    const b = hash2(ix + 1, iy);
+    const c = hash2(ix, iy + 1);
+    const d = hash2(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+
   // 真・和紙毛細管セルラー拡散エンジン（2Dピクセル空間での水分・顔料の異方性浸透＋自然乾燥）
   // 2フィールド(W/I)のみで拡散計算を行い、同一レイヤー上の別色との境界だけ出力時に軽量混色する
   function enqueueWetDiffusion(layer, points, opts) {
     if (!layer || !points || points.length === 0 || !getPaperCapData()) return;
-    const water = clamp(opts.water, 0, 1.5);
+    // UI 100% が従来の 140% 相当になるよう内部物理量へ換算（直接入力は 300% まで許可）
+    const water = clamp(opts.water, 0, 3.0) * 1.4;
     if (water <= 0.12) return;
     const paperAbsorb = Number.isFinite(opts.paperBleed) ? clamp(opts.paperBleed, 0, 3) : getPaperAbsorb(opts.paperId);
     if (paperAbsorb < 0.12) return;
@@ -62,11 +85,11 @@ function createWetDiffusionEngine(deps) {
     const bh = ey - sy;
     if (bw < 6 || bh < 6) return;
 
-    // 0.5スケールで計算（大面積は自動でさらに間引いてフレーム落ちを防ぐ）
-    let scale = 0.5;
+    // 0.75スケールで紙繊維の細部を残す（大面積は自動で間引いて軽快に保つ）
+    let scale = 0.75;
     let gw = Math.max(8, Math.ceil(bw * scale));
     let gh = Math.max(8, Math.ceil(bh * scale));
-    const maxCells = 65000;
+    const maxCells = 72000;
     if (gw * gh > maxCells) {
       const k = Math.sqrt(maxCells / (gw * gh));
       scale *= k;
@@ -148,6 +171,11 @@ function createWetDiffusionEngine(deps) {
     const pW = getPaperHeightW();
     const capData = getPaperCapData();
 
+    const paperId = getCurrentPaper().id;
+    const capContrast = paperId === 'torinoko' ? 1.15
+      : (paperId === 'gasen' || paperId === 'xuan') ? 2.15
+      : 1.75;
+
     let anyInk = false;
     let hasSameLayerMix = false;
     let ax0 = gw - 2, ay0 = gh - 2, ax1 = 1, ay1 = 1;
@@ -182,7 +210,15 @@ function createWetDiffusionEngine(deps) {
         }
         const wx = sx + (gx + 0.5) / scale;
         const hx = clamp((wx * 0.5) | 0, 0, pW - 1);
-        capLocal[idx] = capData[hRow + hx];
+        const rawCap = capData[hRow + hx];
+        const baseCap = 0.5 + (rawCap - 0.5) * capContrast;
+        // 実写和紙の起伏＋ワールド固定の2層ノイズ（細かい紙目＋横方向の繊維スジ）を合成
+        const fiberScale = paperId === 'torinoko' ? 0.20 : (paperId === 'gasen' || paperId === 'xuan' ? 0.58 : 0.46);
+        const fineTooth = vnoise2(wx * 0.34, wy * 0.34) - 0.5;
+        const laidFiber = vnoise2(wx * 0.085, wy * 0.30 + fineTooth * 0.6) - 0.5;
+        const microMottle = vnoise2(wx * 0.14 + 31.7, wy * 0.14 + 17.3) - 0.5;
+        const paperGrain = (fineTooth * 0.52 + laidFiber * 0.62 + microMottle * 0.44) * fiberScale * 1.65;
+        capLocal[idx] = clamp(baseCap + paperGrain, 0.02, 1.0);
       }
     }
     if (!anyInk) return;
@@ -245,9 +281,9 @@ function createWetDiffusionEngine(deps) {
 
       const richGlue = clamp((job.density - 0.55) / 0.45, 0, 1);
       const glueMob = lerp(1.0, 0.58, richGlue * (1.0 - clamp((job.waterGain - 0.9) / 0.75, 0, 0.55)));
-      const laidX = (job.paperId === 'torinoko') ? 1.0 : 1.12;
-      const laidY = (job.paperId === 'torinoko') ? 1.0 : 0.90;
-      const flowBase = flowRate * 0.22;
+      const laidX = (job.paperId === 'torinoko') ? 1.0 : 1.18;
+      const laidY = (job.paperId === 'torinoko') ? 1.0 : 0.86;
+      const flowBase = flowRate * 0.20;
       const nOff0 = -1, nOff1 = 1, nOff2 = -gw, nOff3 = gw;
       const nOff4 = -gw - 1, nOff5 = -gw + 1, nOff6 = gw - 1, nOff7 = gw + 1;
       const invTotalSteps = 1 / Math.max(1, job.totalSteps);
@@ -269,24 +305,25 @@ function createWetDiffusionEngine(deps) {
             const i0 = I[idx];
             if (i0 <= 1e-4) continue;
             const concMob = (i0 / (w0 + 1e-4)) * mobNow;
-            let totalOutW = 0, totalOutI = 0, ni, diff, fW, fI;
+            let totalOutW = 0, totalOutI = 0, ni, diff, cVal, perm, fW, fI;
 
+            // 繊維の溝（高cap）に沿って毛細管現象で走り、凸部・糊層（低cap）で堰き止められる
             ni = idx + nOff0; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff1; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * laidX; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff2; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff3; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * laidY; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff4; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff5; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff6; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
             ni = idx + nOff7; diff = w0 - W[ni];
-            if (diff > 0.008) { fW = diff * flowBase * (0.65 + capLocal[ni] * 0.50) * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
+            if (diff > 0.008) { cVal = capLocal[ni]; perm = 0.28 + cVal * cVal * 1.12; fW = diff * flowBase * perm * 0.55; fI = fW * concMob; W2[ni] += fW; I2[ni] += fI; totalOutW += fW; totalOutI += fI; }
 
             const nextW = W2[idx] - totalOutW - evap;
             W2[idx] = nextW > 0 ? nextW : 0;
@@ -332,15 +369,22 @@ function createWetDiffusionEngine(deps) {
             continue;
           }
           const curW = W[i];
-          const wetFade = clamp(curW / 0.14, 0, 1);
           const cap = capLocal[i];
-          // 格子ムラが出る白ノイズ(fiberRand)を撤廃し、和紙毛細管マップのみで滑らかに表現
-          const fiberMul = lerp(0.86, 1.14, cap);
-          // 縁溜まりを最小限にして硬い輪郭リング・白い溝のコントラストを防ぐ
-          const pinDist = Math.abs(curW - 0.10) / 0.14;
+          // 外縁がエアブラシ状に均一にならず、繊維の谷だけ先に伸びて毛羽立つ境界にする
+          const edgeThresh = lerp(0.18, 0.03, cap);
+          const wetFade = clamp((curW - edgeThresh) / 0.13, 0, 1);
+          if (wetFade <= 0.005) {
+            pix[p4 + 3] = 0;
+            continue;
+          }
+          // 紙の凸部（低cap）はインクが乗りにくく白く抜け、谷・繊維（高cap）に濃く染み込む
+          const tooth = clamp((cap - 0.14) / 0.78, 0, 1);
+          const fiberMul = lerp(0.16, 1.58, tooth * 0.55 + tooth * tooth * 0.45);
+          // 均一な輪郭リングにせず、繊維の谷（高cap）にだけ微かな縁溜まりを作る
+          const pinDist = Math.abs(curW - 0.12) / 0.13;
           const pinBand = pinDist < 1.0 ? (1.0 - pinDist * pinDist) : 0.0;
-          const pinMul = 1.0 + pinBand * 0.02 * (0.65 + cap * 0.55);
-          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.18);
+          const pinMul = 1.0 + pinBand * 0.22 * (tooth * tooth);
+          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.26);
           const a255 = (alpha * 255) | 0;
           if (a255 >= 1) {
             rendered[i] = curI;
@@ -377,7 +421,7 @@ function createWetDiffusionEngine(deps) {
         const lCtx = job.layer.ctx;
         lCtx.save();
         lCtx.imageSmoothingEnabled = true;
-        if ('imageSmoothingQuality' in lCtx) lCtx.imageSmoothingQuality = 'high';
+        if ('imageSmoothingQuality' in lCtx) lCtx.imageSmoothingQuality = 'medium';
         lCtx.globalCompositeOperation = 'source-over';
         lCtx.globalAlpha = 1.0;
         lCtx.drawImage(job.outC, 0, 0, gw, gh, job.sx, job.sy, job.bw, job.bh);

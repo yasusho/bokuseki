@@ -393,7 +393,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   // 濃さ＝主線の明暗のみ、水量＝外縁のにじみ・粒子拡散のみ（完全分離）
   function getStrokeCompositeAlphas() {
-    const water = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
+    const water = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0);
     const d = clamp(state.inkDensity, 0.14, 1.0);
     const strokeAlpha = clamp(Math.pow(d, 0.72), 0.22, 1.0);
     const absorbScale = clamp(getPaperAbsorb() / 0.90, 0, 2.0);
@@ -436,7 +436,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const paper = getCurrentPaper();
     const lightInk = isOpaqueLightColor(state.color, paper.dark);
     const dBase = clamp(state.inkDensity, 0.14, 1.0);
-    const wFactor = lerp(0.88, 1.18, clamp(state.waterAmount / 1.5, 0, 1));
+    const wFactor = lerp(0.88, 1.18, clamp((state.waterAmount * 1.4) / 1.5, 0, 1));
     const crossAlpha = clamp((1.0 - (1.0 - dBase) * (1.0 - dBase)) * wFactor * 0.72, 0.22, 0.68);
     if (strokeHasCross) {
       strokeCompCtx.globalCompositeOperation = lightInk ? 'source-over' : 'multiply';
@@ -454,7 +454,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const h = strokeCompCanvas.height;
       const [cr, cg, cb] = hexToRgbTuple(state.color);
       const isGold = isMetallic && (cr > 110 && cg > 70 && cr > cb + 20);
-      const waterNorm = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
+      const waterNorm = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0);
       const effGloss = isMetallic
         ? clamp(0.35 + sheenG * 0.65, 0.35, 1.0)
         : (glossT * lerp(0.55, 1.0, clamp(state.inkDensity * 1.15, 0, 1)) * lerp(1.0, 0.72, clamp((waterNorm - 0.85) / 0.65, 0, 1)));
@@ -2099,7 +2099,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       // 筆の割れ・ねじれ物理（急な転折／低水量での強押／墨切れで穂先が2〜3束に分かれる）
       const angDiff = Math.atan2(Math.sin(bristleAngle - prevAng), Math.cos(bristleAngle - prevAng));
       const absTurn = Math.abs(angDiff);
-      const water = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
+      const water = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0);
       // 通常の含水量で押し込んだときは筆割れさせず、まとまった綺麗な押さえを保つ
       const dryPressFactor = clamp((0.28 - water) / 0.28, 0, 1) * clamp((press - 0.48) / 0.52, 0, 1);
       const lowInkFactor = state.infiniteInk ? 0 : clamp((0.56 - state.bellyInk) / 0.56, 0, 1);
@@ -2154,7 +2154,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       ? (1.0 - clamp(distToEnd / exitLen, 0, 1)) * 0.65
       : 0.0;
 
-    const water = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
+    const water = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0);
 
     // 筆腹の絞り出し物理：残墨がある状態で強く・ゆっくり押し込むと、腹の墨が穂先へ降りて一時的に濃くなる
     const slowSqueeze = lerp(1.22, 0.55, clamp(speed / 950, 0, 1));
@@ -2552,7 +2552,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
 
     // 飛白の連続毛筋：低水量または乾き始めた区間では細い毛束ラインを連続描画し、本物の掠れ筋にする
-    const water = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5);
+    const water = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0);
     const waterDryFil = Math.pow(clamp((0.40 - water) / 0.40, 0, 1), 1.1) * 0.68;
     const dryGuide = state.infiniteInk
       ? clamp((waterDryFil * 0.72 + Math.max(0, (speed - 1050) / 1400) * lerp(0.65, 0.15, water)) * Math.max(0.25, state.dryStrength), 0, 0.85)
@@ -3059,7 +3059,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       updateInkUI();
       return;
     }
-    const waterNorm = clamp(state.waterAmount != null ? state.waterAmount : 0.45, 0, 1.5) / 1.5;
+    const waterNorm = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0) / 1.5;
     const waterHold = lerp(0.62, 2.55, Math.pow(waterNorm, 1.02));
     const cap = Math.max(0.28, state.inkCapacity * getHairSpec().inkHold * getTipSpec().inkHold * waterHold);
     // 剛毛は押し込み時にやや速く吐き出して掠れやすく、柔毛は腹の墨を穏やかに保つ
@@ -3360,7 +3360,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
     if (!hasInk) return;
 
-    const wGain = 0.22 + clamp(state.waterAmount, 0, 1.5) * 0.60;
+    const wGain = 0.22 + clamp(state.waterAmount * 1.4, 0, 2.2) * 0.60;
     const step = Math.max(1, Math.round(1.4 + wGain * 1.8));
     const blendBase = clamp(0.32 + wGain * 0.30, 0.26, 0.64);
     const cx = pt.x - sx;
@@ -3664,7 +3664,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function stampDwellHalosForPoints(points) {
     if (!Array.isArray(points) || points.length === 0) return;
-    const waterGain = clamp((state.waterAmount - 0.08) / 0.92, 0, 1.4);
+    const waterGain = clamp((state.waterAmount * 1.4 - 0.08) / 0.92, 0, 1.4);
     const paperAbsorb = strokeCache.paperAbsorb != null ? strokeCache.paperAbsorb : getPaperAbsorb(state.paperId);
     if (waterGain <= 0.02 || paperAbsorb <= 0.02) return;
     for (let i = 0; i < points.length; i++) {
@@ -3696,7 +3696,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       dwellAnchor.pt.dwellMs = cappedMs;
       if (now - dwellAnchor.lastStampMs >= 42) {
         dwellAnchor.lastStampMs = now;
-        const waterGain = clamp((state.waterAmount - 0.08) / 0.92, 0, 1.4);
+        const waterGain = clamp((state.waterAmount * 1.4 - 0.08) / 0.92, 0, 1.4);
         const paperAbsorb = strokeCache.paperAbsorb != null ? strokeCache.paperAbsorb : getPaperAbsorb(state.paperId);
         if (waterGain > 0.02 && paperAbsorb > 0.02 && state.bellyInk > 0.04) {
           const tSec = cappedMs / 1000;
@@ -3982,7 +3982,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         if (Number.isFinite(pt.dwellMs) && pt.dwellMs > maxDwellMs) maxDwellMs = pt.dwellMs;
       }
       const dwellPad = maxDwellMs > 120
-        ? Math.ceil(state.brushSize * 0.65 * Math.sqrt(Math.min(maxDwellMs, 4000) / 1000) * Math.max(0.2, state.waterAmount))
+        ? Math.ceil(state.brushSize * 0.65 * Math.sqrt(Math.min(maxDwellMs, 4000) / 1000) * Math.max(0.2, state.waterAmount * 1.4))
         : 0;
       const cPad = Math.ceil(state.brushSize * 1.6 + 48 + dwellPad);
       const strokeBbox = Number.isFinite(cMinX)
