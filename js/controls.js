@@ -114,8 +114,10 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const metallicToggleEl = el.metallicToggle;
     if (metallicToggleEl) {
       metallicToggleEl.checked = !!state.metallic;
+      if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
       metallicToggleEl.onchange = (e) => {
         state.metallic = !!e.target.checked;
+        if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
       };
     }
 
@@ -1094,6 +1096,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
               if (typeof b.metallic === 'boolean') {
                 state.metallic = b.metallic;
                 if (el.metallicToggle) el.metallicToggle.checked = b.metallic;
+                if (el.inkFoilBadge) el.inkFoilBadge.hidden = !b.metallic;
               }
               if (Number.isFinite(b.inkCapacity)) {
                 state.inkCapacity = clamp(b.inkCapacity, 0.3, 2.5);
@@ -2084,10 +2087,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     if (railAddColorBtnEl) {
       railAddColorBtnEl.onclick = (e) => {
         e.stopPropagation();
-        if (typeof ctrl.addNewLayer === 'function') ctrl.addNewLayer();
         togglePlatePopover(true);
-        const list = el.layerList;
-        if (list) list.scrollTop = 0;
       };
     }
     if (pinPlateBtnEl) {

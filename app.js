@@ -1476,37 +1476,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         return b;
       };
       moveWrap.append(mkMove(1), mkMove(-1));
-      if (total > 1) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'layer-del-btn';
-        delBtn.textContent = '×';
-        delBtn.title = t('layerDel');
-        delBtn.setAttribute('aria-label', t('layerDel'));
-        delBtn.onpointerdown = (e) => e.stopPropagation();
-        delBtn.onclick = (e) => {
-          e.stopPropagation();
-          if (state.layers.length <= 1) return;
-          const delIdx = state.layers.findIndex(x => x.id === l.id);
-          if (delIdx < 0) return;
-          pushHistory(true);
-          state.layers.splice(delIdx, 1);
-          if (state.activeLayerId === l.id) {
-            const nextL = state.layers[Math.max(0, delIdx - 1)];
-            state.activeLayerId = nextL.id;
-            if (!nextL.isSeal && nextL.paletteIdx != null && nextL.paletteIdx >= 0) {
-              selectPaletteSlot(nextL.paletteIdx, false);
-            }
-          }
-          renderLayerList();
-          compositeDisplay(false);
-          if (typeof scheduleAutosave === 'function') scheduleAutosave();
-          showToast('レイヤーを削除しました');
-        };
-        item.append(eyeBtn, thumb, colorDot, textCol, moveWrap, delBtn);
-      } else {
-        item.append(eyeBtn, thumb, colorDot, textCol, moveWrap);
-      }
+      item.append(eyeBtn, thumb, colorDot, textCol, moveWrap);
       el.layerList.appendChild(item);
     }
 
@@ -4368,6 +4338,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
     if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
     if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
+    if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
     if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
     if (el.hairSoftnessVal) el.hairSoftnessVal.textContent = Math.round(state.hairSoftness * 100) + '%';
     if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
@@ -5313,6 +5284,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (typeof p.metallic === 'boolean') {
         state.metallic = p.metallic;
         if (el.metallicToggle) el.metallicToggle.checked = state.metallic;
+        if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
       }
       if (Number.isFinite(p.hairSoftness)) {
         state.hairSoftness = clamp(p.hairSoftness, 0, 1);
@@ -6051,6 +6023,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
       if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
       if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
+      if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
       if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
       if (el.hairSoftnessVal) el.hairSoftnessVal.textContent = Math.round(state.hairSoftness * 100) + '%';
       if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
