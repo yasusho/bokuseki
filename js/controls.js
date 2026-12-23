@@ -1797,8 +1797,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
           if (el.brushSize) el.brushSize.value = String(state.brushSize);
           updateBrushSizeDot();
           renderBrush3D();
-          el.sizePopover.classList.remove('open');
-          el.btnBrushSize.classList.remove('open');
         };
       });
     }
