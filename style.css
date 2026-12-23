@@ -1754,21 +1754,66 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   font-weight: 700;
 }
 .sheen-btn {
-  padding: 6px 2px;
+  padding: 5px 2px;
+  min-height: 30px;
 }
 .sheen-dot {
-  width: 14px;
-  height: 14px;
+  position: relative;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   border: 1px solid rgba(20, 18, 16, 0.22);
   display: block;
+  overflow: hidden;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
-.sheen-dot[data-lvl="0"] { background: #3E3A36; }
-.sheen-dot[data-lvl="1"] { background: #2E2B28; }
-.sheen-dot[data-lvl="2"] { background: #22201D; }
-.sheen-dot[data-lvl="3"] { background: radial-gradient(circle at 34% 32%, #4A4744 0%, #191715 58%, #0E0D0C 100%); }
-.sheen-dot[data-lvl="4"] { background: radial-gradient(circle at 32% 30%, #8A8680 0%, #262320 42%, #0B0A09 100%); }
-.sheen-dot[data-lvl="5"] { background: radial-gradient(circle at 32% 28%, #FFFFFF 0%, #9E9B96 24%, #1A1816 58%, #080706 100%); }
+.sheen-btn:hover .sheen-dot {
+  transform: scale(1.08);
+}
+.sheen-dot[data-lvl="0"] {
+  background: #3A3632;
+  border-style: dotted;
+  border-color: rgba(20, 18, 16, 0.42);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.08);
+}
+.sheen-dot[data-lvl="1"] {
+  background: #2C2926;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.08);
+}
+.sheen-dot[data-lvl="2"] {
+  background: radial-gradient(circle at 36% 32%, #47433F 0%, #24211E 56%, #141210 100%);
+  box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.14);
+}
+.sheen-dot[data-lvl="3"] {
+  background: radial-gradient(circle at 34% 28%, #6E6A65 0%, #262320 44%, #0E0D0C 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(20, 18, 16, 0.14);
+}
+.sheen-dot[data-lvl="4"] {
+  background: radial-gradient(circle at 32% 26%, #B8B3AC 0%, #3E3A36 28%, #141210 64%, #090807 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.42), 0 1px 3px rgba(20, 18, 16, 0.18);
+}
+.sheen-dot[data-lvl="5"] {
+  background: radial-gradient(circle at 30% 24%, #FFFFFF 0%, #DCD8D2 16%, #45413D 38%, #0E0D0C 68%, #050504 100%);
+  box-shadow: inset 0 1px 2.5px rgba(255, 255, 255, 0.72), 0 1px 4px rgba(20, 18, 16, 0.24);
+}
+.sheen-dot[data-lvl="4"]::after,
+.sheen-dot[data-lvl="5"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 6px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  transform: rotate(-28deg);
+  filter: blur(0.4px);
+}
+.sheen-dot[data-lvl="4"]::after {
+  opacity: 0.45;
+  width: 5px;
+  height: 2.5px;
+}
 .choice-card-lbl {
   font-size: 9.5px;
   line-height: 1;
