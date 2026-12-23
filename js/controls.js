@@ -161,8 +161,6 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
         const tip = `光沢 ${pct}%：${stage}（${lvlIdx + 1}/6・0%: 松煙 / 100%: 油煙）`;
         sheenSliderEl.title = tip;
         sheenSliderEl.setAttribute('aria-valuetext', `${stage} ${pct}%`);
-        const lblWrap = sheenSliderEl.closest('.ink-finish-sec')?.querySelector('.ink-finish-lbl');
-        if (lblWrap) lblWrap.title = tip;
         setActiveByDataAttr(sheenBtns, 'sheen', pct / 100, 0.001, { mode: 'nearest' });
       };
       ctrl.syncSheenTip = syncSheenTip;

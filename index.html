@@ -318,10 +318,6 @@
       </div>
     </div>
     <div class="ink-finish-sec">
-      <span class="ink-finish-lbl" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）">
-        <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.78;--ico-url:url('assets/icons/sheen.svg');"></span>
-        <span id="lblSheenText">光沢</span>
-      </span>
       <div class="ink-shade-grid sheen-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
         <button class="sheen-btn" type="button" data-sheen="0.00" title="松煙（強） 0%" aria-label="松煙（強） 0%">
           <span class="sheen-dot" data-lvl="0"></span>
@@ -936,7 +932,7 @@
           <div class="help-brand-text">
             <div class="help-brand-row">
               <span id="helpModalTitle" class="help-brand-name">bokuseki</span>
-              <span class="help-ver-text">v2.3</span>
+              <span class="help-ver-text">v2.4</span>
             </div>
             <span class="help-brand-sub">操作ガイド・更新履歴</span>
           </div>
@@ -1041,6 +1037,15 @@
         </p>
       </div>
       <div id="helpPaneVersion" class="help-pane" role="tabpanel" hidden>
+        <div class="help-section">
+          <div class="help-section-title">v2.4</div>
+          <ul class="help-changelog">
+            <li>内部構造を大規模リファクタリング（モジュール分割・共通化・軽量化）</li>
+            <li>実筆に即した墨持ち・かすれ開始タイミングへ改善（小筆の持ち・紙吸水性・運筆速度・滞留消費を調整）</li>
+            <li>光沢スライダーのラベルを削除してインク・水量と統一</li>
+            <li>拡大縮小・ピンチ操作時に上下バーが連動して動かないよう改善</li>
+          </ul>
+        </div>
         <div class="help-section">
           <div class="help-section-title">v2.3</div>
           <ul class="help-changelog">

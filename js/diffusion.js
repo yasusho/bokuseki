@@ -283,12 +283,12 @@ function createWetDiffusionEngine(deps) {
       const sub = 2;
       const evap = lerp(0.017, 0.0045, clamp(job.waterGain, 0, 1.5) / 1.5) / Math.max(0.55, job.paperAbsorb);
       const flowRate = (0.33 + job.waterGain * 0.24) * clamp(job.paperAbsorb, 0.65, 1.75);
-      const pigmentMob = 0.86;
+      const pigmentMob = 0.72;
 
       const richGlue = clamp((job.density - 0.55) / 0.45, 0, 1);
       const glueMob = lerp(1.0, 0.58, richGlue * (1.0 - clamp((job.waterGain - 0.9) / 0.75, 0, 0.55)));
-      const laidX = (job.paperId === 'torinoko') ? 1.0 : 1.18;
-      const laidY = (job.paperId === 'torinoko') ? 1.0 : 0.86;
+      const laidX = (job.paperId === 'torinoko') ? 1.0 : 1.28;
+      const laidY = (job.paperId === 'torinoko') ? 1.0 : 0.78;
       const flowBase = flowRate * 0.20;
       const nOff0 = -1, nOff1 = 1, nOff2 = -gw, nOff3 = gw;
       const nOff4 = -gw - 1, nOff5 = -gw + 1, nOff6 = gw - 1, nOff7 = gw + 1;
@@ -377,7 +377,7 @@ function createWetDiffusionEngine(deps) {
           const curW = W[i];
           const cap = capLocal[i];
           // 外縁がエアブラシ状に均一にならず、繊維の谷だけ先に伸びて毛羽立つ境界にする
-          const edgeThresh = lerp(0.18, 0.03, cap);
+          const edgeThresh = lerp(0.21, 0.025, cap);
           const wetFade = clamp((curW - edgeThresh) / 0.13, 0, 1);
           if (wetFade <= 0.005) {
             pix[p4 + 3] = 0;
@@ -386,10 +386,11 @@ function createWetDiffusionEngine(deps) {
           // 紙の凸部（低cap）はインクが乗りにくく白く抜け、谷・繊維（高cap）に濃く染み込む
           const tooth = clamp((cap - 0.14) / 0.78, 0, 1);
           const fiberMul = lerp(0.16, 1.58, tooth * 0.55 + tooth * tooth * 0.45);
-          // 均一な輪郭リングにせず、繊維の谷（高cap）にだけ微かな縁溜まりを作る
-          const pinDist = Math.abs(curW - 0.12) / 0.13;
+          // 乾き際（低curW帯）の繊維の谷に顔料溜まりを立たせ、すぐ内側をわずかに抜く
+          const pinDist = Math.abs(curW - 0.12) / 0.12;
           const pinBand = pinDist < 1.0 ? (1.0 - pinDist * pinDist) : 0.0;
-          const pinMul = 1.0 + pinBand * 0.22 * (tooth * tooth);
+          const innerRelief = clamp((curW - 0.28) / 0.35, 0, 1) * 0.14;
+          const pinMul = Math.max(0.75, 1.0 + pinBand * 0.42 * (tooth * tooth) - innerRelief);
           const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.26);
           const a255 = (alpha * 255) | 0;
           if (a255 >= 1) {

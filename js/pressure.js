@@ -187,8 +187,9 @@ import { clamp, lerp } from './utils.js';
     // 遅筆は紙との接触が長く多く吸われ、速筆は消費を抑える
     const spd = Number.isFinite(speed) && speed >= 0 ? speed : 350;
     const speedDrain = lerp(1.18, 0.80, clamp((spd - 80) / 920, 0, 1));
-    // 基準38pxで3600pxを基礎距離とし、細い筆ほど長持ち・太い筆ほど速く枯れる
-    const baseDist = clamp(3600 * Math.pow(38 / size, 0.72), 1000, 16000);
+    // 基準38pxで3000pxを基礎距離とし、細い筆ほど長持ち・太い筆ほど速く枯れる
+    // （35%を切ると掠れが本格化するため、小筆10pxは35%まで約5,600px・全量約8,700px）
+    const baseDist = clamp(3000 * (38 / size), 900, 24000);
     return (d / baseDist) * pressDrain * paperDrain * speedDrain / cap;
   }
 

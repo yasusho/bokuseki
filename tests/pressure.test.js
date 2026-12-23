@@ -42,11 +42,12 @@ test('computeInkDrainRate balances kofude, kana, chufude, and tenrei realistical
     tipInkHold: TIP_LENGTHS.short.inkHold,
   });
 
-  // 小楷・仮名は半紙で 1.5〜2.5 行程度、大筆(84px)はそれより早く減る
-  assert.ok(kofudeEmpty >= 6000 && kofudeEmpty <= 9500, `kofudeEmpty=${Math.round(kofudeEmpty)}`);
-  assert.ok(kanaEmpty >= 6000 && kanaEmpty <= 9500, `kanaEmpty=${Math.round(kanaEmpty)}`);
-  assert.ok(tenreiEmpty < chufudeEmpty && chufudeEmpty < kofudeEmpty,
-    `expected tenrei (${Math.round(tenreiEmpty)}) < chufude (${Math.round(chufudeEmpty)}) < kofude (${Math.round(kofudeEmpty)})`);
+  // 小楷(10px)は 35% 掠れ開始まで ~5,600px（全量 ~8,700px）、仮名(22px)は ~7,400px、大筆(84px)は素早く減る
+  assert.ok(kofudeEmpty >= 7500 && kofudeEmpty <= 10500, `kofudeEmpty=${Math.round(kofudeEmpty)}`);
+  assert.ok(kanaEmpty >= 6200 && kanaEmpty <= 9000, `kanaEmpty=${Math.round(kanaEmpty)}`);
+  assert.ok(tenreiEmpty >= 2500 && tenreiEmpty <= 4500, `tenreiEmpty=${Math.round(tenreiEmpty)}`);
+  assert.ok(tenreiEmpty < chufudeEmpty && chufudeEmpty < kanaEmpty && kanaEmpty < kofudeEmpty,
+    `expected tenrei (${Math.round(tenreiEmpty)}) < chufude (${Math.round(chufudeEmpty)}) < kana (${Math.round(kanaEmpty)}) < kofude (${Math.round(kofudeEmpty)})`);
 });
 
 test('computeInkDrainRate responds to paper absorbency and stroke speed', () => {

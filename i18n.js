@@ -25,7 +25,7 @@ import { writeStorage } from './js/utils.js';
       lblHairStiff: '穂先の硬さ', lblTipLen: '穂先の長さ', lblSplitEase: '毛先の割れやすさ',
       fineSummary: '筆の微調整', rackAddTip: '今の設定で筆枠を追加（最大8枠）', rackResetTip: '既定4枠に戻す', rackShareTip: 'この筆設定だけの共有リンクをコピー',
       metallicToggleText: '箔', metallicTip: '箔',
-      lblSheenText: '光沢', lblCustomColorEdit: 'パレット色を編集', ttlPlatesSection: 'レイヤー',
+      lblCustomColorEdit: 'パレット色を編集', ttlPlatesSection: 'レイヤー',
       newPlateTitle: '新しいレイヤー', newPlateTip: 'パレットの色を選んで新しいレイヤーに描きます',
       railAddColorTip: '{name}（新しいレイヤーを追加）',
       newPlateModePill: '新しいレイヤーに描画', editingPlateModePill: '「{name}」に描画・変更',
@@ -154,7 +154,7 @@ import { writeStorage } from './js/utils.js';
       lblHairStiff: 'Tip Stiffness', lblTipLen: 'Tip Length', lblSplitEase: 'Bristle Split',
       fineSummary: 'Brush fine-tuning', rackAddTip: 'Add a brush slot from current settings (max 8)', rackResetTip: 'Reset to the 4 default slots', rackShareTip: 'Copy a share link for this brush only',
       metallicToggleText: 'Foil', metallicTip: 'Foil (Metallic sheen)',
-      lblSheenText: 'Gloss', lblCustomColorEdit: 'Edit palette color', ttlPlatesSection: 'Layers',
+      lblCustomColorEdit: 'Edit palette color', ttlPlatesSection: 'Layers',
       newPlateTitle: 'New layer', newPlateTip: 'Pick a palette color to draw on a new layer',
       railAddColorTip: '{name} (add new layer)',
       newPlateModePill: 'Draw on new layer', editingPlateModePill: 'Draw & edit "{name}"',
@@ -283,7 +283,7 @@ import { writeStorage } from './js/utils.js';
       lblHairStiff: '筆鋒硬度', lblTipLen: '筆鋒長度', lblSplitEase: '分叉程度',
       fineSummary: '筆的微調', rackAddTip: '以目前設定新增筆槽（最多8個）', rackResetTip: '還原為預設4個筆槽', rackShareTip: '複製此筆設定的分享連結',
       metallicToggleText: '箔', metallicTip: '箔',
-      lblSheenText: '光澤', lblCustomColorEdit: '編輯調色盤顏色', ttlPlatesSection: '圖層',
+      lblCustomColorEdit: '編輯調色盤顏色', ttlPlatesSection: '圖層',
       newPlateTitle: '新增圖層', newPlateTip: '選擇調色盤顏色以繪製新圖層',
       railAddColorTip: '{name}（新增圖層）',
       newPlateModePill: '繪製至新圖層', editingPlateModePill: '繪製・變更「{name}」',
@@ -412,7 +412,7 @@ import { writeStorage } from './js/utils.js';
       lblHairStiff: '笔锋硬度', lblTipLen: '笔锋长度', lblSplitEase: '分叉程度',
       fineSummary: '笔的微调', rackAddTip: '以当前设置新增笔槽（最多8个）', rackResetTip: '恢复为默认4个笔槽', rackShareTip: '复制此笔设置的分享链接',
       metallicToggleText: '箔', metallicTip: '箔',
-      lblSheenText: '光泽', lblCustomColorEdit: '编辑调色板颜色', ttlPlatesSection: '图层',
+      lblCustomColorEdit: '编辑调色板颜色', ttlPlatesSection: '图层',
       newPlateTitle: '新建图层', newPlateTip: '选择调色板颜色以绘制新图层',
       railAddColorTip: '{name}（添加新图层）',
       newPlateModePill: '绘制至新图层', editingPlateModePill: '绘制・更改「{name}」',
@@ -705,7 +705,6 @@ import { writeStorage } from './js/utils.js';
       // handled by caller (updates sheen tooltip & active preset button)
     } else {
       setSelTip('#sheenSlider', 'sheenTip');
-      setSelTip('.ink-finish-lbl', 'sheenTip');
     }
     setTip('lblMetallicToggle', 'metallicTip');
     document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -718,7 +717,7 @@ import { writeStorage } from './js/utils.js';
     ['tabLayers', 'tabSettings', 'paperTabTex', 'paperTabPage',
      'ttlBrushFine', 'ttlTiltCal', 'ttlPaperUnderlay', 'lblLanguage', 'lblPresetJson',
      'lblHairStiff', 'lblTipLen', 'lblSplitEase', 'metallicToggleText',
-     'lblSheenText', 'lblCustomColorEdit', 'ttlPlatesSection',
+     'lblCustomColorEdit', 'ttlPlatesSection',
      'btnCalTilt', 'btnResetTilt',
      'btnResetPaperBg', 'btnApplySheetSize', 'btnLoadPaperTex', 'btnClearPaperTex',
      'btnLoadGuideImg', 'btnClearGuideImg', 'btnLoadSealImg', 'btnClearSealImg',

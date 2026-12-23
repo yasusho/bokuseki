@@ -1973,7 +1973,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const splitParam = clamp(state.splitStrength != null ? state.splitStrength : 0.50, 0, 1);
       // 含水量が少ないほど、また「割れやすさ」が高いほど押し込みで割れやすい
       const dryPressFactor = clamp((lerp(0.28, 0.85, splitParam) - water) / 0.55, 0, 1) * clamp((press - 0.38) / 0.62, 0, 1);
-      const lowInkFactor = state.infiniteInk ? 0 : clamp((0.56 - state.bellyInk) / 0.56, 0, 1);
+      const lowInkFactor = state.infiniteInk ? 0 : clamp((0.40 - state.bellyInk) / 0.40, 0, 1);
       const turnImpulse = absTurn > 0.06 ? clamp((absTurn - 0.06) * lerp(2.2, 3.6, splitParam), 0, lerp(0.65, 1.0, splitParam)) : 0;
       // 割れやすさが高いときは直線でもわずかに穂先が分かれるベース量を持たせる
       const baseSplit = Math.max(0, splitParam - 0.45) * 0.58 * clamp(press + 0.15, 0, 1);
@@ -2044,9 +2044,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (!state.infiniteInk && effInk < 0.018) {
       return;
     }
-    const exhaustFade = state.infiniteInk ? 1.0 : clamp((effInk - 0.018) / 0.16, 0, 1);
+    const exhaustFade = state.infiniteInk ? 1.0 : clamp((effInk - 0.018) / 0.142, 0, 1);
 
-    const inkDeficit = Math.max(0, (0.50 - effInk) / 0.50);
+    const inkDeficit = Math.max(0, (0.35 - effInk) / 0.35);
     const speedDry = clamp((speed - 720) / 1200, 0, 0.82);
     // 残墨がある間の押し込みはしっかり渇きを抑え、残墨が減るか速く走らせると飛白がスッと開く
     const pressHold = state.infiniteInk
@@ -2067,7 +2067,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const effEntryMask = Math.max(entryMask, dryEntryFloor);
     const rawDry = state.infiniteInk
       ? (waterDryBias * 0.74 + speedDry * lerp(0.62, 0.14, water) + exitBoost * lerp(0.90, 0.34, water))
-      : (waterDryBias + Math.pow(inkDeficit, 0.96) * 1.32 + (effInk < 0.78 || water < 0.38 ? speedDry * 0.78 : speedDry * 0.22) + exitBoost);
+      : (waterDryBias + Math.pow(inkDeficit, 0.96) * 1.32 + (effInk < 0.55 || water < 0.38 ? speedDry * 0.78 : speedDry * 0.22) + exitBoost);
     const sheenDryScale = lerp(1.0 + matteToothT * 0.32, 1.0 - glossToothT * 0.28, glossToothT > 0 ? 1 : 0);
     const dry = clamp(rawDry * pressHold * Math.max(0.25, state.dryStrength) * dryWaterMod * effEntryMask * toothMod * sheenDryScale, 0, 1.0);
 
@@ -2116,10 +2116,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const richInk = clamp((state.inkDensity - 0.78) / 0.22, 0, 1);
     const rawTarget = pressTone * speedTone * inkTone * squeezeDarken * poolDarken * paperTone * (1.0 - dry * 0.34);
     const normalTarget = clamp(lerp(rawTarget, Math.min(0.96, rawTarget * 1.18), densityBoost * 0.55), 0.0, 0.96);
-    const richTarget = clamp(rawTarget * 1.55 + 0.14 * inkTone * (1.0 - dry * 0.75), 0.0, 0.995);
+    const richCap = lerp(0.885, 0.985, paperH);
+    const richTarget = clamp(rawTarget * 1.55 + 0.14 * inkTone * (1.0 - dry * 0.75), 0.0, richCap);
     const targetOpacity = lerp(normalTarget, richTarget, richInk) * Math.pow(exhaustFade, lerp(0.85, 0.62, richInk));
-    // 淡墨・中墨は約10回/幅の重ねで0.55〜0.80に留めて濃淡と交差を生かし、濃墨は指数を引き上げて深い漆黒へ立ち上げる
-    const overlapExp = lerp(0.115, 0.32, richInk * (1.0 - clamp((water - 0.85) / 0.65, 0, 0.45)));
+    // 淡墨・中墨は約10回/幅の重ねで0.55〜0.80に留めて濃淡と交差を生かし、濃墨は紙目に応じて深い漆黒へ立ち上げる
+    const overlapExp = lerp(0.115, lerp(0.24, 0.34, paperH), richInk * (1.0 - clamp((water - 0.85) / 0.65, 0, 0.45)));
     const isEntryDab = (distFromStart === 0 && speed === 0);
     const baseAlpha = isEntryDab
       ? clamp(targetOpacity * lerp(0.45, 0.96, clamp(press, 0, 1)), 0.0, 0.96)
@@ -2257,7 +2258,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
           const brDraw = br * 0.78;
           if (drawing) expandActiveStrokeDirtyRect(x, y, brDraw + 4);
           const prevAlpha = bCtx.globalAlpha;
-          bCtx.globalAlpha = alpha * (drawing ? 0.88 : 0.52);
+          bCtx.globalAlpha = alpha * (drawing ? 0.62 : 0.34);
           bCtx.drawImage(getSoftDotSprite(state.color, 0.55), x - brDraw, y - brDraw, brDraw * 2, brDraw * 2);
           bCtx.globalAlpha = prevAlpha;
         }
@@ -2409,7 +2410,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     // スタンプ間隔：潤筆は超密（半径×0.14）、渇筆はやや間隔を開けて毛束の粒立ちを活かす
     const avgW = (w0 + w1) * 0.5;
-    const dryEst = state.infiniteInk ? 0 : clamp((0.42 - endInk) / 0.42, 0, 1);
+    const dryEst = state.infiniteInk ? 0 : clamp((0.34 - endInk) / 0.34, 0, 1);
     const stepPx = clamp(avgW * lerp(0.15, 0.24, dryEst), 1.6, 14.0);
     const steps = Math.max(1, Math.min(32, Math.ceil(dist / stepPx)));
 
@@ -3600,7 +3601,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
             strokeCtx.globalAlpha = prevSA;
           }
           if (!state.infiniteInk) {
-            state.bellyInk = Math.max(0.02, state.bellyInk - 0.0025 * Math.min(1.5, paperAbsorb));
+            const dwellSizeScale = clamp(Math.pow(Math.max(4, state.brushSize) / 38, 1.12), 0.16, 2.2);
+            state.bellyInk = Math.max(0.02, state.bellyInk - 0.0025 * Math.min(1.5, paperAbsorb) * dwellSizeScale);
           }
           scheduleDisplay(true);
         }
