@@ -1645,11 +1645,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     state.panX = clamped.x;
     state.panY = clamped.y;
     if (el.frame) {
-      if (animate) {
-        el.frame.classList.add('zoom-anim');
-      } else {
-        el.frame.classList.remove('zoom-anim');
-      }
+      el.frame.classList.toggle('zoom-anim', !!animate);
       el.frame.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${z.toFixed(4)})`;
     }
     const zLbl = el.btnZoomReset;
