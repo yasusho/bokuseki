@@ -1,7 +1,7 @@
 // 筆ラック（既定4枠＋最大8枠カスタム・名前編集・永続化）モジュール
 import { clamp, lerp, readStorageJSON, writeStorageJSON } from './utils.js';
 import { CURVE_PRESETS } from './pressure.js';
-import { setActiveByDataAttr, bindInlineRename } from './ui-helpers.js';
+import { setActiveByDataAttr, bindInlineRename, syncSlider } from './ui-helpers.js';
 
 const RACK_STORAGE_KEY = 'bokuseki_brush_rack_v1';
 const MAX_RACK_SLOTS = 8;
@@ -114,17 +114,11 @@ export function createBrushRack({
 
     if (el.brushSize && Number.isFinite(state.brushSize)) el.brushSize.value = String(state.brushSize);
     updateBrushSizeDot();
-    if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
-    if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
-    if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
-    if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
-    if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
-    if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
-    if (el.splitSlider) el.splitSlider.value = String(Math.round(sp * 100));
-    if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(sp * 100) + '%';
-    const sheenPct = Math.round(sh * 100);
-    if (el.sheenSlider) el.sheenSlider.value = String(sheenPct);
-    if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = sheenPct + '%';
+    syncSlider(el.inkCap, el.inkCapVal, state.inkCapacity, { format: (v) => v.toFixed(1) + 'x' });
+    syncSlider(el.dryStrength, el.dryStrengthVal, state.dryStrength);
+    syncSlider(el.splatterStrength, el.splatterStrengthVal, state.splatterStrength);
+    syncSlider(el.splitSlider, el.splitStrengthVal, sp);
+    const sheenPct = syncSlider(el.sheenSlider, el.sheenStrengthVal, sh);
     if (typeof syncSheenTip === 'function') syncSheenTip(sheenPct);
 
     updateHairTipRailUI();

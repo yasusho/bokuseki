@@ -438,3 +438,16 @@ export function downloadBlob(blob, filename, revokeAfterMs = 1000) {
   const url = URL.createObjectURL(blob);
   downloadUrl(url, filename, { revokeAfterMs });
 }
+
+/**
+ * スライダー input と数値表示ラベルをまとめて同期する。
+ */
+export function syncSlider(inputEl, valEl, value, { scale = 100, min = null, max = null, format = null } = {}) {
+  const scaled = Math.round(value * scale);
+  const clamped = (min != null || max != null)
+    ? Math.max(min != null ? min : -Infinity, Math.min(max != null ? max : Infinity, scaled))
+    : scaled;
+  if (inputEl) inputEl.value = String(clamped);
+  if (valEl) valEl.textContent = format ? format(value, clamped) : `${scaled}%`;
+  return clamped;
+}

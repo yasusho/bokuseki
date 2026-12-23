@@ -15,7 +15,7 @@ import { stampRakkanSeal as _stampRakkanSeal, syncSealImgRows } from './js/seal.
 import { traceCanvasToSvgPath } from './js/svg-trace.js';
 import { createControlsBinder } from './js/controls.js';
 import { loadActiveProjectMeta, saveActiveProjectMeta, formatProjectDate, makeDefaultProjectTitle as _makeDefaultProjectTitle, downloadProjectFile as _downloadProjectFile } from './js/project-utils.js';
-import { setActiveByDataAttr, bindInlineRename } from './js/ui-helpers.js';
+import { setActiveByDataAttr, bindInlineRename, syncSlider } from './js/ui-helpers.js';
 import { initBrushUrlShare } from './js/share.js';
 import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const smoothResampleSpline = (points, stepPx = 2.0) => _smoothResampleSpline(points, stepPx, strokeStartInk, state.bellyInk);
@@ -95,7 +95,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     tiltOffsetX: 0,
     pressureCal: null,
     tiltOffsetY: 0,
-    refineOnCommit: false,
     pressureCurve: [
       { x: 0.30, y: 0.30 },
       { x: 0.68, y: 0.72 }
@@ -3847,11 +3846,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (state.tool === 'brush' && rawPoints.length) {
       pushHistory(false);
 
-      if (state.refineOnCommit && rawPoints.length >= 3) {
-        replayStrokeWithExitShaping(rawPoints);
-        stampDwellHalosForPoints(rawPoints);
-      }
-
       const layer = getActiveLayer();
       const paper = getCurrentPaper();
       const useLightBleed = isOpaqueLightColor(state.color, paper.dark);
@@ -4365,39 +4359,26 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   };
 
   const syncBrushSlidersUI = ({ includeDynamics = false, includePresetButtons = false } = {}) => {
-    const pct = (v) => Math.round(v * 100) + '%';
     if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
     if (typeof updateBrushSizeDot === 'function') updateBrushSizeDot();
-    if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
-    if (el.inkDensityVal) el.inkDensityVal.textContent = pct(state.inkDensity);
-    if (el.waterAmount) el.waterAmount.value = String(clamp(Math.round(state.waterAmount * 100), 0, 100));
-    if (el.waterAmountVal) el.waterAmountVal.textContent = pct(state.waterAmount);
-    if (el.splitSlider) el.splitSlider.value = String(Math.round(state.splitStrength * 100));
-    if (el.splitStrengthVal) el.splitStrengthVal.textContent = pct(state.splitStrength);
-    if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
-    if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = pct(state.sheenStrength);
+    syncSlider(el.inkDensity, el.inkDensityVal, state.inkDensity, { min: 20, max: 100 });
+    syncSlider(el.waterAmount, el.waterAmountVal, state.waterAmount, { min: 0, max: 100 });
+    syncSlider(el.splitSlider, el.splitStrengthVal, state.splitStrength);
+    const sheenPct = syncSlider(el.sheenSlider, el.sheenStrengthVal, state.sheenStrength);
     if (controlsApi && typeof controlsApi.syncSheenTip === 'function') {
-      controlsApi.syncSheenTip(Math.round(state.sheenStrength * 100));
+      controlsApi.syncSheenTip(sheenPct);
     }
     if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
     if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
-    if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
-    if (el.hairSoftnessVal) el.hairSoftnessVal.textContent = pct(state.hairSoftness);
-    if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
-    if (el.tipLengthVal) el.tipLengthVal.textContent = pct(state.tipLengthRatio);
-    if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
-    if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
-    if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
-    if (el.dryStrengthVal) el.dryStrengthVal.textContent = pct(state.dryStrength);
-    if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
-    if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = pct(state.splatterStrength);
+    syncSlider(el.hairSlider, el.hairSoftnessVal, state.hairSoftness);
+    syncSlider(el.tipSlider, el.tipLengthVal, state.tipLengthRatio);
+    syncSlider(el.inkCap, el.inkCapVal, state.inkCapacity, { format: (v) => v.toFixed(1) + 'x' });
+    syncSlider(el.dryStrength, el.dryStrengthVal, state.dryStrength);
+    syncSlider(el.splatterStrength, el.splatterStrengthVal, state.splatterStrength);
     if (includeDynamics) {
-      if (el.smoothLevel) el.smoothLevel.value = String(Math.round(state.smoothLevel * 100));
-      if (el.smoothLevelVal) el.smoothLevelVal.textContent = pct(state.smoothLevel);
-      if (el.tiltSens) el.tiltSens.value = String(Math.round(state.tiltSens * 100));
-      if (el.tiltSensVal) el.tiltSensVal.textContent = pct(state.tiltSens);
-      if (el.twistSens) el.twistSens.value = String(Math.round(state.twistSens * 100));
-      if (el.twistSensVal) el.twistSensVal.textContent = pct(state.twistSens);
+      syncSlider(el.smoothLevel, el.smoothLevelVal, state.smoothLevel);
+      syncSlider(el.tiltSens, el.tiltSensVal, state.tiltSens);
+      syncSlider(el.twistSens, el.twistSensVal, state.twistSens);
     }
     if (includePresetButtons) {
       setActiveByDataAttr(document.querySelectorAll('.ink-shade-btn'), 'density', state.inkDensity, 0.005);

@@ -3,7 +3,7 @@ import { clamp, lerp, hexLuminance, readStorage, writeStorage, readStorageJSON, 
 import { CURVE_PRESETS, sanitizePressureCal } from './pressure.js';
 import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from './pigment-mix.js';
 import { syncSealImgRows as _syncSealImgRows } from './seal.js';
-import { downloadBlob, downloadUrl, setActiveByDataAttr, bindButtonGroup, bindEditableSliderValues, bindTabPair, bindModalClose, bindInlineRename } from './ui-helpers.js';
+import { downloadBlob, downloadUrl, setActiveByDataAttr, bindButtonGroup, bindEditableSliderValues, bindTabPair, bindModalClose, bindInlineRename, syncSlider } from './ui-helpers.js';
 import { exportSVG, exportSeparatedSVGs } from './export-svg.js';
 import { createBrushRack } from './brush-rack.js';
 
@@ -1130,38 +1130,27 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
               }
               if (Number.isFinite(b.inkDensity)) {
                 state.inkDensity = clamp(b.inkDensity, 0.01, 1.0);
-                if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
-                if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
+                syncSlider(el.inkDensity, el.inkDensityVal, state.inkDensity, { min: 20, max: 100 });
               }
               if (Number.isFinite(b.waterAmount)) {
                 state.waterAmount = clamp(b.waterAmount, 0, 3.0);
-                if (el.waterAmount) el.waterAmount.value = String(clamp(Math.round(state.waterAmount * 100), 0, 100));
-                if (el.waterAmountVal) el.waterAmountVal.textContent = Math.round(state.waterAmount * 100) + '%';
+                syncSlider(el.waterAmount, el.waterAmountVal, state.waterAmount, { min: 0, max: 100 });
               }
               if (Number.isFinite(b.hairSoftness)) {
                 state.hairSoftness = clamp(b.hairSoftness, 0, 1);
-                if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
-                if (el.hairSoftnessVal) el.hairSoftnessVal.textContent = Math.round(state.hairSoftness * 100) + '%';
+                syncSlider(el.hairSlider, el.hairSoftnessVal, state.hairSoftness);
               }
               if (Number.isFinite(b.tipLengthRatio)) {
                 state.tipLengthRatio = clamp(b.tipLengthRatio, 0, 1);
-                if (el.tipSlider) el.tipSlider.value = String(Math.round(state.tipLengthRatio * 100));
-                if (el.tipLengthVal) el.tipLengthVal.textContent = Math.round(state.tipLengthRatio * 100) + '%';
+                syncSlider(el.tipSlider, el.tipLengthVal, state.tipLengthRatio);
               }
               if (Number.isFinite(b.splitStrength)) {
                 state.splitStrength = clamp(b.splitStrength, 0, 1);
-                const sEl = el.splitSlider;
-                const svEl = el.splitStrengthVal;
-                if (sEl) sEl.value = String(Math.round(state.splitStrength * 100));
-                if (svEl) svEl.textContent = Math.round(state.splitStrength * 100) + '%';
+                syncSlider(el.splitSlider, el.splitStrengthVal, state.splitStrength);
               }
               if (Number.isFinite(b.sheenStrength)) {
                 state.sheenStrength = clamp(b.sheenStrength, 0, 1);
-                const gEl = el.sheenSlider;
-                const gvEl = el.sheenStrengthVal;
-                const sheenPct = Math.round(state.sheenStrength * 100);
-                if (gEl) gEl.value = String(sheenPct);
-                if (gvEl) gvEl.textContent = sheenPct + '%';
+                const sheenPct = syncSlider(el.sheenSlider, el.sheenStrengthVal, state.sheenStrength);
                 if (typeof ctrl.syncSheenTip === 'function') ctrl.syncSheenTip(sheenPct);
               }
               if (typeof b.metallic === 'boolean') {
@@ -1171,28 +1160,23 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
               }
               if (Number.isFinite(b.inkCapacity)) {
                 state.inkCapacity = clamp(b.inkCapacity, 0.3, 2.5);
-                if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
-                if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
+                syncSlider(el.inkCap, el.inkCapVal, state.inkCapacity, { format: (v) => v.toFixed(1) + 'x' });
               }
               if (Number.isFinite(b.dryStrength)) {
                 state.dryStrength = clamp(b.dryStrength, 0, 1);
-                if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
-                if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
+                syncSlider(el.dryStrength, el.dryStrengthVal, state.dryStrength);
               }
               if (Number.isFinite(b.splatterStrength)) {
                 state.splatterStrength = clamp(b.splatterStrength, 0, 1);
-                if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
-                if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
+                syncSlider(el.splatterStrength, el.splatterStrengthVal, state.splatterStrength);
               }
               if (Number.isFinite(b.smoothLevel)) {
                 state.smoothLevel = clamp(b.smoothLevel, 0, 1);
-                if (el.smoothLevel) el.smoothLevel.value = String(Math.round(state.smoothLevel * 100));
-                if (el.smoothLevelVal) el.smoothLevelVal.textContent = Math.round(state.smoothLevel * 100) + '%';
+                syncSlider(el.smoothLevel, el.smoothLevelVal, state.smoothLevel);
               }
               if (Number.isFinite(b.tiltSens)) {
                 state.tiltSens = clamp(b.tiltSens, 0, 1);
-                if (el.tiltSens) el.tiltSens.value = String(Math.round(state.tiltSens * 100));
-                if (el.tiltSensVal) el.tiltSensVal.textContent = Math.round(state.tiltSens * 100) + '%';
+                syncSlider(el.tiltSens, el.tiltSensVal, state.tiltSens);
               }
               if (Number.isFinite(b.twistSens)) {
                 state.twistSens = clamp(b.twistSens, 0, 1);
