@@ -3614,6 +3614,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         const clampedAt = (firstSealPos >= 0 && insertAt > firstSealPos) ? firstSealPos : insertAt;
         state.layers.splice(clampedAt, 0, nextL);
         state.activeLayerId = nextL.id;
+        state.newLayerArmed = false;
         renderLayerList();
       };
 
@@ -3626,9 +3627,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
             topPaintLayer.name = others > 0 ? `${curBaseName} ${others + 1}` : curBaseName;
           }
           state.activeLayerId = topPaintLayer.id;
+          state.newLayerArmed = false;
           renderLayerList();
         } else if (topPaintLayer && !topPaintLayer.isSeal && topPaintLayer.paletteIdx === curIdx) {
           state.activeLayerId = topPaintLayer.id;
+          state.newLayerArmed = false;
+          renderLayerList();
         } else {
           createAndInsertPlate(topPaintIdx + 1);
         }
