@@ -30,7 +30,7 @@
       newLayerBadge: '新規',
       backToNewPlate: '新規へ', customPlateColorEdit: 'このレイヤーを自由色に変更',
       plateInspectorHint: 'レイヤーを選ぶと色・不透明度・合成を変更できます',
-      splitTip: '筆割れ', sheenTip: '光沢（松煙墨〜油煙墨）',
+      splitTip: '筆割れ', sheenTip: '光沢（左：マット／右：ツヤ）',
       infInkTip: '墨切れなし', resetPalTip: 'パレットを初期色に戻す',
       tabLayers: 'レイヤー', tabSettings: '設定',
       btnAddLayer: '+ 追加', btnMergeLayer: '結合', btnDelLayer: '削除',
@@ -722,6 +722,7 @@
     setSelTip('#tipPopover [data-tiplen="long"]', 'tip_long');
     setSelTip('#splitSlider', 'splitTip');
     setSelTip('#sheenSlider', 'sheenTip');
+    setSelTip('.ink-finish-lbl', 'sheenTip');
     setTip('lblMetallicToggle', 'metallicTip');
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const k = el.getAttribute('data-i18n');
