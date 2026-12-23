@@ -19,6 +19,8 @@ function createWetDiffusionEngine(deps) {
   const activeWetJobs = [];
   const _mixRgbTmp = [0, 0, 0];
   let wetRafId = null;
+  let wetTmpC = null;
+  let wetTmpCtx = null;
 
   function stopAllWetDiffusion() {
     activeWetJobs.length = 0;
@@ -98,16 +100,16 @@ function createWetDiffusionEngine(deps) {
     }
     const n = gw * gh;
 
-    if (!window._wetTmpC) {
-      window._wetTmpC = document.createElement('canvas');
-      window._wetTmpCtx = window._wetTmpC.getContext('2d', { willReadFrequently: true });
+    if (!wetTmpC) {
+      wetTmpC = document.createElement('canvas');
+      wetTmpCtx = wetTmpC.getContext('2d', { willReadFrequently: true });
     }
-    const tmpC = window._wetTmpC;
+    const tmpC = wetTmpC;
     if (tmpC.width !== gw || tmpC.height !== gh) {
       tmpC.width = gw;
       tmpC.height = gh;
     }
-    const tmpCtx = window._wetTmpCtx;
+    const tmpCtx = wetTmpCtx;
     tmpCtx.clearRect(0, 0, gw, gh);
     tmpCtx.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in tmpCtx) tmpCtx.imageSmoothingQuality = 'low';
@@ -271,6 +273,10 @@ function createWetDiffusionEngine(deps) {
     let anyDrawn = false;
     for (let j = activeWetJobs.length - 1; j >= 0; j--) {
       const job = activeWetJobs[j];
+      if (!job || !job.layer || !job.layer.ctx || job.layer.hasInk === false) {
+        activeWetJobs.splice(j, 1);
+        continue;
+      }
       const { gw, gh, capLocal, core, rendered, outImg, bgPix } = job;
       let { W, I, W2, I2 } = job;
 

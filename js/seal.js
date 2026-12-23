@@ -1,5 +1,6 @@
 // 落款スタンプ描画モジュール
 import { clamp, lerp } from './utils.js';
+import { syncElementsDisplay } from './ui-helpers.js';
 
   function stampRakkanSeal(layer, cx, cy, state, samplePaperHeight) {
     if (!layer) return;
@@ -248,10 +249,10 @@ import { clamp, lerp } from './utils.js';
         }
 
         const shade = lerp(1.07, 0.86, clamp(nLow * 0.55 + rimBoost * 2.4, 0, 1));
-        d[idx] = Math.min(255, Math.max(0, Math.round(d[idx] * shade)));
-        d[idx + 1] = Math.min(255, Math.max(0, Math.round(d[idx + 1] * (shade * 0.96))));
-        d[idx + 2] = Math.min(255, Math.max(0, Math.round(d[idx + 2] * (shade * 0.94))));
-        d[idx + 3] = Math.min(255, Math.max(0, Math.round(a0 * alphaMul)));
+        d[idx] = clamp(Math.round(d[idx] * shade), 0, 255);
+        d[idx + 1] = clamp(Math.round(d[idx + 1] * (shade * 0.96)), 0, 255);
+        d[idx + 2] = clamp(Math.round(d[idx + 2] * (shade * 0.94)), 0, 255);
+        d[idx + 3] = clamp(Math.round(a0 * alphaMul), 0, 255);
       }
     }
     ox.putImageData(img, 0, 0);
@@ -275,4 +276,9 @@ import { clamp, lerp } from './utils.js';
     layer.ctx.restore();
   }
 
-export { stampRakkanSeal };
+function syncSealImgRows(hasImg, clearBtn) {
+  syncElementsDisplay(['sealTextRow', 'sealShapeRow', 'sealStyleRow'], !hasImg);
+  if (clearBtn) clearBtn.style.display = hasImg ? '' : 'none';
+}
+
+export { stampRakkanSeal, syncSealImgRows };

@@ -1,11 +1,43 @@
-// bokuseki Service Worker (Network-First + 安全な手動更新)
-const CACHE_NAME = 'bokuseki-cache';
+// bokuseki Service Worker (Network-First + コア事前キャッシュ + 安全な手動更新)
+const CACHE_NAME = 'bokuseki-cache-v3';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './style.css',
+  './app.js',
+  './i18n.js',
+  './manifest.webmanifest',
+  './js/brush-rack.js',
+  './js/brush-tip.js',
+  './js/controls.js',
+  './js/diffusion.js',
+  './js/export-svg.js',
+  './js/paper.js',
+  './js/pigment-mix.js',
+  './js/pressure.js',
+  './js/project-utils.js',
+  './js/seal.js',
+  './js/share.js',
+  './js/spline.js',
+  './js/storage.js',
+  './js/svg-trace.js',
+  './js/ui-helpers.js',
+  './js/utils.js',
+];
 
 self.addEventListener('install', (event) => {
-  // 既に旧コントローラーが動いている間は待機し、アプリ側の再読み込みボタンで切り替える
-  if (!self.registration.active) {
-    event.waitUntil(self.skipWaiting());
-  }
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(
+        CORE_ASSETS.map((url) => cache.add(url).catch(() => {}))
+      ))
+      .then(() => {
+        // 既に旧コントローラーが動いている間は待機し、アプリ側の再読み込みボタンで切り替える
+        if (!self.registration.active) {
+          return self.skipWaiting();
+        }
+      })
+  );
 });
 
 self.addEventListener('activate', (event) => {

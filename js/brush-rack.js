@@ -1,0 +1,265 @@
+// 筆ラック（既定4枠＋最大8枠カスタム・名前編集・永続化）モジュール
+import { clamp, lerp, readStorageJSON, writeStorageJSON } from './utils.js';
+import { CURVE_PRESETS } from './pressure.js';
+import { setActiveByDataAttr, bindInlineRename } from './ui-helpers.js';
+
+const RACK_STORAGE_KEY = 'bokuseki_brush_rack_v1';
+const MAX_RACK_SLOTS = 8;
+let customSlotSeq = 0;
+
+const HAIR_CURVE_MAP = { langhao: 0, jianhao: 0.5, yanghao: 1 };
+const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
+
+export const DEFAULT_RACK_SLOTS = [
+  { id: 'chufude', label: '条幅', isDefault: true, size: 38, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
+  { id: 'kofude',  label: '小楷', isDefault: true, size: 10, density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
+  { id: 'kana',    label: '仮名', isDefault: true, size: 22, density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 0.72, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
+  { id: 'tenrei',  label: '篆隷', isDefault: true, size: 84, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 },
+];
+
+export function createBrushRack({
+  bus,
+  state,
+  el,
+  t,
+  showToast,
+  updateBrushSizeDot,
+  updateHairTipRailUI,
+  drawPressureCurve,
+  syncSheenTip,
+}) {
+  const cloneDefaultRack = () => DEFAULT_RACK_SLOTS.map((s) => ({ ...s }));
+  const loadRackSlots = () => {
+    const parsed = readStorageJSON(RACK_STORAGE_KEY, null);
+    if (parsed && Array.isArray(parsed.slots) && parsed.slots.length > 0) {
+      const defaults = cloneDefaultRack();
+      const slots = parsed.slots
+        .slice(0, MAX_RACK_SLOTS)
+        .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
+        .map((s, i) => {
+          const base = defaults[Math.min(i, 3)];
+          return {
+            ...base,
+            ...s,
+            id: s.id || `slot_${Date.now()}_${i}`,
+            label: String(s.label || `筆 ${i + 1}`).slice(0, 12),
+          };
+        });
+      if (slots.length > 0) {
+        return {
+          slots,
+          activeId: parsed.activeId || slots[0].id,
+        };
+      }
+    }
+    return { slots: cloneDefaultRack(), activeId: 'chufude' };
+  };
+
+  let rackData = loadRackSlots();
+  let rackSlots = rackData.slots;
+  let activeRackId = rackSlots.some((s) => s.id === rackData.activeId) ? rackData.activeId : rackSlots[0].id;
+  let isApplyingRack = false;
+  let rackSaveTimer = null;
+
+  const saveRackSlots = () => writeStorageJSON(RACK_STORAGE_KEY, { slots: rackSlots, activeId: activeRackId });
+
+  const captureIntoActiveRack = () => {
+    if (isApplyingRack) return;
+    const cur = rackSlots.find((s) => s.id === activeRackId);
+    if (!cur) return;
+    cur.size = state.brushSize;
+    cur.hair = state.hairSoftness;
+    cur.tip = state.tipLengthRatio;
+    cur.split = state.splitStrength;
+    cur.sheen = state.sheenStrength;
+    cur.inkCap = state.inkCapacity;
+    cur.dry = state.dryStrength;
+    cur.splatter = state.splatterStrength;
+    cur.dunbi = state.dunbiStrength;
+    clearTimeout(rackSaveTimer);
+    rackSaveTimer = setTimeout(saveRackSlots, 180);
+  };
+  bus.on('brush:changed', captureIntoActiveRack);
+
+  const applyBrushRackPreset = (rackId, notify = false) => {
+    const p = rackSlots.find((s) => s.id === rackId);
+    if (!p) return;
+    isApplyingRack = true;
+    activeRackId = p.id;
+    const hs = Number.isFinite(p.hair) ? clamp(p.hair, 0, 1) : 0.5;
+    const tl = Number.isFinite(p.tip) ? clamp(p.tip, 0, 1) : 0.5;
+    const sp = Number.isFinite(p.split) ? clamp(p.split, 0, 1) : 0.45;
+    const sh = Number.isFinite(p.sheen) ? clamp(p.sheen, 0, 1) : 0.5;
+    if (Number.isFinite(p.size)) state.brushSize = p.size;
+    state.hairSoftness = hs;
+    state.tipLengthRatio = tl;
+    state.splitStrength = sp;
+    state.sheenStrength = sh;
+    if (Number.isFinite(p.inkCap)) state.inkCapacity = p.inkCap;
+    if (Number.isFinite(p.dry)) state.dryStrength = p.dry;
+    if (Number.isFinite(p.splatter)) state.splatterStrength = p.splatter;
+    if (Number.isFinite(p.dunbi)) state.dunbiStrength = p.dunbi;
+    // 毛質に連動して表現カーブを更新（入力段の state.pressureCal と墨濃さ・水量は保持）
+    const a = hs <= 0.5 ? CURVE_PRESETS.langhao : CURVE_PRESETS.jianhao;
+    const b = hs <= 0.5 ? CURVE_PRESETS.jianhao : CURVE_PRESETS.yanghao;
+    const k = hs <= 0.5 ? hs * 2 : (hs - 0.5) * 2;
+    state.pressureCurve = [
+      { x: lerp(a[0].x, b[0].x, k), y: lerp(a[0].y, b[0].y, k) },
+      { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) },
+    ];
+    state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
+    state.tipLength = tl < 0.34 ? 'short' : tl < 0.67 ? 'medium' : 'long';
+    setActiveByDataAttr(document.querySelectorAll('[data-curve]'), 'curve', hs, 0.081, { valueMap: HAIR_CURVE_MAP });
+    setActiveByDataAttr(document.querySelectorAll('.tip-len-btn'), 'tiplen', tl, 0.081, { valueMap: TIP_LEN_MAP });
+
+    if (el.brushSize && Number.isFinite(state.brushSize)) el.brushSize.value = String(state.brushSize);
+    updateBrushSizeDot();
+    if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
+    if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
+    if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
+    if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
+    if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
+    if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
+    if (el.splitSlider) el.splitSlider.value = String(Math.round(sp * 100));
+    if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(sp * 100) + '%';
+    const sheenPct = Math.round(sh * 100);
+    if (el.sheenSlider) el.sheenSlider.value = String(sheenPct);
+    if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = sheenPct + '%';
+    if (typeof syncSheenTip === 'function') syncSheenTip(sheenPct);
+
+    updateHairTipRailUI();
+    drawPressureCurve();
+    renderBrushRack();
+    saveRackSlots();
+    isApplyingRack = false;
+    bus.emit('brush:changed');
+    if (notify) {
+      showToast(t('toastSwitchedBrush', { label: p.label }));
+    }
+  };
+
+  const renderBrushRack = () => {
+    const grid = el.brushRackGrid;
+    if (!grid) return;
+    grid.innerHTML = '';
+    rackSlots.forEach((slot, idx) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'brush-rack-slot';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'brush-rack-btn' + (slot.id === activeRackId ? ' active' : '');
+      btn.dataset.rack = slot.id;
+      btn.textContent = slot.label;
+      const keyHint = idx < 4 ? `（${idx + 1}）` : '';
+      const sizePx = Number.isFinite(slot.size) ? Math.round(slot.size) : Math.round(state.brushSize);
+      btn.title = `${slot.label}${keyHint} — ${sizePx}px（ダブルクリックで名前変更）`;
+      btn.onclick = () => {
+        if (slot.id === activeRackId) return;
+        applyBrushRackPreset(slot.id, true);
+      };
+      btn.ondblclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        bindInlineRename({
+          container: wrap,
+          initialValue: slot.label,
+          className: 'brush-rack-rename-input',
+          maxLength: 12,
+          onCommit: (next) => {
+            if (next) {
+              slot.label = next;
+              saveRackSlots();
+            }
+          },
+          onDone: () => renderBrushRack(),
+        });
+      };
+      wrap.appendChild(btn);
+      if (!slot.isDefault && rackSlots.length > 1) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'brush-rack-del';
+        del.textContent = '×';
+        del.title = 'この枠を削除';
+        del.onclick = (e) => {
+          e.stopPropagation();
+          const wasActive = slot.id === activeRackId;
+          rackSlots = rackSlots.filter((s) => s.id !== slot.id);
+          if (wasActive) {
+            applyBrushRackPreset(rackSlots[0].id, false);
+          } else {
+            saveRackSlots();
+            renderBrushRack();
+          }
+        };
+        wrap.appendChild(del);
+      }
+      grid.appendChild(wrap);
+    });
+    // 左レールの筆ボタン下部にも現在の枠位置をミニマルに表示（文字なし・アイコン迷子なし）
+    const pipsEl = document.getElementById('brushSlotPips');
+    if (pipsEl) {
+      pipsEl.innerHTML = '';
+      pipsEl.classList.toggle('is-dense', rackSlots.length > 5);
+      rackSlots.forEach((slot) => {
+        const pip = document.createElement('span');
+        pip.className = 'brush-slot-pip' + (slot.id === activeRackId ? ' active' : '');
+        pipsEl.appendChild(pip);
+      });
+    }
+    const activeIdx = rackSlots.findIndex((s) => s.id === activeRackId);
+    if (el.btnHairTip && activeIdx >= 0) {
+      const s = rackSlots[activeIdx];
+      const keyHint = activeIdx < 4 ? ` (${activeIdx + 1})` : '';
+      el.btnHairTip.title = `${s.label}${keyHint} — 筆プリセット・毛質・穂長`;
+    }
+  };
+
+  if (el.btnBrushRackAdd) {
+    el.btnBrushRackAdd.onclick = () => {
+      if (rackSlots.length >= MAX_RACK_SLOTS) {
+        showToast(`筆枠は最大${MAX_RACK_SLOTS}枠までです`);
+        return;
+      }
+      const nextNum = rackSlots.length + 1;
+      const newSlot = {
+        id: `custom_${Date.now()}_${++customSlotSeq}`,
+        label: `筆 ${nextNum}`,
+        isDefault: false,
+        size: state.brushSize,
+        density: state.inkDensity,
+        water: state.waterAmount,
+        hair: state.hairSoftness,
+        tip: state.tipLengthRatio,
+        split: state.splitStrength,
+        sheen: state.sheenStrength,
+        inkCap: state.inkCapacity,
+        dry: state.dryStrength,
+        splatter: state.splatterStrength,
+        dunbi: state.dunbiStrength,
+      };
+      rackSlots.push(newSlot);
+      activeRackId = newSlot.id;
+      saveRackSlots();
+      renderBrushRack();
+      showToast(`「${newSlot.label}」を追加しました`);
+    };
+  }
+  if (el.btnBrushRackReset) {
+    el.btnBrushRackReset.onclick = () => {
+      rackSlots = cloneDefaultRack();
+      applyBrushRackPreset('chufude', false);
+      showToast('筆枠を既定の4枠に戻しました');
+    };
+  }
+  if (!location.hash || !location.hash.startsWith('#brush=')) {
+    applyBrushRackPreset(activeRackId, false);
+  } else {
+    renderBrushRack();
+  }
+
+  return {
+    applyBrushRackPreset,
+    renderBrushRack,
+  };
+}

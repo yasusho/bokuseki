@@ -1,5 +1,7 @@
 // bokuseki 多言語辞書
 // 対応言語: ja / en / zh-Hant / zh-Hans
+import { writeStorage } from './js/utils.js';
+
   const I18N = {
     ja: {
       docTitle: 'bokuseki',
@@ -11,7 +13,7 @@
       eraser: '吸い取り紙 (E)', seal: '落款 (S)',
       color: '墨色・顔彩', inkstone: '墨つぎ (R)',
       brushSize: '筆の太さ', inkShade: '墨・水量',
-      waterJar: 'にじみ・水量', hairTip: '筆・毛質・穂長 (1-4)',
+      hairTip: '筆・毛質・穂長 (1-4)',
       rack_chufude: '条幅', rack_kofude: '小楷', rack_kana: '仮名', rack_tenrei: '篆隷',
       rackTip_chufude: '条幅 (1) — 兼毫・中鋒・38px',
       rackTip_kofude: '小楷 (2) — 狼毫・短鋒・10px',
@@ -20,14 +22,12 @@
       hair_langhao: '狼毫・硬', hair_jianhao: '兼毫・中', hair_yanghao: '羊毫・柔',
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
-      tipLbl_short: '短鋒', tipLbl_medium: '中鋒', tipLbl_long: '長鋒',
       lblHairStiff: '穂先の硬さ', lblTipLen: '穂先の長さ', lblSplitEase: '毛先の割れやすさ',
       fineSummary: '筆の微調整', rackAddTip: '今の設定で筆枠を追加（最大8枠）', rackResetTip: '既定4枠に戻す', rackShareTip: 'この筆設定だけの共有リンクをコピー',
       metallicToggleText: '箔', metallicTip: '箔',
       lblSheenText: '光沢', lblCustomColorEdit: 'パレット色を編集', ttlPlatesSection: 'レイヤー',
       newPlateTitle: '新しいレイヤー', newPlateTip: 'パレットの色を選んで新しいレイヤーに描きます',
       railAddColorTip: '{name}（新しいレイヤーを追加）',
-      newPlateNextColor: '{name}で描く', newPlateChooseColor: '色を選んで追加',
       newPlateModePill: '新しいレイヤーに描画', editingPlateModePill: '「{name}」に描画・変更',
       newLayerBadge: '追加',
       backToNewPlate: '追加へ', customPlateColorEdit: 'このレイヤーを自由色に変更',
@@ -38,10 +38,10 @@
       btnAddLayer: '+ 追加', btnMergeLayer: '結合', btnDelLayer: '削除',
       lblLayerOp: '不透明度', lblLayerBlend: '合成',
       optBlendNormal: '通常', optBlendMultiply: '乗算', optBlendDarken: '比較(暗)', optBlendBurn: '焼き込み', optBlendScreen: 'スクリーン', optBlendOverlay: 'オーバーレイ',
-      lblDiagType: '種別 / 筆圧', lblDiagTilt: '傾き / 補正',
+      lblDiagTilt: '傾き / 補正',
       ttlBrushFine: '入力・補正', ttlTiltCal: 'ペン垂直補正', ttlPaperUnderlay: '用紙・下絵',
       lblLanguage: '言語', lblPresetJson: '環境設定JSON',
-      btnExportPreset: 'JSON保存', btnImportPreset: 'JSON読込', btnCopyShareUrl: '共有URLをコピー', hwPressure: '筆圧', hwPseudo: '擬似筆圧', hwTilt: '傾き', hwCalBtn: '補正', hwCalBtnDone: '補正済', pseudoCurveNote: '擬似筆圧中', curveHint: 'タップで点追加・ドラッグ調整・ダブルタップで削除', calModalTitle: 'ペン補正', calTabPressure: '筆圧', calTabTilt: '傾き', btnCalRetry: 'やり直し', btnCalClear: '解除', btnCalApply: '適用', calTiltPrompt: 'ペンを垂直に立てて記録', calStepLight: '1/3 軽く引く', calStepMid: '2/3 普通に引く', calStepHeavy: '3/3 強く引く', calStepDone: '試し書きして確認', toastShareCopied: '共有URLをコピーしました', toastShareLoaded: '共有URLの設定を読み込みました',
+      btnExportPreset: 'JSON保存', btnImportPreset: 'JSON読込', hwPressure: '筆圧', hwPseudo: '擬似筆圧', hwTilt: '傾き', hwCalBtn: '補正', hwCalBtnDone: '補正済', pseudoCurveNote: '擬似筆圧中', curveHint: 'タップで点追加・ドラッグ調整・ダブルタップで削除', calModalTitle: 'ペン補正', calTabPressure: '筆圧', calTabTilt: '傾き', btnCalRetry: 'やり直し', btnCalClear: '解除', btnCalApply: '適用', calTiltPrompt: 'ペンを垂直に立てて記録', calStepLight: '1/3 軽く引く', calStepMid: '2/3 普通に引く', calStepHeavy: '3/3 強く引く', calStepDone: '試し書きして確認', 
       btnCalTilt: '現在位置を垂直に (C)', btnResetTilt: 'リセット',
       btnResetPaperBg: 'リセット', btnApplySheetSize: '適用',
       btnLoadPaperTex: '読込', btnClearPaperTex: '解除',
@@ -72,8 +72,6 @@
       toastSwitchedBrush: '{label}に切り替えました',
       toastSvgSaved: 'SVGを保存しました（{count}画）',
       toastSplitSvgSaved: '分版SVGを保存しました（{count}版）',
-      toastCustomBrushSaved: 'マイ筆を保存しました',
-      toastCustomBrushLoaded: 'マイ筆を呼び出しました',
       btnNewDocConfirm: 'もう一度押して確定',
       toastNewDocDone: '白紙から新しく始めました',
       inkInfiniteVal: '常潤 ∞',
@@ -105,7 +103,6 @@
       projectBadgeActive: '編集中',
       projectOpen: '開く',
       projectPreview: '拡大',
-      projectPreviewTip: '簡易プレビュー',
       projectDuplicate: '複製',
       projectDelete: '削除',
       projectDeleteConfirmShort: '確認',
@@ -130,10 +127,6 @@
       envSlotsTitle: '設定スロット',
       btnAddEnvSlot: '＋ 追加',
       presetJsonHead: '環境設定JSON',
-      layerColorPopTitle: 'このレイヤーの色',
-      layerColorCustom: '自由色',
-      layerColorChangeTip: 'このレイヤーの色を変更',
-      sealColorChangeTip: '落款の色を変更',
       sealGlyph: '印',
       brushRackHint: 'ダブルクリックで名前変更',
       updateToastMsg: '新しい版があります',
@@ -149,7 +142,7 @@
       eraser: 'Blotter (E)', seal: 'Stamp (S)',
       color: 'Ink Color (Right-click to edit)', inkstone: 'Refill Ink (R)',
       brushSize: 'Brush Size (6–160, scroll wheel)', inkShade: 'Ink & Water (Wheel: Ink / Shift: Water)',
-      waterJar: 'Water / Bleed', hairTip: 'Brush Presets / Hair / Tip (1-4)',
+      hairTip: 'Brush Presets / Hair / Tip (1-4)',
       rack_chufude: 'Standard', rack_kofude: 'Fine', rack_kana: 'Slender', rack_tenrei: 'Broad',
       rackTip_chufude: 'Standard (1) — Balanced / Medium / 38px',
       rackTip_kofude: 'Fine (2) — Firm / Short / 10px',
@@ -158,14 +151,12 @@
       hair_langhao: 'Firm', hair_jianhao: 'Balanced', hair_yanghao: 'Soft',
       hairLbl_langhao: 'Firm', hairLbl_jianhao: 'Balanced', hairLbl_yanghao: 'Soft',
       tip_short: 'Short Tip', tip_medium: 'Medium Tip', tip_long: 'Long Tip',
-      tipLbl_short: 'Short', tipLbl_medium: 'Medium', tipLbl_long: 'Long',
       lblHairStiff: 'Tip Stiffness', lblTipLen: 'Tip Length', lblSplitEase: 'Bristle Split',
       fineSummary: 'Brush fine-tuning', rackAddTip: 'Add a brush slot from current settings (max 8)', rackResetTip: 'Reset to the 4 default slots', rackShareTip: 'Copy a share link for this brush only',
       metallicToggleText: 'Foil', metallicTip: 'Foil (Metallic sheen)',
       lblSheenText: 'Gloss', lblCustomColorEdit: 'Edit palette color', ttlPlatesSection: 'Layers',
       newPlateTitle: 'New layer', newPlateTip: 'Pick a palette color to draw on a new layer',
       railAddColorTip: '{name} (add new layer)',
-      newPlateNextColor: 'Draw in {name}', newPlateChooseColor: 'Pick a color',
       newPlateModePill: 'Draw on new layer', editingPlateModePill: 'Draw & edit "{name}"',
       newLayerBadge: 'Add',
       backToNewPlate: 'Add', customPlateColorEdit: 'Custom layer color',
@@ -176,10 +167,10 @@
       btnAddLayer: '+ Add', btnMergeLayer: 'Merge', btnDelLayer: 'Delete',
       lblLayerOp: 'Opacity', lblLayerBlend: 'Blend',
       optBlendNormal: 'Normal', optBlendMultiply: 'Multiply', optBlendDarken: 'Darken', optBlendBurn: 'Color Burn', optBlendScreen: 'Screen', optBlendOverlay: 'Overlay',
-      lblDiagType: 'Input / Press.', lblDiagTilt: 'Tilt / Cal.',
+      lblDiagTilt: 'Tilt / Cal.',
       ttlBrushFine: 'Input & Smoothing (Global)', ttlTiltCal: 'Tilt Calibration', ttlPaperUnderlay: 'Paper & Underlay',
       lblLanguage: 'Language', lblPresetJson: 'Preset (JSON)',
-      btnExportPreset: 'Save JSON', btnImportPreset: 'Load JSON', btnCopyShareUrl: 'Copy Share URL', hwPressure: 'Pressure', hwPseudo: 'Simulated', hwTilt: 'Tilt', hwCalBtn: 'Calibrate', hwCalBtnDone: 'Calibrated', pseudoCurveNote: 'Simulated', curveHint: 'Tap to add · Drag to move · Double-tap to delete', calModalTitle: 'Pen Calibration', calTabPressure: 'Pressure', calTabTilt: 'Tilt', btnCalRetry: 'Retry', btnCalClear: 'Clear', btnCalApply: 'Apply', calTiltPrompt: 'Hold pen upright and record', calStepLight: '1/3 Draw lightly', calStepMid: '2/3 Draw normally', calStepHeavy: '3/3 Draw firmly', calStepDone: 'Test stroke & confirm', toastShareCopied: 'Share URL copied', toastShareLoaded: 'Loaded settings from URL',
+      btnExportPreset: 'Save JSON', btnImportPreset: 'Load JSON', hwPressure: 'Pressure', hwPseudo: 'Simulated', hwTilt: 'Tilt', hwCalBtn: 'Calibrate', hwCalBtnDone: 'Calibrated', pseudoCurveNote: 'Simulated', curveHint: 'Tap to add · Drag to move · Double-tap to delete', calModalTitle: 'Pen Calibration', calTabPressure: 'Pressure', calTabTilt: 'Tilt', btnCalRetry: 'Retry', btnCalClear: 'Clear', btnCalApply: 'Apply', calTiltPrompt: 'Hold pen upright and record', calStepLight: '1/3 Draw lightly', calStepMid: '2/3 Draw normally', calStepHeavy: '3/3 Draw firmly', calStepDone: 'Test stroke & confirm', 
       btnCalTilt: 'Set Upright (C)', btnResetTilt: 'Reset',
       btnResetPaperBg: 'Reset', btnApplySheetSize: 'Apply',
       btnLoadPaperTex: 'Load', btnClearPaperTex: 'Clear',
@@ -210,8 +201,6 @@
       toastSwitchedBrush: 'Switched to {label}',
       toastSvgSaved: 'SVG saved ({count} strokes)',
       toastSplitSvgSaved: 'Layer SVGs saved ({count} layers)',
-      toastCustomBrushSaved: 'Custom brush saved',
-      toastCustomBrushLoaded: 'Custom brush loaded',
       btnNewDocConfirm: 'Click again to reset',
       toastNewDocDone: 'Started a new blank canvas',
       inkInfiniteVal: 'Inf ∞',
@@ -243,7 +232,6 @@
       projectBadgeActive: 'Active',
       projectOpen: 'Open',
       projectPreview: 'Preview',
-      projectPreviewTip: 'Preview',
       projectDuplicate: 'Copy',
       projectDelete: 'Delete',
       projectDeleteConfirmShort: 'Confirm',
@@ -268,10 +256,6 @@
       envSlotsTitle: 'Slots',
       btnAddEnvSlot: '+ Add',
       presetJsonHead: 'JSON',
-      layerColorPopTitle: 'Layer Color',
-      layerColorCustom: 'Custom',
-      layerColorChangeTip: 'Change this layer color',
-      sealColorChangeTip: 'Change stamp color',
       sealGlyph: '印',
       brushRackHint: 'Double-click to rename',
       updateToastMsg: 'Update available',
@@ -287,7 +271,7 @@
       eraser: '吸水紙 (E)', seal: '落款 (S)',
       color: '墨色・顏彩', inkstone: '蘸墨 (R)',
       brushSize: '筆觸粗細', inkShade: '墨色・水量',
-      waterJar: '水量・暈染', hairTip: '毛筆・毛質・鋒長 (1-4)',
+      hairTip: '毛筆・毛質・鋒長 (1-4)',
       rack_chufude: '條幅', rack_kofude: '小楷', rack_kana: '假名', rack_tenrei: '篆隸',
       rackTip_chufude: '條幅 (1) — 兼毫・中鋒・38px',
       rackTip_kofude: '小楷 (2) — 狼毫・短鋒・10px',
@@ -296,14 +280,12 @@
       hair_langhao: '狼毫・硬', hair_jianhao: '兼毫・中', hair_yanghao: '羊毫・柔',
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
-      tipLbl_short: '短鋒', tipLbl_medium: '中鋒', tipLbl_long: '長鋒',
       lblHairStiff: '筆鋒硬度', lblTipLen: '筆鋒長度', lblSplitEase: '分叉程度',
       fineSummary: '筆的微調', rackAddTip: '以目前設定新增筆槽（最多8個）', rackResetTip: '還原為預設4個筆槽', rackShareTip: '複製此筆設定的分享連結',
       metallicToggleText: '箔', metallicTip: '箔',
       lblSheenText: '光澤', lblCustomColorEdit: '編輯調色盤顏色', ttlPlatesSection: '圖層',
       newPlateTitle: '新增圖層', newPlateTip: '選擇調色盤顏色以繪製新圖層',
       railAddColorTip: '{name}（新增圖層）',
-      newPlateNextColor: '以{name}繪製', newPlateChooseColor: '選擇顏色新增',
       newPlateModePill: '繪製至新圖層', editingPlateModePill: '繪製・變更「{name}」',
       newLayerBadge: '新增',
       backToNewPlate: '新增', customPlateColorEdit: '自訂此圖層顏色',
@@ -314,10 +296,10 @@
       btnAddLayer: '+ 新增', btnMergeLayer: '合併', btnDelLayer: '刪除',
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
       optBlendNormal: '正常', optBlendMultiply: '色彩增值', optBlendDarken: '變暗', optBlendBurn: '加深顏色', optBlendScreen: '濾色', optBlendOverlay: '覆蓋',
-      lblDiagType: '輸入 / 筆壓', lblDiagTilt: '傾斜 / 校準',
+      lblDiagTilt: '傾斜 / 校準',
       ttlBrushFine: '輸入與修正', ttlTiltCal: '筆身垂直校準', ttlPaperUnderlay: '紙張與底圖',
       lblLanguage: '語言', lblPresetJson: '環境設定 JSON',
-      btnExportPreset: '儲存 JSON', btnImportPreset: '匯入 JSON', btnCopyShareUrl: '複製分享連結', hwPressure: '壓感', hwPseudo: '模擬壓感', hwTilt: '傾斜', hwCalBtn: '校準', hwCalBtnDone: '已校準', pseudoCurveNote: '模擬壓感中', curveHint: '點擊新增 · 拖曳調整 · 雙擊刪除', calModalTitle: '筆壓校準', calTabPressure: '壓感', calTabTilt: '傾斜', btnCalRetry: '重來', btnCalClear: '清除', btnCalApply: '套用', calTiltPrompt: '將觸控筆直立並記錄', calStepLight: '1/3 輕畫一筆', calStepMid: '2/3 正常畫一筆', calStepHeavy: '3/3 重壓一筆', calStepDone: '試寫確認', toastShareCopied: '已複製分享連結', toastShareLoaded: '已載入連結設定',
+      btnExportPreset: '儲存 JSON', btnImportPreset: '匯入 JSON', hwPressure: '壓感', hwPseudo: '模擬壓感', hwTilt: '傾斜', hwCalBtn: '校準', hwCalBtnDone: '已校準', pseudoCurveNote: '模擬壓感中', curveHint: '點擊新增 · 拖曳調整 · 雙擊刪除', calModalTitle: '筆壓校準', calTabPressure: '壓感', calTabTilt: '傾斜', btnCalRetry: '重來', btnCalClear: '清除', btnCalApply: '套用', calTiltPrompt: '將觸控筆直立並記錄', calStepLight: '1/3 輕畫一筆', calStepMid: '2/3 正常畫一筆', calStepHeavy: '3/3 重壓一筆', calStepDone: '試寫確認', 
       btnCalTilt: '設為垂直 (C)', btnResetTilt: '重設',
       btnResetPaperBg: '重設', btnApplySheetSize: '套用',
       btnLoadPaperTex: '載入', btnClearPaperTex: '清除',
@@ -348,8 +330,6 @@
       toastSwitchedBrush: '已切換至{label}',
       toastSvgSaved: '已儲存 SVG（{count} 筆）',
       toastSplitSvgSaved: '已儲存分版 SVG（{count} 版）',
-      toastCustomBrushSaved: '已儲存自訂毛筆',
-      toastCustomBrushLoaded: '已載入自訂毛筆',
       btnNewDocConfirm: '再次點擊確認重設',
       toastNewDocDone: '已重設為空白畫布',
       inkInfiniteVal: '常潤 ∞',
@@ -381,7 +361,6 @@
       projectBadgeActive: '編輯中',
       projectOpen: '開啟',
       projectPreview: '放大',
-      projectPreviewTip: '快速預覽',
       projectDuplicate: '複製',
       projectDelete: '刪除',
       projectDeleteConfirmShort: '確認',
@@ -406,10 +385,6 @@
       envSlotsTitle: '常用設定',
       btnAddEnvSlot: '＋ 新增',
       presetJsonHead: '環境設定 JSON',
-      layerColorPopTitle: '此圖層顏色',
-      layerColorCustom: '自訂色',
-      layerColorChangeTip: '更改此圖層顏色',
-      sealColorChangeTip: '更改落款顏色',
       sealGlyph: '印',
       brushRackHint: '雙擊重新命名',
       updateToastMsg: '有新版本可用',
@@ -425,7 +400,7 @@
       eraser: '吸水纸 (E)', seal: '落款 (S)',
       color: '墨色・颜彩', inkstone: '蘸墨 (R)',
       brushSize: '笔触粗细', inkShade: '墨色・水量',
-      waterJar: '水量・晕染', hairTip: '毛笔・毛质・锋长 (1-4)',
+      hairTip: '毛笔・毛质・锋长 (1-4)',
       rack_chufude: '条幅', rack_kofude: '小楷', rack_kana: '假名', rack_tenrei: '篆隶',
       rackTip_chufude: '条幅 (1) — 兼毫・中锋・38px',
       rackTip_kofude: '小楷 (2) — 狼毫・短锋・10px',
@@ -434,14 +409,12 @@
       hair_langhao: '狼毫・硬', hair_jianhao: '兼毫・中', hair_yanghao: '羊毫・柔',
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短锋', tip_medium: '中锋', tip_long: '长锋',
-      tipLbl_short: '短锋', tipLbl_medium: '中锋', tipLbl_long: '长锋',
       lblHairStiff: '笔锋硬度', lblTipLen: '笔锋长度', lblSplitEase: '分叉程度',
       fineSummary: '笔的微调', rackAddTip: '以当前设置新增笔槽（最多8个）', rackResetTip: '恢复为默认4个笔槽', rackShareTip: '复制此笔设置的分享链接',
       metallicToggleText: '箔', metallicTip: '箔',
       lblSheenText: '光泽', lblCustomColorEdit: '编辑调色板颜色', ttlPlatesSection: '图层',
       newPlateTitle: '新建图层', newPlateTip: '选择调色板颜色以绘制新图层',
       railAddColorTip: '{name}（添加新图层）',
-      newPlateNextColor: '用{name}绘制', newPlateChooseColor: '选择颜色添加',
       newPlateModePill: '绘制至新图层', editingPlateModePill: '绘制・更改「{name}」',
       newLayerBadge: '添加',
       backToNewPlate: '添加', customPlateColorEdit: '自定义此图层颜色',
@@ -452,10 +425,10 @@
       btnAddLayer: '+ 新增', btnMergeLayer: '合并', btnDelLayer: '删除',
       lblLayerOp: '不透明度', lblLayerBlend: '混合',
       optBlendNormal: '正常', optBlendMultiply: '正片叠底', optBlendDarken: '变暗', optBlendBurn: '颜色加深', optBlendScreen: '滤色', optBlendOverlay: '叠加',
-      lblDiagType: '输入 / 笔压', lblDiagTilt: '倾斜 / 校准',
+      lblDiagTilt: '倾斜 / 校准',
       ttlBrushFine: '输入与修正', ttlTiltCal: '笔身垂直校准', ttlPaperUnderlay: '纸张与底图',
       lblLanguage: '语言', lblPresetJson: '环境设置 JSON',
-      btnExportPreset: '保存 JSON', btnImportPreset: '导入 JSON', btnCopyShareUrl: '复制分享链接', hwPressure: '压感', hwPseudo: '模拟压感', hwTilt: '倾斜', hwCalBtn: '校准', hwCalBtnDone: '已校准', pseudoCurveNote: '模拟压感中', curveHint: '点击新增 · 拖动调整 · 双击删除', calModalTitle: '笔压校准', calTabPressure: '压感', calTabTilt: '倾斜', btnCalRetry: '重来', btnCalClear: '清除', btnCalApply: '应用', calTiltPrompt: '将触控笔直立并记录', calStepLight: '1/3 轻画一笔', calStepMid: '2/3 正常画一笔', calStepHeavy: '3/3 重压一笔', calStepDone: '试写确认', toastShareCopied: '已复制分享链接', toastShareLoaded: '已载入链接设置',
+      btnExportPreset: '保存 JSON', btnImportPreset: '导入 JSON', hwPressure: '压感', hwPseudo: '模拟压感', hwTilt: '倾斜', hwCalBtn: '校准', hwCalBtnDone: '已校准', pseudoCurveNote: '模拟压感中', curveHint: '点击新增 · 拖动调整 · 双击删除', calModalTitle: '笔压校准', calTabPressure: '压感', calTabTilt: '倾斜', btnCalRetry: '重来', btnCalClear: '清除', btnCalApply: '应用', calTiltPrompt: '将触控笔直立并记录', calStepLight: '1/3 轻画一笔', calStepMid: '2/3 正常画一笔', calStepHeavy: '3/3 重压一笔', calStepDone: '试写确认', 
       btnCalTilt: '设为垂直 (C)', btnResetTilt: '重置',
       btnResetPaperBg: '重置', btnApplySheetSize: '应用',
       btnLoadPaperTex: '载入', btnClearPaperTex: '清除',
@@ -486,8 +459,6 @@
       toastSwitchedBrush: '已切换至{label}',
       toastSvgSaved: '已保存 SVG（{count} 笔）',
       toastSplitSvgSaved: '已保存分版 SVG（{count} 版）',
-      toastCustomBrushSaved: '已保存自定义毛笔',
-      toastCustomBrushLoaded: '已载入自定义毛笔',
       btnNewDocConfirm: '再次点击确认重置',
       toastNewDocDone: '已重置为空白画布',
       inkInfiniteVal: '常润 ∞',
@@ -519,7 +490,6 @@
       projectBadgeActive: '编辑中',
       projectOpen: '打开',
       projectPreview: '放大',
-      projectPreviewTip: '快速预览',
       projectDuplicate: '复制',
       projectDelete: '删除',
       projectDeleteConfirmShort: '确认',
@@ -544,10 +514,6 @@
       envSlotsTitle: '常用设置',
       btnAddEnvSlot: '＋ 新增',
       presetJsonHead: '环境设置 JSON',
-      layerColorPopTitle: '此图层颜色',
-      layerColorCustom: '自定义',
-      layerColorChangeTip: '更改此图层颜色',
-      sealColorChangeTip: '更改落款颜色',
       sealGlyph: '印',
       brushRackHint: '双击重命名',
       updateToastMsg: '有新版本可用',
@@ -662,6 +628,7 @@
       syncPaperBleedUI,
       updateDeskToolsUI,
       updateHardwareAdaptiveUI,
+      onLanguageApplied,
     } = deps;
 
   function applyLanguage(lang, opts = {}) {
@@ -734,9 +701,8 @@
     setSelTip('#tipPopover [data-tiplen="short"]', 'tip_short');
     setSelTip('#tipPopover [data-tiplen="medium"]', 'tip_medium');
     setSelTip('#tipPopover [data-tiplen="long"]', 'tip_long');
-    if (typeof window._syncSheenTip === 'function') {
-      const sEl = document.getElementById('sheenSlider');
-      window._syncSheenTip(Math.round(Number(sEl ? sEl.value : 50)));
+    if (typeof onLanguageApplied === 'function' && onLanguageApplied(currentLang)) {
+      // handled by caller (updates sheen tooltip & active preset button)
     } else {
       setSelTip('#sheenSlider', 'sheenTip');
       setSelTip('.ink-finish-lbl', 'sheenTip');
@@ -864,11 +830,11 @@
     if (typeof renderLayerList === 'function') renderLayerList();
     if (typeof syncPaperBleedUI === 'function') syncPaperBleedUI();
     if (persist) {
-      try { localStorage.setItem('bokuseki_lang', currentLang); } catch (_) {}
+      writeStorage('bokuseki_lang', currentLang);
     }
   }
 
     return applyLanguage;
   }
 
-export { I18N, TOAST_MAP, I18N_HELPER, detectBrowserLanguage, createLanguageApplier };
+export { I18N, I18N_HELPER, detectBrowserLanguage, createLanguageApplier };

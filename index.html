@@ -318,6 +318,10 @@
       </div>
     </div>
     <div class="ink-finish-sec">
+      <span class="ink-finish-lbl" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）">
+        <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.78;--ico-url:url('assets/icons/sheen.svg');"></span>
+        <span id="lblSheenText">光沢</span>
+      </span>
       <div class="ink-shade-grid sheen-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
         <button class="sheen-btn" type="button" data-sheen="0.00" title="松煙（強） 0%" aria-label="松煙（強） 0%">
           <span class="sheen-dot" data-lvl="0"></span>
@@ -325,10 +329,10 @@
         <button class="sheen-btn" type="button" data-sheen="0.20" title="松煙 20%" aria-label="松煙 20%">
           <span class="sheen-dot" data-lvl="1"></span>
         </button>
-        <button class="sheen-btn" type="button" data-sheen="0.40" title="やや松煙 40%" aria-label="やや松煙 40%">
+        <button class="sheen-btn active" type="button" data-sheen="0.40" title="やや松煙 40%" aria-label="やや松煙 40%">
           <span class="sheen-dot" data-lvl="2"></span>
         </button>
-        <button class="sheen-btn active" type="button" data-sheen="0.60" title="標準 60%" aria-label="標準 60%">
+        <button class="sheen-btn" type="button" data-sheen="0.60" title="標準 60%" aria-label="標準 60%">
           <span class="sheen-dot" data-lvl="3"></span>
         </button>
         <button class="sheen-btn" type="button" data-sheen="0.80" title="油煙 80%" aria-label="油煙 80%">
@@ -338,13 +342,9 @@
           <span class="sheen-dot" data-lvl="5"></span>
         </button>
       </div>
-      <div class="row" style="gap:6px;">
-        <span class="ink-finish-lbl" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）">
-          <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.78;--ico-url:url('assets/icons/sheen.svg');"></span>
-          <span id="lblSheenText">光沢</span>
-        </span>
-        <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;min-width:0;" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）"/>
-        <span id="sheenStrengthVal" class="slider-val" style="min-width:28px;text-align:right;font-size:10.5px;font-variant-numeric:tabular-nums;">50%</span>
+      <div class="row">
+        <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）"/>
+        <span id="sheenStrengthVal" class="slider-val">50%</span>
       </div>
       <div class="row" style="gap:8px;padding-top:2px;">
         <label for="infiniteInk" style="display:flex;align-items:center;gap:5px;color:var(--fg-muted);cursor:pointer;font-size:11px;white-space:nowrap;" title="墨切れなし" aria-label="墨切れなし">

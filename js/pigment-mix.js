@@ -127,16 +127,12 @@ export function mixPigmentRgb(r1, g1, b1, r2, g2, b2, t, out) {
 
 // スクラッチバッファの再利用（GC抑制）
 const _scratch = {
-  w: 0,
-  h: 0,
   n: 0,
   inkR: null,
   inkG: null,
   inkB: null,
   inkA: null,
   inkOpaque: null,
-  tmpC: null,
-  tmpCtx: null,
 };
 
 function ensureScratch(w, h) {
@@ -149,19 +145,95 @@ function ensureScratch(w, h) {
     _scratch.inkOpaque = new Uint8Array(n);
     _scratch.n = n;
   }
-  _scratch.w = w;
-  _scratch.h = h;
-  if (!_scratch.tmpC) {
-    _scratch.tmpC = document.createElement('canvas');
-    _scratch.tmpCtx = _scratch.tmpC.getContext('2d', { willReadFrequently: true });
-  }
-  if (_scratch.tmpC.width !== w || _scratch.tmpC.height !== h) {
-    _scratch.tmpC.width = w;
-    _scratch.tmpC.height = h;
-  }
 }
 
+function normalizeOpacity(v, fallback = 1) {
+  if (v == null) return fallback;
+  return Number.isFinite(v) ? clamp(v, 0, 1) : 0;
+}
+
+function normalizeBbox(bbox, cw, ch) {
+  if (cw <= 0 || ch <= 0) return null;
+  if (!bbox) return { x: 0, y: 0, w: cw, h: ch, isFull: true };
+  if (
+    !Number.isFinite(bbox.x) || !Number.isFinite(bbox.y) ||
+    !Number.isFinite(bbox.w) || !Number.isFinite(bbox.h) ||
+    bbox.w <= 0 || bbox.h <= 0
+  ) {
+    return null;
+  }
+  const x0 = clamp(Math.floor(bbox.x), 0, cw);
+  const y0 = clamp(Math.floor(bbox.y), 0, ch);
+  const x1 = clamp(Math.ceil(bbox.x + bbox.w), 0, cw);
+  const y1 = clamp(Math.ceil(bbox.y + bbox.h), 0, ch);
+  const bw = x1 - x0;
+  const bh = y1 - y0;
+  if (bw <= 0 || bh <= 0) return null;
+  return { x: x0, y: y0, w: bw, h: bh, isFull: x0 === 0 && y0 === 0 && bw === cw && bh === ch };
+}
+
+// premultiplied alpha の丸め誤差が大きい極低アルファ画素しきい値（12/255 ≈ 4.71%）
+const LOW_ALPHA_NOISE_U8 = 12;
+
 const _mixOut = [0, 0, 0];
+
+/**
+ * 1画素分の顔料合成を行う純粋ヘルパー（blendRgbaPigmentInPlace / compositePigmentBuffers 共用）。
+ * 合成後アルファ (0..1) を返し、変化なしの場合は -1 を返す。
+ */
+export function blendPigmentPixel(
+  dstR, dstG, dstB, dstA, dstAU8,
+  srcR, srcG, srcB, srcA, srcAU8,
+  isOpaqueSrc = false,
+  hasExactSrc = false,
+  out = [0, 0, 0]
+) {
+  if (dstAU8 === 0 || dstA <= 0.0005) {
+    out[0] = srcR;
+    out[1] = srcG;
+    out[2] = srcB;
+    return srcA;
+  }
+
+  const outA = dstA + srcA * (1 - dstA);
+  if (outA <= 0.0005) return -1;
+
+  if (isOpaqueSrc) {
+    // 不透明顔料（胡粉など）は Porter-Duff source-over
+    const invOut = 1 / outA;
+    const wDst = dstA * (1 - srcA) * invOut;
+    const wSrc = srcA * invOut;
+    out[0] = (dstR * wDst + srcR * wSrc + 0.5) | 0;
+    out[1] = (dstG * wDst + srcG * wSrc + 0.5) | 0;
+    out[2] = (dstB * wDst + srcB * wSrc + 0.5) | 0;
+    return outA;
+  }
+
+  // 同色または極低アルファ（<12/255 ≈ 4.71%）は純粋なアルファ合成で重ねる
+  const dr = dstR - srcR;
+  const dg = dstG - srcG;
+  const db = dstB - srcB;
+  const sameCol = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36;
+  const lowAlphaNoise = dstAU8 < LOW_ALPHA_NOISE_U8 || (!hasExactSrc && srcAU8 < LOW_ALPHA_NOISE_U8);
+  if (sameCol || lowAlphaNoise) {
+    // 厳密な筆色指定時は同色での丸めドリフトを防ぎ、それ以外は不透明度が高い側のRGBを採用
+    if ((hasExactSrc && sameCol) || srcA >= dstA) {
+      out[0] = srcR;
+      out[1] = srcG;
+      out[2] = srcB;
+    } else {
+      out[0] = dstR;
+      out[1] = dstG;
+      out[2] = dstB;
+    }
+    return outA;
+  }
+
+  // 異色のみ光学濃度比で6波長 Kubelka-Munk 減法混色
+  const t = srcA / (dstA + srcA);
+  mixPigmentRgb(dstR, dstG, dstB, srcR, srcG, srcB, t, out);
+  return outA;
+}
 
 /**
  * 2つのキャンバスバッファ（下地 dstData に上乗せ srcData）を顔料減法混色で合成し、dstData を更新する。
@@ -171,13 +243,13 @@ const _mixOut = [0, 0, 0];
  * @param {boolean} isOpaqueSrc 胡粉など不透明顔料か
  */
 export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOpaqueSrc = false, srcRgb = null) {
-  const op = clamp(srcOpacity, 0, 1);
-  if (op <= 0.0005) return;
+  const op = normalizeOpacity(srcOpacity, 0);
+  if (!(op > 0.0005)) return;
   const hasExactSrc = Array.isArray(srcRgb) && srcRgb.length === 3;
   const er = hasExactSrc ? (srcRgb[0] | 0) : 0;
   const eg = hasExactSrc ? (srcRgb[1] | 0) : 0;
   const eb = hasExactSrc ? (srcRgb[2] | 0) : 0;
-  const len = dstData.length;
+  const len = Math.min(dstData.length, srcData.length) & ~3;
   for (let p = 0; p < len; p += 4) {
     const saU8 = srcData[p + 3];
     if (saU8 === 0) continue;
@@ -187,51 +259,16 @@ export function blendRgbaPigmentInPlace(dstData, srcData, srcOpacity = 1.0, isOp
     const sg = hasExactSrc ? eg : srcData[p + 1];
     const sb = hasExactSrc ? eb : srcData[p + 2];
 
-    if (daU8 === 0) {
-      dstData[p] = sr;
-      dstData[p + 1] = sg;
-      dstData[p + 2] = sb;
-      dstData[p + 3] = Math.min(255, (sa * 255 + 0.5) | 0);
-      continue;
-    }
-
-    const da = daU8 / 255;
-    const outA = da + sa * (1 - da);
-    if (outA <= 0.0005) continue;
-
-    if (isOpaqueSrc) {
-      // 不透明顔料（胡粉など）は Porter-Duff source-over
-      const invOut = 1 / outA;
-      const wDst = da * (1 - sa) * invOut;
-      const wSrc = sa * invOut;
-      dstData[p] = (dstData[p] * wDst + sr * wSrc + 0.5) | 0;
-      dstData[p + 1] = (dstData[p + 1] * wDst + sg * wSrc + 0.5) | 0;
-      dstData[p + 2] = (dstData[p + 2] * wDst + sb * wSrc + 0.5) | 0;
-      dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
-    } else {
-      // 同色または極低アルファ（premultiplied丸め誤差が大きい画素: <12/255 ≈ 5%）は純粋なアルファ合成で重ねる
-      const dr = dstData[p] - sr;
-      const dg = dstData[p + 1] - sg;
-      const db = dstData[p + 2] - sb;
-      const sameCol = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36;
-      const lowAlphaNoise = daU8 < 12 || (!hasExactSrc && saU8 < 12);
-      if (sameCol || lowAlphaNoise) {
-        if (sameCol || sa >= da) {
-          dstData[p] = sr;
-          dstData[p + 1] = sg;
-          dstData[p + 2] = sb;
-        }
-        dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
-      } else {
-        // 異色のみ光学濃度比で6波長 Kubelka-Munk 減法混色
-        const t = sa / (da + sa);
-        mixPigmentRgb(dstData[p], dstData[p + 1], dstData[p + 2], sr, sg, sb, t, _mixOut);
-        dstData[p] = _mixOut[0];
-        dstData[p + 1] = _mixOut[1];
-        dstData[p + 2] = _mixOut[2];
-        dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
-      }
-    }
+    const outA = blendPigmentPixel(
+      dstData[p], dstData[p + 1], dstData[p + 2], daU8 / 255, daU8,
+      sr, sg, sb, sa, saU8,
+      isOpaqueSrc, hasExactSrc, _mixOut
+    );
+    if (outA < 0) continue;
+    dstData[p] = _mixOut[0];
+    dstData[p + 1] = _mixOut[1];
+    dstData[p + 2] = _mixOut[2];
+    dstData[p + 3] = Math.min(255, (outA * 255 + 0.5) | 0);
   }
 }
 
@@ -268,67 +305,56 @@ export function commitStrokePigment(layerCtx, strokeCanvas, strokeAlpha, bbox, o
 
 /**
  * 上レイヤーを下レイヤーに統合する際の専用顔料混色処理。
+ * opts.bbox ({ x, y, w, h }) 指定時は該当矩形のみ読み書きする。
  */
 export function mergeLayersPigment(lowerCtx, upperCanvas, upperOpacity = 1.0, opts = {}) {
-  const { blend = 'multiply', isOpaque = false } = opts;
+  const { blend = 'multiply', isOpaque = false, bbox = null } = opts;
+  const w = lowerCtx.canvas.width;
+  const h = lowerCtx.canvas.height;
+  const rect = normalizeBbox(bbox, w, h);
+  if (!rect) return;
+  const op = normalizeOpacity(upperOpacity, 0);
+  if (!(op > 0.0005)) return;
   if (blend !== 'multiply' || isOpaque) {
     lowerCtx.save();
     lowerCtx.globalCompositeOperation = isOpaque ? 'source-over' : blend;
-    lowerCtx.globalAlpha = clamp(upperOpacity, 0, 1);
-    lowerCtx.drawImage(upperCanvas, 0, 0);
+    lowerCtx.globalAlpha = op;
+    if (rect.isFull) {
+      lowerCtx.drawImage(upperCanvas, 0, 0);
+    } else {
+      lowerCtx.drawImage(upperCanvas, rect.x, rect.y, rect.w, rect.h, rect.x, rect.y, rect.w, rect.h);
+    }
     lowerCtx.restore();
     return;
   }
-  const w = lowerCtx.canvas.width;
-  const h = lowerCtx.canvas.height;
-  const dstImg = lowerCtx.getImageData(0, 0, w, h);
+  const dstImg = lowerCtx.getImageData(rect.x, rect.y, rect.w, rect.h);
   const srcCtx = upperCanvas.getContext('2d', { willReadFrequently: true });
-  const srcImg = srcCtx.getImageData(0, 0, w, h);
-  blendRgbaPigmentInPlace(dstImg.data, srcImg.data, upperOpacity, false);
-  lowerCtx.putImageData(dstImg, 0, 0);
+  const srcImg = srcCtx.getImageData(rect.x, rect.y, rect.w, rect.h);
+  blendRgbaPigmentInPlace(dstImg.data, srcImg.data, op, false);
+  lowerCtx.putImageData(dstImg, rect.x, rect.y);
 }
 
 /**
- * 用紙キャンバス＋複数レイヤーを6波長スペクトル Kubelka-Munk 減法混色で合成する。
- * ・表示中レイヤーが0〜1枚のときは高速パス（Canvas 2D drawImage）を使用
- * ・2枚以上が重なるピクセルのみ専用顔料混色を実行し、最後に和紙の紙目を透過合成する
+ * 用紙バッファ＋複数レイヤーバッファを6波長スペクトル Kubelka-Munk 減法混色で合成する純粋関数（DOM非依存）。
+ * opts.bbox ({ x, y, w, h }) 指定時はその範囲のみ合成し、範囲外は paperData をそのまま保持する。
+ * opts.trustHasInk が true のときのみ layer.hasInk === false のレイヤーをスキップする。
  */
-export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {}) {
-  const { isDarkPaper = false, resolveLayerHex = null } = opts;
-  const w = targetCtx.canvas.width;
-  const h = targetCtx.canvas.height;
-
-  const visLayers = [];
-  for (let i = 0; i < layers.length; i++) {
-    const l = layers[i];
-    if (l && l.visible && clamp(l.opacity, 0, 1) > 0.001) {
-      visLayers.push(l);
-    }
+export function compositePigmentBuffers(paperData, layerDatas, w, h, opts = {}) {
+  const { isDarkPaper = false, bbox = null, trustHasInk = false, inPlace = false } = opts;
+  const outData = inPlace ? paperData : new Uint8ClampedArray(paperData);
+  const rect = normalizeBbox(bbox, w, h);
+  if (!rect || !Array.isArray(layerDatas) || layerDatas.length === 0) {
+    return outData;
   }
 
-  // 高速パス: レイヤー0〜1枚なら重なり混色不要なので直接合成
-  if (visLayers.length <= 1) {
-    targetCtx.save();
-    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
-    targetCtx.globalCompositeOperation = 'source-over';
-    targetCtx.globalAlpha = 1.0;
-    targetCtx.drawImage(paperCanvas, 0, 0);
-    if (visLayers.length === 1) {
-      const l = visLayers[0];
-      const hex = resolveLayerHex ? resolveLayerHex(l) : (l.paletteColor || '');
-      const chosenBlend = l.blend || 'multiply';
-      const opaque = (chosenBlend === 'multiply') && isOpaqueLightColor(hex, isDarkPaper);
-      targetCtx.globalCompositeOperation = opaque ? 'source-over' : chosenBlend;
-      targetCtx.globalAlpha = clamp(l.opacity, 0, 1);
-      targetCtx.drawImage(l.canvas, 0, 0);
-    }
-    targetCtx.restore();
-    return;
-  }
+  const rw = rect.w;
+  const rh = rect.h;
+  const rx0 = rect.x;
+  const ry0 = rect.y;
+  const n = rw * rh;
+  const expectedLen = w * h * 4;
 
-  // 複数レイヤー専用顔料混色パス
-  ensureScratch(w, h);
-  const n = w * h;
+  ensureScratch(rw, rh);
   const inkR = _scratch.inkR;
   const inkG = _scratch.inkG;
   const inkB = _scratch.inkB;
@@ -337,67 +363,56 @@ export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {})
   inkA.fill(0, 0, n);
   inkOpaque.fill(0, 0, n);
 
-  const paperCtx = paperCanvas.getContext('2d', { willReadFrequently: true });
-  const outImg = paperCtx.getImageData(0, 0, w, h);
-  const outData = outImg.data;
+  const accumulatePixel = (idx, p, lData, op, isOpaque) => {
+    const saU8 = lData[p + 3];
+    if (saU8 === 0) return false;
+    const sa = (saU8 / 255) * op;
+    const sr = lData[p], sg = lData[p + 1], sb = lData[p + 2];
+    const da = inkA[idx];
+    if (da <= 0.0005) {
+      inkR[idx] = sr;
+      inkG[idx] = sg;
+      inkB[idx] = sb;
+      inkA[idx] = sa;
+      inkOpaque[idx] = isOpaque ? 1 : 0;
+      return true;
+    }
+    const daU8 = (da * 255 + 0.5) | 0;
+    const outA = blendPigmentPixel(
+      inkR[idx], inkG[idx], inkB[idx], da, daU8,
+      sr, sg, sb, sa, saU8,
+      isOpaque, false, _mixOut
+    );
+    if (outA < 0) return true;
+    inkR[idx] = _mixOut[0];
+    inkG[idx] = _mixOut[1];
+    inkB[idx] = _mixOut[2];
+    inkA[idx] = outA;
+    // 下層が不透明顔料（胡粉など）の場合、上に重ねた半透明インクも不透明塗膜上の通常合成として紙目の透過を防ぐ
+    if (isOpaque) inkOpaque[idx] = 1;
+    return true;
+  };
 
   let anyInk = false;
-  for (let li = 0; li < visLayers.length; li++) {
-    const l = visLayers[li];
-    const op = clamp(l.opacity, 0, 1);
-    const hex = resolveLayerHex ? resolveLayerHex(l) : (l.paletteColor || '');
-    const chosenBlend = l.blend || 'multiply';
-    const isOpaque = chosenBlend !== 'multiply' || isOpaqueLightColor(hex, isDarkPaper);
+  for (let li = 0; li < layerDatas.length; li++) {
+    const l = layerDatas[li];
+    if (!l || (trustHasInk && l.hasInk === false)) continue;
+    const lData = l.data;
+    if (!lData || lData.length < expectedLen) continue;
+    const op = normalizeOpacity(l.opacity, 1);
+    if (!(op > 0.001)) continue;
+    const isOpaque = Boolean(l.isOpaque);
 
-    const lCtx = l.ctx || l.canvas.getContext('2d', { willReadFrequently: true });
-    const lData = lCtx.getImageData(0, 0, w, h).data;
-
-    for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
-      const saU8 = lData[p + 3];
-      if (saU8 === 0) continue;
-      anyInk = true;
-      const sa = (saU8 / 255) * op;
-      const sr = lData[p], sg = lData[p + 1], sb = lData[p + 2];
-      const da = inkA[idx];
-
-      if (da <= 0.0005) {
-        inkR[idx] = sr;
-        inkG[idx] = sg;
-        inkB[idx] = sb;
-        inkA[idx] = sa;
-        inkOpaque[idx] = isOpaque ? 1 : 0;
-      } else {
-        const outA = da + sa * (1 - da);
-        if (isOpaque) {
-          const invOut = 1 / outA;
-          const wDst = da * (1 - sa) * invOut;
-          const wSrc = sa * invOut;
-          inkR[idx] = (inkR[idx] * wDst + sr * wSrc + 0.5) | 0;
-          inkG[idx] = (inkG[idx] * wDst + sg * wSrc + 0.5) | 0;
-          inkB[idx] = (inkB[idx] * wDst + sb * wSrc + 0.5) | 0;
-          inkA[idx] = outA;
-          inkOpaque[idx] = 1;
-        } else {
-          const dr = inkR[idx] - sr;
-          const dg = inkG[idx] - sg;
-          const db = inkB[idx] - sb;
-          const sameCol = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) <= 36;
-          const lowAlphaNoise = da < 0.047 || saU8 < 12;
-          if (sameCol || lowAlphaNoise) {
-            if (!sameCol && sa >= da) {
-              inkR[idx] = sr;
-              inkG[idx] = sg;
-              inkB[idx] = sb;
-            }
-            inkA[idx] = outA;
-          } else {
-            const t = sa / (da + sa);
-            mixPigmentRgb(inkR[idx], inkG[idx], inkB[idx], sr, sg, sb, t, _mixOut);
-            inkR[idx] = _mixOut[0];
-            inkG[idx] = _mixOut[1];
-            inkB[idx] = _mixOut[2];
-            inkA[idx] = outA;
-          }
+    if (rect.isFull) {
+      for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
+        if (accumulatePixel(idx, p, lData, op, isOpaque)) anyInk = true;
+      }
+    } else {
+      for (let ry = 0; ry < rh; ry++) {
+        const sRow = ry * rw;
+        const pRow = ((ry0 + ry) * w + rx0) * 4;
+        for (let rx = 0; rx < rw; rx++) {
+          if (accumulatePixel(sRow + rx, pRow + rx * 4, lData, op, isOpaque)) anyInk = true;
         }
       }
     }
@@ -405,9 +420,9 @@ export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {})
 
   // 合成済み顔料を和紙の地肌に透過乗算（暗色紙・不透明顔料は通常合成）
   if (anyInk) {
-    for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
+    const glazePixel = (idx, p) => {
       const a = inkA[idx];
-      if (a <= 0.0005) continue;
+      if (a <= 0.0005) return;
       const ia = 1 - a;
       const pr = outData[p], pg = outData[p + 1], pb = outData[p + 2];
       const ir = inkR[idx], ig = inkG[idx], ib = inkB[idx];
@@ -421,11 +436,101 @@ export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {})
         outData[p + 1] = (pg * ia + ((pg * ig) / 255) * a + 0.5) | 0;
         outData[p + 2] = (pb * ia + ((pb * ib) / 255) * a + 0.5) | 0;
       }
+    };
+    if (rect.isFull) {
+      for (let idx = 0, p = 0; idx < n; idx++, p += 4) glazePixel(idx, p);
+    } else {
+      for (let ry = 0; ry < rh; ry++) {
+        const sRow = ry * rw;
+        const pRow = ((ry0 + ry) * w + rx0) * 4;
+        for (let rx = 0; rx < rw; rx++) glazePixel(sRow + rx, pRow + rx * 4);
+      }
     }
   }
+  return outData;
+}
+
+/**
+ * 用紙キャンバス＋複数レイヤーを6波長スペクトル Kubelka-Munk 減法混色で合成する。
+ * ・表示中レイヤーが0〜1枚のときは高速パス（Canvas 2D drawImage）を使用
+ * ・2枚以上が重なるピクセルのみ専用顔料混色を実行し、最後に和紙の紙目を透過合成する
+ * ・opts.bbox ({ x, y, w, h }) 指定時は該当矩形のみ読み書きする
+ * ・opts.trustHasInk が true のときのみ hasInk === false のレイヤーをスキップする（既定 false）
+ */
+export function compositeSheetPigment(targetCtx, paperCanvas, layers, opts = {}) {
+  const { isDarkPaper = false, resolveLayerHex = null, bbox = null, trustHasInk = false } = opts;
+  const w = targetCtx.canvas.width;
+  const h = targetCtx.canvas.height;
+  const rect = normalizeBbox(bbox, w, h);
+  if (!rect) return;
+
+  const visLayers = [];
+  const visOps = [];
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (!l || !l.visible) continue;
+    const op = normalizeOpacity(l.opacity, 1);
+    if (!(op > 0.001)) continue;
+    if (trustHasInk && l.hasInk === false) continue;
+    visLayers.push(l);
+    visOps.push(op);
+  }
+
+  // 高速パス: レイヤー0〜1枚なら重なり混色不要なので直接合成
+  if (visLayers.length <= 1) {
+    targetCtx.save();
+    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+    targetCtx.globalCompositeOperation = 'source-over';
+    targetCtx.globalAlpha = 1.0;
+    if (rect.isFull) {
+      targetCtx.drawImage(paperCanvas, 0, 0);
+    } else {
+      targetCtx.drawImage(paperCanvas, rect.x, rect.y, rect.w, rect.h, rect.x, rect.y, rect.w, rect.h);
+    }
+    if (visLayers.length === 1) {
+      const l = visLayers[0];
+      const hex = resolveLayerHex ? resolveLayerHex(l) : (l.paletteColor || '');
+      const chosenBlend = l.blend || 'multiply';
+      const opaque = (chosenBlend === 'multiply') && isOpaqueLightColor(hex, isDarkPaper);
+      targetCtx.globalCompositeOperation = opaque ? 'source-over' : chosenBlend;
+      targetCtx.globalAlpha = visOps[0];
+      if (rect.isFull) {
+        targetCtx.drawImage(l.canvas, 0, 0);
+      } else {
+        targetCtx.drawImage(l.canvas, rect.x, rect.y, rect.w, rect.h, rect.x, rect.y, rect.w, rect.h);
+      }
+    }
+    targetCtx.restore();
+    return;
+  }
+
+  // 複数レイヤー専用顔料混色パス
+  const paperCtx = paperCanvas.getContext('2d', { willReadFrequently: true });
+  const outImg = paperCtx.getImageData(rect.x, rect.y, rect.w, rect.h);
+  const layerDatas = [];
+  for (let li = 0; li < visLayers.length; li++) {
+    const l = visLayers[li];
+    const op = visOps[li];
+    const hex = resolveLayerHex ? resolveLayerHex(l) : (l.paletteColor || '');
+    const chosenBlend = l.blend || 'multiply';
+    const isOpaque = chosenBlend !== 'multiply' || isOpaqueLightColor(hex, isDarkPaper);
+    const lCtx = l.ctx || l.canvas.getContext('2d', { willReadFrequently: true });
+    layerDatas.push({
+      data: lCtx.getImageData(rect.x, rect.y, rect.w, rect.h).data,
+      opacity: op,
+      isOpaque,
+      hasInk: l.hasInk,
+    });
+  }
+
+  compositePigmentBuffers(outImg.data, layerDatas, rect.w, rect.h, {
+    isDarkPaper,
+    inPlace: true,
+    trustHasInk,
+  });
 
   targetCtx.save();
   targetCtx.setTransform(1, 0, 0, 1, 0, 0);
-  targetCtx.putImageData(outImg, 0, 0);
+  targetCtx.putImageData(outImg, rect.x, rect.y);
   targetCtx.restore();
 }

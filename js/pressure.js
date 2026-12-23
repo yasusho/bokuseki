@@ -1,4 +1,4 @@
-﻿// 筆圧カーブ・毛質・穂長・擬似筆圧の純粋関数群
+// 筆圧カーブ・毛質・穂長・擬似筆圧の純粋関数群
 import { clamp, lerp } from './utils.js';
 
   // 毛質ごとの筆圧カーブ
@@ -148,4 +148,48 @@ import { clamp, lerp } from './utils.js';
     };
   }
 
-export { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure };
+  /**
+   * ストローク距離・筆圧・筆サイズ・紙の吸水性・運筆速度から墨残量の減算量（0..1基準）を算出する。
+   * - 小筆（10px前後）は吐出面積が小さいため1.5〜2行描き続けられる
+   * - 大筆（84px以上）は紙面への吐出が多いため速く減り、掠れが出やすい
+   * - 加工紙・料紙（低paperBleed）は長持ちし、生宣・画仙紙（高paperBleed）は早く枯れる
+   */
+  function computeInkDrainRate({
+    dist = 0,
+    pressure = 0.5,
+    brushSize = 38,
+    hairSoftness = 0.5,
+    inkCapacity = 1.0,
+    waterAmount = 0.40,
+    hairInkHold = 1.0,
+    tipInkHold = 1.0,
+    paperBleed = 0.90,
+    speed = 350,
+  } = {}) {
+    const d = Number.isFinite(dist) && dist > 0 ? dist : 0;
+    if (d === 0) return 0;
+    const p = clamp(Number.isFinite(pressure) ? pressure : 0.5, 0, 1);
+    const size = Math.max(4, Number.isFinite(brushSize) ? brushSize : 38);
+    const soft = clamp(Number.isFinite(hairSoftness) ? hairSoftness : 0.5, 0, 1);
+    const water = clamp(Number.isFinite(waterAmount) ? waterAmount : 0.40, 0, 3.0);
+    const waterNorm = clamp(water * 1.4, 0, 2.0) / 1.5;
+    const waterHold = lerp(0.62, 2.55, Math.pow(waterNorm, 1.02));
+    const rawCap = (Number.isFinite(inkCapacity) ? inkCapacity : 1.0)
+      * (Number.isFinite(hairInkHold) ? hairInkHold : 1.0)
+      * (Number.isFinite(tipInkHold) ? tipInkHold : 1.0)
+      * waterHold;
+    const cap = Math.max(0.28, rawCap);
+    // 剛毛は押し込み時にやや速く吐き出して掠れやすく、柔毛は腹の墨を穏やかに保つ
+    const pressDrain = lerp(0.46 + p * 0.68, 0.34 + p * 0.46, soft);
+    // 半紙(0.90)を約1.0基準とし、鳥の子(0.25)は長持ち・生宣(1.45)は吸い込み増
+    const absorb = clamp(Number.isFinite(paperBleed) ? paperBleed : 0.90, 0, 3.0);
+    const paperDrain = clamp(0.70 + absorb * 0.34, 0.68, 1.65);
+    // 遅筆は紙との接触が長く多く吸われ、速筆は消費を抑える
+    const spd = Number.isFinite(speed) && speed >= 0 ? speed : 350;
+    const speedDrain = lerp(1.18, 0.80, clamp((spd - 80) / 920, 0, 1));
+    // 基準38pxで3600pxを基礎距離とし、細い筆ほど長持ち・太い筆ほど速く枯れる
+    const baseDist = clamp(3600 * Math.pow(38 / size, 0.72), 1000, 16000);
+    return (d / baseDist) * pressDrain * paperDrain * speedDrain / cap;
+  }
+
+export { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure, computeInkDrainRate };

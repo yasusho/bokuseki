@@ -1,8 +1,14 @@
 // UIイベント配線モジュール（パレット・用紙・筆・スライダー・ポップオーバー・レイヤー・全体イベント）
-import { clamp, lerp } from './utils.js';
+import { clamp, lerp, hexLuminance, readStorage, writeStorage, readStorageJSON, writeStorageJSON, CUSTOM_BRUSHES_KEY, imgToDataUrl, loadImageFromDataUrl } from './utils.js';
 import { CURVE_PRESETS, sanitizePressureCal } from './pressure.js';
 import { compositeSheetPigment, mergeLayersPigment, isOpaqueLightColor } from './pigment-mix.js';
-import { traceCanvasToSvgPath } from './svg-trace.js';
+import { syncSealImgRows as _syncSealImgRows } from './seal.js';
+import { downloadBlob, downloadUrl, setActiveByDataAttr, bindButtonGroup, bindEditableSliderValues, bindTabPair, bindModalClose, bindInlineRename } from './ui-helpers.js';
+import { exportSVG, exportSeparatedSVGs } from './export-svg.js';
+import { createBrushRack } from './brush-rack.js';
+
+const HAIR_CURVE_MAP = { langhao: 0, jianhao: 0.5, yanghao: 1 };
+const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
 
   function createControlsBinder(ctx) {
     const { bus, state, el, t, COLORS, DEFAULT_COLORS, PAPERS } = ctx;
@@ -28,13 +34,13 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       updateColorHeader, updateDeskToolsUI, updateHardwareAdaptiveUI,
       updateInkUI, updateOrientIcon, disarmNewDoc,
     } = ctx.ui;
-    const { scheduleAutosave } = ctx.storage;
+    const { scheduleAutosave, scheduleSessionPrefsSave } = ctx.storage;
 
     let draggingCurveIdx = -1;
     let lastCurveTapTime = 0;
     let lastCurveTapIdx = -1;
 
-  function bindPaletteControls() {
+  function bindPaletteControls(ctrl) {
     // Curated 8-Color Swatches
     COLORS.forEach((c, idx) => {
       const btn = document.createElement('button');
@@ -141,6 +147,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const pct = clamp(Math.round(Number(e.target.value)), 0, 100);
         state.splitStrength = pct / 100;
         if (splitStrengthValEl) splitStrengthValEl.textContent = pct + '%';
+        bus.emit('brush:changed');
       };
     }
     const sheenSliderEl = el.sheenSlider;
@@ -148,37 +155,30 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     if (sheenSliderEl) {
       const SHEEN_LEVELS_6 = ['松煙（強）', '松煙', 'やや松煙', '標準', '油煙', '油煙（強）'];
       const sheenBtns = Array.from(document.querySelectorAll('.sheen-btn'));
-      const syncSheenBtns = (pct) => {
-        if (!sheenBtns.length) return;
-        let bestBtn = sheenBtns[0];
-        let bestDiff = Infinity;
-        for (const b of sheenBtns) {
-          const bp = Math.round(Number(b.dataset.sheen) * 100);
-          const diff = Math.abs(bp - pct);
-          if (diff < bestDiff) { bestDiff = diff; bestBtn = b; }
-        }
-        sheenBtns.forEach(b => b.classList.toggle('active', b === bestBtn));
-      };
       const syncSheenTip = (pct) => {
         const lvlIdx = Math.min(5, Math.max(0, Math.floor((pct / 101) * 6)));
         const stage = SHEEN_LEVELS_6[lvlIdx];
         const tip = `光沢 ${pct}%：${stage}（${lvlIdx + 1}/6・0%: 松煙 / 100%: 油煙）`;
         sheenSliderEl.title = tip;
         sheenSliderEl.setAttribute('aria-valuetext', `${stage} ${pct}%`);
-        const lblWrap = sheenSliderEl.previousElementSibling;
-        if (lblWrap && lblWrap.classList.contains('ink-finish-lbl')) lblWrap.title = tip;
-        syncSheenBtns(pct);
+        const lblWrap = sheenSliderEl.closest('.ink-finish-sec')?.querySelector('.ink-finish-lbl');
+        if (lblWrap) lblWrap.title = tip;
+        setActiveByDataAttr(sheenBtns, 'sheen', pct / 100, 0.001, { mode: 'nearest' });
       };
-      window._syncSheenTip = syncSheenTip;
-      sheenBtns.forEach((btn) => {
-        btn.onclick = () => {
-          const v = clamp(Number(btn.dataset.sheen), 0, 1);
+      ctrl.syncSheenTip = syncSheenTip;
+      bindButtonGroup({
+        buttons: sheenBtns,
+        attr: 'sheen',
+        parse: (raw) => clamp(Number(raw), 0, 1),
+        mode: 'nearest',
+        onSelect: (v) => {
           const pct = Math.round(v * 100);
           state.sheenStrength = v;
           sheenSliderEl.value = String(pct);
           if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
           syncSheenTip(pct);
-        };
+          bus.emit('brush:changed');
+        },
       });
       syncSheenTip(clamp(Math.round((state.sheenStrength != null ? state.sheenStrength : 0.5) * 100), 0, 100));
       sheenSliderEl.oninput = (e) => {
@@ -186,6 +186,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         state.sheenStrength = pct / 100;
         if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
         syncSheenTip(pct);
+        bus.emit('brush:changed');
       };
     }
     const metallicToggleEl = el.metallicToggle;
@@ -195,6 +196,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       metallicToggleEl.onchange = (e) => {
         state.metallic = !!e.target.checked;
         if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
+        if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
       };
     }
 
@@ -202,18 +204,8 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
   }
 
   function bindPaperControls() {
-    const getHexLuminance = (hex) => {
-      if (typeof hex !== 'string') return 1;
-      const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
-      if (!m) return 1;
-      const n = parseInt(m[1], 16);
-      const r = ((n >> 16) & 255) / 255;
-      const g = ((n >> 8) & 255) / 255;
-      const b = (n & 255) / 255;
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
     const warnIfDarkOnDark = (isDarkPaper) => {
-      if (isDarkPaper && getHexLuminance(state.color) < 0.25) {
+      if (isDarkPaper && hexLuminance(state.color) < 0.25) {
         showToast('暗い用紙です。墨色が見えにくい場合は胡粉・朱などへ切り替えてください', 3400);
       }
     };
@@ -236,6 +228,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         drawPressureCurve();
         renderBrush3D();
         compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
         warnIfDarkOnDark(!!p.dark);
       };
       el.paperGrid.appendChild(btn);
@@ -248,9 +241,10 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         drawPressureCurve();
         renderBrush3D();
         compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
       };
       el.customPaperBg.onchange = (e) => {
-        warnIfDarkOnDark(getHexLuminance(e.target.value) < 0.22);
+        warnIfDarkOnDark(hexLuminance(e.target.value) < 0.22);
       };
     }
     if (el.btnLoadPaperTex && el.paperTexInput) {
@@ -266,6 +260,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
             if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = 'inline-flex';
             renderPaper();
             compositeDisplay(false);
+            if (typeof scheduleAutosave === 'function') scheduleAutosave();
             showToast('紙画像を読み込みました');
           };
           img.src = ev.target.result;
@@ -280,6 +275,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         el.btnClearPaperTex.style.display = 'none';
         renderPaper();
         compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
         showToast('標準の和紙に戻しました');
       };
     }
@@ -293,6 +289,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         drawPressureCurve();
         renderBrush3D();
         compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
       };
     }
 
@@ -367,23 +364,22 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) }
       ];
       state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
-      document.querySelectorAll('[data-curve]').forEach(btn => {
-        const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
-        btn.classList.toggle('active', Math.abs(hs - target) <= 0.08);
-      });
+      setActiveByDataAttr(document.querySelectorAll('[data-curve]'), 'curve', hs, 0.081, { valueMap: HAIR_CURVE_MAP });
       updateHairTipRailUI();
       drawPressureCurve();
       renderBrush3D();
+      bus.emit('brush:changed');
     };
 
     const applyHairPreset = (key) => {
-      const rMap = { langhao: 0, jianhao: 0.5, yanghao: 1 };
-      if (!(key in rMap)) return;
-      applyHairSoftness(rMap[key]);
+      if (!(key in HAIR_CURVE_MAP)) return;
+      applyHairSoftness(HAIR_CURVE_MAP[key]);
     };
 
-    document.querySelectorAll('[data-curve]').forEach(btn => {
-      btn.onclick = () => applyHairPreset(btn.dataset.curve);
+    bindButtonGroup({
+      buttons: document.querySelectorAll('[data-curve]'),
+      attr: 'curve',
+      onSelect: (key) => applyHairPreset(key),
     });
     if (hairSliderEl) {
       hairSliderEl.oninput = (e) => applyHairSoftness(Number(e.target.value) / 100);
@@ -395,22 +391,21 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (!Number.isFinite(tl)) return;
       state.tipLengthRatio = tl;
       state.tipLength = tl < 0.34 ? 'short' : tl < 0.67 ? 'medium' : 'long';
-      document.querySelectorAll('.tip-len-btn').forEach(btn => {
-        const target = btn.dataset.tiplen === 'short' ? 0 : btn.dataset.tiplen === 'medium' ? 0.5 : 1;
-        btn.classList.toggle('active', Math.abs(tl - target) <= 0.08);
-      });
+      setActiveByDataAttr(document.querySelectorAll('.tip-len-btn'), 'tiplen', tl, 0.081, { valueMap: TIP_LEN_MAP });
       updateHairTipRailUI();
       renderBrush3D();
+      bus.emit('brush:changed');
     };
 
     const applyTipLength = (lenKey) => {
-      const rMap = { short: 0, medium: 0.5, long: 1 };
-      if (!(lenKey in rMap)) return;
-      applyTipLengthRatio(rMap[lenKey]);
+      if (!(lenKey in TIP_LEN_MAP)) return;
+      applyTipLengthRatio(TIP_LEN_MAP[lenKey]);
     };
 
-    document.querySelectorAll('.tip-len-btn').forEach(btn => {
-      btn.onclick = () => applyTipLength(btn.dataset.tiplen);
+    bindButtonGroup({
+      buttons: document.querySelectorAll('.tip-len-btn'),
+      attr: 'tiplen',
+      onSelect: (key) => applyTipLength(key),
     });
     if (tipSliderEl) {
       tipSliderEl.oninput = (e) => applyTipLengthRatio(Number(e.target.value) / 100);
@@ -456,6 +451,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         lastCurveTapIdx = -1;
         draggingCurveIdx = -1;
         drawPressureCurve();
+        if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
         return;
       }
       lastCurveTapTime = now;
@@ -493,8 +489,14 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
       drawPressureCurve();
     };
-    el.pressureCurveCanvas.onpointerup = () => { draggingCurveIdx = -1; };
-    el.pressureCurveCanvas.onpointercancel = () => { draggingCurveIdx = -1; };
+    const endCurveDrag = () => {
+      if (draggingCurveIdx >= 0 && typeof scheduleSessionPrefsSave === 'function') {
+        scheduleSessionPrefsSave();
+      }
+      draggingCurveIdx = -1;
+    };
+    el.pressureCurveCanvas.onpointerup = endCurveDrag;
+    el.pressureCurveCanvas.onpointercancel = endCurveDrag;
     el.pressureCurveCanvas.oncontextmenu = (e) => {
       e.preventDefault();
       const pts = ensureSplineCurve();
@@ -502,6 +504,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (hitIdx > 0 && hitIdx < pts.length - 1) {
         pts.splice(hitIdx, 1);
         drawPressureCurve();
+        if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
       }
     };
 
@@ -513,84 +516,31 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
 
   function bindBrushSliders(ctrl) {
     const { applyHairSoftness, applyTipLengthRatio } = ctrl;
+    const emitBrushChanged = () => bus.emit('brush:changed');
+    const savePrefs = () => {
+      if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
+    };
     el.brushSize.oninput = (e) => {
       state.brushSize = Number(e.target.value);
       updateBrushSizeDot();
       renderBrush3D();
+      emitBrushChanged();
     };
     el.inkDensity.oninput = (e) => {
       state.inkDensity = Number(e.target.value) / 100;
       el.inkDensityVal.textContent = e.target.value + '%';
       updateDeskToolsUI();
+      emitBrushChanged();
     };
     el.inkCap.oninput = (e) => {
       state.inkCapacity = Number(e.target.value) / 100;
       el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
+      emitBrushChanged();
     };
     el.infiniteInk.onchange = (e) => {
       state.infiniteInk = e.target.checked;
       updateInkUI();
-    };
-    const bindInlineValueInput = (valEl, opts) => {
-      if (!valEl || valEl.dataset.inlineBound) return;
-      valEl.dataset.inlineBound = '1';
-      valEl.classList.add('is-editable');
-      valEl.tabIndex = 0;
-      valEl.title = (valEl.title ? valEl.title + ' / ' : '') + 'クリックで直接入力';
-      const startEdit = () => {
-        if (valEl.dataset.editing === '1') return;
-        valEl.dataset.editing = '1';
-        const cur = opts.getValue();
-        const inp = document.createElement('input');
-        inp.type = 'text';
-        inp.inputMode = 'decimal';
-        inp.className = 'slider-val-input';
-        inp.value = String(cur);
-        inp.setAttribute('aria-label', opts.ariaLabel || '数値を入力');
-        const prevText = valEl.textContent;
-        const finish = (commit) => {
-          if (valEl.dataset.editing !== '1') return;
-          valEl.dataset.editing = '';
-          if (inp.parentNode === valEl) inp.remove();
-          valEl.textContent = prevText;
-          if (commit) {
-            const raw = inp.value.replace(/[^\d.\-]/g, '');
-            const num = parseFloat(raw);
-            if (Number.isFinite(num)) {
-              const v = clamp(opts.round ? opts.round(num) : num, opts.min, opts.max);
-              opts.apply(v);
-            }
-          }
-        };
-        inp.onkeydown = (ev) => {
-          ev.stopPropagation();
-          if (ev.key === 'Enter') {
-            ev.preventDefault();
-            finish(true);
-          } else if (ev.key === 'Escape') {
-            ev.preventDefault();
-            finish(false);
-          }
-        };
-        inp.onblur = () => finish(true);
-        inp.onclick = (ev) => ev.stopPropagation();
-        inp.onpointerdown = (ev) => ev.stopPropagation();
-        valEl.textContent = '';
-        valEl.appendChild(inp);
-        inp.focus();
-        inp.select();
-      };
-      valEl.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        startEdit();
-      });
-      valEl.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          ev.stopPropagation();
-          startEdit();
-        }
-      });
+      savePrefs();
     };
     const applyWaterAmount = (val, maxVal = 3.0) => {
       const w = clamp(Number(val), 0, maxVal);
@@ -599,53 +549,14 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (el.waterAmount) el.waterAmount.value = String(clamp(pct, 0, 100));
       if (el.waterAmountVal) el.waterAmountVal.textContent = pct + '%';
       updateDeskToolsUI();
-      document.querySelectorAll('.water-btn').forEach(b => {
-        b.classList.toggle('active', Math.abs(Number(b.dataset.water) - w) < 0.04);
-      });
+      setActiveByDataAttr(document.querySelectorAll('.water-btn'), 'water', w, 0.04);
       renderBrush3D();
+      emitBrushChanged();
     };
+    ctrl.applyWaterAmount = applyWaterAmount;
     if (el.waterAmount) {
       el.waterAmount.oninput = (e) => applyWaterAmount(Number(e.target.value) / 100, 1.0);
     }
-    bindInlineValueInput(el.waterAmountVal, {
-      getValue: () => Math.round((state.waterAmount != null ? state.waterAmount : 0.4) * 100),
-      min: 0, max: 300, round: Math.round,
-      ariaLabel: '水量を直接入力（%）',
-      apply: (pct) => applyWaterAmount(pct / 100, 3.0),
-    });
-    bindInlineValueInput(el.inkDensityVal, {
-      getValue: () => Math.round((state.inkDensity != null ? state.inkDensity : 1.0) * 100),
-      min: 1, max: 100, round: Math.round,
-      ariaLabel: '墨の濃さを直接入力（%）',
-      apply: (pct) => {
-        state.inkDensity = pct / 100;
-        if (el.inkDensity) el.inkDensity.value = String(clamp(pct, 20, 100));
-        if (el.inkDensityVal) el.inkDensityVal.textContent = pct + '%';
-        updateDeskToolsUI();
-      },
-    });
-    bindInlineValueInput(el.sheenStrengthVal, {
-      getValue: () => Math.round((state.sheenStrength != null ? state.sheenStrength : 0.5) * 100),
-      min: 0, max: 100, round: Math.round,
-      ariaLabel: '光沢を直接入力（%）',
-      apply: (pct) => {
-        state.sheenStrength = pct / 100;
-        if (el.sheenSlider) el.sheenSlider.value = String(pct);
-        if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = pct + '%';
-        if (typeof window._syncSheenTip === 'function') window._syncSheenTip(pct);
-      },
-    });
-    bindInlineValueInput(el.sizePopVal, {
-      getValue: () => Math.round(state.brushSize),
-      min: 1, max: 500, round: Math.round,
-      ariaLabel: '筆の太さを直接入力（px）',
-      apply: (px) => {
-        state.brushSize = px;
-        if (el.brushSize) el.brushSize.value = String(clamp(px, 6, 160));
-        updateBrushSizeDot();
-        renderBrush3D();
-      },
-    });
     // 硯・墨つぎ（純粋な墨つぎアクションボタン）
     if (el.inkstoneBtn) {
       el.inkstoneBtn.onclick = () => {
@@ -677,16 +588,19 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         applyTipLengthRatio(clamp(state.tipLengthRatio + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1));
       };
     }
-    document.querySelectorAll('.water-btn[data-water]').forEach(btn => {
-      btn.onclick = () => {
-        applyWaterAmount(btn.dataset.water);
-      };
+    bindButtonGroup({
+      buttons: document.querySelectorAll('.water-btn[data-water]'),
+      attr: 'water',
+      parse: parseFloat,
+      tolerance: 0.04,
+      onSelect: (w) => applyWaterAmount(w),
     });
 
     const toggleBrush3D = (show) => {
       state.showBrush3D = show;
       if (el.btnBrush3D) el.btnBrush3D.classList.toggle('active', show);
       renderBrush3D();
+      savePrefs();
     };
     if (el.btnBrush3D) {
       el.btnBrush3D.onclick = () => toggleBrush3D(!state.showBrush3D);
@@ -695,31 +609,37 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     el.dryStrength.oninput = (e) => {
       state.dryStrength = Number(e.target.value) / 100;
       el.dryStrengthVal.textContent = e.target.value + '%';
+      emitBrushChanged();
     };
     if (el.splatterStrength) {
       el.splatterStrength.oninput = (e) => {
         state.splatterStrength = Number(e.target.value) / 100;
         if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = e.target.value + '%';
+        emitBrushChanged();
       };
     }
     el.smoothLevel.oninput = (e) => {
       state.smoothLevel = Number(e.target.value) / 100;
       el.smoothLevelVal.textContent = e.target.value + '%';
+      savePrefs();
     };
     if (el.speedSens) {
       el.speedSens.oninput = (e) => {
         state.speedSens = Number(e.target.value) / 100;
         if (el.speedSensVal) el.speedSensVal.textContent = e.target.value + '%';
+        savePrefs();
       };
     }
     el.tiltSens.oninput = (e) => {
       state.tiltSens = Number(e.target.value) / 100;
       el.tiltSensVal.textContent = e.target.value + '%';
+      savePrefs();
     };
     if (el.twistSens) {
       el.twistSens.oninput = (e) => {
         state.twistSens = Number(e.target.value) / 100;
         if (el.twistSensVal) el.twistSensVal.textContent = e.target.value + '%';
+        savePrefs();
       };
     }
     if (el.btnCalTilt) el.btnCalTilt.onclick = calibrateTiltNow;
@@ -802,7 +722,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const c = document.createElement('canvas');
         c.width = state.sheetW;
         c.height = state.sheetH;
-        const cx = c.getContext('2d');
+        const cx = c.getContext('2d', { willReadFrequently: true });
         if (l.hasInk) {
           cx.imageSmoothingEnabled = true;
           if ('imageSmoothingQuality' in cx) cx.imageSmoothingQuality = 'high';
@@ -824,6 +744,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       fitCanvas();
       renderLayerList();
       compositeDisplay(false);
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
       showToast(
         wasAdjusted
           ? `サイズを範囲内（200〜4000px）に補正しました（${state.sheetW}×${state.sheetH}）`
@@ -877,6 +798,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
             if (el.guideImgOpacityRow) el.guideImgOpacityRow.style.display = '';
             renderPaper();
             compositeDisplay(false);
+            if (typeof scheduleAutosave === 'function') scheduleAutosave();
             showToast('罫紙画像を読み込みました');
           };
           img.src = reader.result;
@@ -892,6 +814,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         if (el.guideImgOpacityRow) el.guideImgOpacityRow.style.display = 'none';
         renderPaper();
         compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
         showToast('罫紙画像を解除しました');
       };
     }
@@ -902,6 +825,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         if (el.guideImgOpacityVal) el.guideImgOpacityVal.textContent = pct + '%';
         renderPaper();
         compositeDisplay(false);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave();
       };
     }
     const syncGuideOptionsUI = () => {
@@ -933,7 +857,11 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
       if (el.guideColorMode) el.guideColorMode.value = state.guideColorMode || 'auto';
     };
-    const applyGuideRedraw = () => { renderPaper(); compositeDisplay(false); };
+    const applyGuideRedraw = () => {
+      renderPaper();
+      compositeDisplay(false);
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
+    };
     el.guideMode.onchange = (e) => {
       state.guideMode = e.target.value;
       // モードに応じた自然な初期列×行
@@ -1057,12 +985,16 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       const sealStyleEl = el.sealStyle;
       const sealSizeEl = el.sealSize;
       const sealSizeValEl = el.sealSizeVal;
-      if (sealTextEl) sealTextEl.oninput = (e) => { state.sealText = e.target.value; };
-      if (sealShapeEl) sealShapeEl.onchange = (e) => { state.sealShape = e.target.value; };
-      if (sealStyleEl) sealStyleEl.onchange = (e) => { state.sealStyle = e.target.value; };
+      const savePrefs = () => {
+        if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
+      };
+      if (sealTextEl) sealTextEl.oninput = (e) => { state.sealText = e.target.value; savePrefs(); };
+      if (sealShapeEl) sealShapeEl.onchange = (e) => { state.sealShape = e.target.value; savePrefs(); };
+      if (sealStyleEl) sealStyleEl.onchange = (e) => { state.sealStyle = e.target.value; savePrefs(); };
       if (sealSizeEl) sealSizeEl.oninput = (e) => {
         state.sealSize = clamp(Number(e.target.value), 36, 240);
         if (sealSizeValEl) sealSizeValEl.textContent = state.sealSize + 'px';
+        savePrefs();
       };
       const sealChipEl = el.sealChip;
       const sealChipValEl = el.sealChipVal;
@@ -1070,6 +1002,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const pct = clamp(Number(e.target.value), 0, 100);
         state.sealChip = pct / 100;
         if (sealChipValEl) sealChipValEl.textContent = pct + '%';
+        savePrefs();
       };
       const btnLoadSealImgEl = el.btnLoadSealImg;
       const btnClearSealImgEl = el.btnClearSealImg;
@@ -1109,47 +1042,15 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
     }
     // JSON 環境プリセット 書き出し・読込（v2: 落款・印画像・背景画像・下敷き画像・マイ筆リスト対応）
-    const CUSTOM_BRUSHES_KEY = 'bokuseki_custom_brushes_v2';
-    const imgToDataUrl = (img) => {
-      if (!img) return null;
-      if (typeof img.src === 'string' && img.src.startsWith('data:')) return img.src;
-      try {
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        if (!w || !h) return null;
-        const c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        c.getContext('2d').drawImage(img, 0, 0);
-        return c.toDataURL('image/png');
-      } catch (_) {
-        return null;
-      }
-    };
-    const loadImgFromDataUrl = (src, cb) => {
-      if (typeof src !== 'string' || !src.startsWith('data:image/')) return;
-      const img = new Image();
-      img.onload = () => cb(img);
-      img.src = src;
-    };
-    const syncSealImgRows = (hasImg) => {
-      ['sealTextRow', 'sealShapeRow', 'sealStyleRow'].forEach(id => {
-        const r = document.getElementById(id);
-        if (r) r.style.display = hasImg ? 'none' : '';
-      });
-      if (el.btnClearSealImg) el.btnClearSealImg.style.display = hasImg ? '' : 'none';
-    };
+    const syncSealImgRows = (hasImg) => _syncSealImgRows(hasImg, el.btnClearSealImg);
 
     const btnExportPresetEl = el.btnExportPreset;
     const btnImportPresetEl = el.btnImportPreset;
     const presetFileInputEl = el.presetFileInput;
     if (btnExportPresetEl) {
       btnExportPresetEl.onclick = () => {
-        let customBrushes = [];
-        try {
-          const parsed = JSON.parse(localStorage.getItem(CUSTOM_BRUSHES_KEY) || '[]');
-          if (Array.isArray(parsed)) customBrushes = parsed;
-        } catch (_) {}
+        const parsedBrushes = readStorageJSON(CUSTOM_BRUSHES_KEY, []);
+        const customBrushes = Array.isArray(parsedBrushes) ? parsedBrushes : [];
         const preset = {
           app: 'bokuseki',
           version: 2,
@@ -1204,12 +1105,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
           customBrushes
         };
         const blob = new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.download = 'bokuseki-preset.json';
-        a.href = url;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        downloadBlob(blob, 'bokuseki-preset.json', 1000);
         showToast('環境プリセット(JSON)を保存しました');
       };
     }
@@ -1265,8 +1161,10 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
                 state.sheenStrength = clamp(b.sheenStrength, 0, 1);
                 const gEl = el.sheenSlider;
                 const gvEl = el.sheenStrengthVal;
-                if (gEl) gEl.value = String(Math.round(state.sheenStrength * 100));
-                if (gvEl) gvEl.textContent = Math.round(state.sheenStrength * 100) + '%';
+                const sheenPct = Math.round(state.sheenStrength * 100);
+                if (gEl) gEl.value = String(sheenPct);
+                if (gvEl) gvEl.textContent = sheenPct + '%';
+                if (typeof ctrl.syncSheenTip === 'function') ctrl.syncSheenTip(sheenPct);
               }
               if (typeof b.metallic === 'boolean') {
                 state.metallic = b.metallic;
@@ -1305,15 +1203,11 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
               }
               if (typeof b.entryStyle === 'string') state.entryStyle = b.entryStyle;
               if (typeof b.infiniteInk === 'boolean') state.infiniteInk = b.infiniteInk;
-              document.querySelectorAll('.ink-shade-btn').forEach(btn => {
-                btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.density) - state.inkDensity) < 0.005);
-              });
-              document.querySelectorAll('.water-btn').forEach(btn => {
-                btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.water) - state.waterAmount) < 0.005);
-              });
-              document.querySelectorAll('[data-curve]').forEach(btn => {
-                const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
-                btn.classList.toggle('active', state.curvePreset !== 'custom' && Math.abs(state.hairSoftness - target) <= 0.08);
+              setActiveByDataAttr(document.querySelectorAll('.ink-shade-btn'), 'density', state.inkDensity, 0.005);
+              setActiveByDataAttr(document.querySelectorAll('.water-btn'), 'water', state.waterAmount, 0.005);
+              setActiveByDataAttr(document.querySelectorAll('[data-curve]'), 'curve', state.hairSoftness, 0.081, {
+                valueMap: HAIR_CURVE_MAP,
+                active: state.curvePreset !== 'custom',
               });
               applied.push('筆設定');
         }
@@ -1370,22 +1264,26 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
                 state.customPaperImg = null;
                 if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = 'none';
               } else if (typeof p.customPaperImgData === 'string') {
-                loadImgFromDataUrl(p.customPaperImgData, (img) => {
+                loadImageFromDataUrl(p.customPaperImgData, { requireDataImage: true }).then((img) => {
+                  if (!img) return;
                   state.customPaperImg = img;
                   if (el.btnClearPaperTex) el.btnClearPaperTex.style.display = '';
                   renderPaper();
                   compositeDisplay(false);
+                  if (typeof scheduleAutosave === 'function') scheduleAutosave();
                 });
               }
               if (p.guideImgData === null) {
                 state.guideImg = null;
                 if (el.btnClearGuideImg) el.btnClearGuideImg.style.display = 'none';
               } else if (typeof p.guideImgData === 'string') {
-                loadImgFromDataUrl(p.guideImgData, (img) => {
+                loadImageFromDataUrl(p.guideImgData, { requireDataImage: true }).then((img) => {
+                  if (!img) return;
                   state.guideImg = img;
                   if (el.btnClearGuideImg) el.btnClearGuideImg.style.display = '';
                   renderPaper();
                   compositeDisplay(false);
+                  if (typeof scheduleAutosave === 'function') scheduleAutosave();
                 });
               }
               if (Number.isFinite(p.sheetW) && Number.isFinite(p.sheetH)) {
@@ -1394,6 +1292,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
                 renderPaper();
                 compositeDisplay(false);
               }
+              if (typeof scheduleAutosave === 'function') scheduleAutosave();
             }
             if (opts.seal && data.seal && typeof data.seal === 'object') {
               const s = data.seal;
@@ -1425,21 +1324,20 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
                 state.sealImg = null;
                 syncSealImgRows(false);
               } else if (typeof s.sealImgData === 'string') {
-                loadImgFromDataUrl(s.sealImgData, (img) => {
+                loadImageFromDataUrl(s.sealImgData, { requireDataImage: true }).then((img) => {
+                  if (!img) return;
                   state.sealImg = img;
                   syncSealImgRows(true);
                 });
               }
+              if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
             }
             if (opts.customBrushes && Array.isArray(data.customBrushes)) {
               const valid = data.customBrushes.filter(it => it && it.id && it.name && it.data);
               let nextList = valid;
               if (opts.customBrushMode !== 'replace') {
-                let existing = [];
-                try {
-                  const parsed = JSON.parse(localStorage.getItem(CUSTOM_BRUSHES_KEY) || '[]');
-                  if (Array.isArray(parsed)) existing = parsed;
-                } catch (_) {}
+                const parsed = readStorageJSON(CUSTOM_BRUSHES_KEY, []);
+                const existing = Array.isArray(parsed) ? parsed : [];
                 const existingIds = new Set(existing.map(it => it.id));
                 const existingSig = new Set(existing.map(it => `${it.name}|${JSON.stringify(it.data)}`));
                 const added = [];
@@ -1456,9 +1354,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
               } else {
                 applied.push(`マイ筆(置換${valid.length})`);
               }
-              try {
-                localStorage.setItem(CUSTOM_BRUSHES_KEY, JSON.stringify(nextList));
-              } catch (_) {}
+              writeStorageJSON(CUSTOM_BRUSHES_KEY, nextList);
               bus.emit('customBrushes:changed');
             }
             if (!opts.silentToast) {
@@ -1520,32 +1416,21 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
     });
     const loadEnvSlots = () => {
-      try {
-        const raw = localStorage.getItem(ENV_SLOTS_KEY);
-        if (raw) {
-          const arr = JSON.parse(raw);
-          if (Array.isArray(arr)) {
-            return arr
-              .filter(it => it && typeof it === 'object' && it.data && typeof it.data === 'object')
-              .map((it, idx) => ({
-                id: it.id ? String(it.id) : `slot_${Date.now()}_${idx}`,
-                name: (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 14) : `設定 ${idx + 1}`,
-                data: it.data
-              }));
-          }
-        }
-      } catch (_) {}
-      return [];
+      const arr = readStorageJSON(ENV_SLOTS_KEY, []);
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .filter(it => it && typeof it === 'object' && it.data && typeof it.data === 'object')
+        .map((it, idx) => ({
+          id: it.id ? String(it.id) : `slot_${Date.now()}_${idx}`,
+          name: (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 14) : `設定 ${idx + 1}`,
+          data: it.data
+        }));
     };
-    const saveEnvSlots = (slots) => {
-      try { localStorage.setItem(ENV_SLOTS_KEY, JSON.stringify(slots)); } catch (_) {}
-    };
-    let activeEnvSlotId = (() => {
-      try { return localStorage.getItem(ENV_SLOTS_ACTIVE_KEY) || ''; } catch (_) { return ''; }
-    })();
+    const saveEnvSlots = (slots) => writeStorageJSON(ENV_SLOTS_KEY, slots);
+    let activeEnvSlotId = readStorage(ENV_SLOTS_ACTIVE_KEY, '');
     const setActiveEnvSlot = (id) => {
       activeEnvSlotId = id || '';
-      try { localStorage.setItem(ENV_SLOTS_ACTIVE_KEY, activeEnvSlotId); } catch (_) {}
+      writeStorage(ENV_SLOTS_ACTIVE_KEY, activeEnvSlotId);
     };
     const envSlotsListEl = document.getElementById('envSlotsList');
     const btnAddEnvSlotEl = document.getElementById('btnAddEnvSlot');
@@ -1565,32 +1450,21 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         nameEl.ondblclick = (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          const inp = document.createElement('input');
-          inp.type = 'text';
-          inp.className = 'env-slot-name-input';
-          inp.maxLength = 14;
-          inp.value = slot.name;
-          row.replaceChild(inp, nameEl);
-          let committed = false;
-          const finish = (save) => {
-            if (committed) return;
-            committed = true;
-            if (save) {
-              const nextName = inp.value.trim().slice(0, 14) || slot.name;
+          bindInlineRename({
+            container: row,
+            replaceEl: nameEl,
+            initialValue: slot.name,
+            className: 'env-slot-name-input',
+            maxLength: 14,
+            onCommit: (next) => {
+              const nextName = next || slot.name;
               const cur = loadEnvSlots();
               const target = cur.find(s => s.id === slot.id);
               if (target) target.name = nextName;
               saveEnvSlots(cur);
-            }
-            renderEnvSlots();
-          };
-          inp.onblur = () => finish(true);
-          inp.onkeydown = (ke) => {
-            if (ke.key === 'Enter') finish(true);
-            else if (ke.key === 'Escape') finish(false);
-          };
-          inp.focus();
-          inp.select();
+            },
+            onDone: () => renderEnvSlots(),
+          });
         };
         row.appendChild(nameEl);
 
@@ -1667,6 +1541,8 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     }
     renderEnvSlots();
 
+    let presetImportModalCtrl = null;
+    let presetImportModalEl = null;
     const openPresetImportModal = (data) => {
       const modal = document.getElementById('presetImportModal');
       if (!modal) {
@@ -1718,22 +1594,19 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       const appendRadio = modal.querySelector('input[name="piCustomBrushMode"][value="append"]');
       if (appendRadio) appendRadio.checked = true;
 
-      const closeModal = () => {
-        modal.hidden = true;
-        document.removeEventListener('keydown', onEsc);
-      };
-      const onEsc = (ev) => {
-        if (ev.key === 'Escape') closeModal();
-      };
-      document.addEventListener('keydown', onEsc);
-      modal.hidden = false;
-      modal.onclick = (ev) => { if (ev.target === modal) closeModal(); };
       const btnClose = document.getElementById('btnPresetImportClose');
       const btnCancel = document.getElementById('btnPresetImportCancel');
       const btnApply = document.getElementById('btnPresetImportApply');
       const btnToggleAll = document.getElementById('btnPresetImportToggleAll');
-      if (btnClose) btnClose.onclick = closeModal;
-      if (btnCancel) btnCancel.onclick = closeModal;
+      if (!presetImportModalCtrl || presetImportModalEl !== modal) {
+        presetImportModalEl = modal;
+        presetImportModalCtrl = bindModalClose({
+          modal,
+          closeButtons: [btnClose, btnCancel],
+        });
+      }
+      const closeModal = () => presetImportModalCtrl.close();
+      presetImportModalCtrl.open();
       if (btnToggleAll) {
         const chks = () => Array.from(modal.querySelectorAll('.preset-import-row:not([hidden]) input[type="checkbox"]'));
         const syncLbl = () => {
@@ -1792,33 +1665,23 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const helpModalEl = document.getElementById('helpModal');
     if (btnOpenHelpEl && helpModalEl) {
       const btnHelpClose = document.getElementById('btnHelpClose');
-      const tabGuide = document.getElementById('helpTabGuide');
-      const tabVersion = document.getElementById('helpTabVersion');
-      const paneGuide = document.getElementById('helpPaneGuide');
-      const paneVersion = document.getElementById('helpPaneVersion');
-      const setHelpTab = (which) => {
-        const isGuide = which !== 'version';
-        if (tabGuide) { tabGuide.classList.toggle('active', isGuide); tabGuide.setAttribute('aria-selected', String(isGuide)); }
-        if (tabVersion) { tabVersion.classList.toggle('active', !isGuide); tabVersion.setAttribute('aria-selected', String(!isGuide)); }
-        if (paneGuide) paneGuide.hidden = !isGuide;
-        if (paneVersion) paneVersion.hidden = isGuide;
-      };
-      const onHelpEsc = (ev) => {
-        if (ev.key === 'Escape') closeHelp();
-      };
-      const closeHelp = () => {
-        helpModalEl.hidden = true;
-        document.removeEventListener('keydown', onHelpEsc);
-      };
+      const setHelpTab = bindTabPair({
+        tabA: document.getElementById('helpTabGuide'),
+        tabB: document.getElementById('helpTabVersion'),
+        paneA: document.getElementById('helpPaneGuide'),
+        paneB: document.getElementById('helpPaneVersion'),
+        keyA: 'guide',
+        keyB: 'version',
+        displayMode: 'hidden',
+      });
+      const helpModalCtrl = bindModalClose({
+        modal: helpModalEl,
+        closeButtons: [btnHelpClose],
+      });
       btnOpenHelpEl.onclick = () => {
         setHelpTab('guide');
-        helpModalEl.hidden = false;
-        document.addEventListener('keydown', onHelpEsc);
+        helpModalCtrl.open();
       };
-      if (btnHelpClose) btnHelpClose.onclick = closeHelp;
-      helpModalEl.onclick = (ev) => { if (ev.target === helpModalEl) closeHelp(); };
-      if (tabGuide) tabGuide.onclick = () => setHelpTab('guide');
-      if (tabVersion) tabVersion.onclick = () => setHelpTab('version');
     }
 
     el.toolPenOnly.onclick = () => {
@@ -1836,24 +1699,43 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (el.inkDensity) el.inkDensity.value = String(pct);
       if (el.inkDensityVal) el.inkDensityVal.textContent = pct + '%';
       updateDeskToolsUI();
+      bus.emit('brush:changed');
     };
 
-    document.querySelectorAll('.ink-shade-btn[data-density]').forEach(btn => {
-      btn.onclick = () => {
-        applyInkDensity(btn.dataset.density);
-      };
+    bindButtonGroup({
+      buttons: document.querySelectorAll('.ink-shade-btn[data-density]'),
+      attr: 'density',
+      parse: parseFloat,
+      tolerance: 0.005,
+      onSelect: (v) => applyInkDensity(v),
     });
 
+    const popoverEntries = [
+      { pop: el.inkPopover, btn: el.btnInkShade },
+      { pop: el.hairTipPopover, btn: el.btnHairTip },
+      { pop: el.sizePopover, btn: el.btnBrushSize },
+      { pop: el.paperPopover, btn: el.toolPaper },
+      { pop: el.exportPopover, btn: el.btnExport },
+      { pop: el.sealPopover, btn: el.toolSeal },
+      { pop: el.langPopover, btn: el.btnLang },
+    ];
     const closeAllPopovers = () => {
-      [
-        el.inkPopover,
-        el.hairTipPopover, el.sizePopover, el.paperPopover, el.exportPopover, el.sealPopover, el.langPopover,
-        el.toolBrush, el.toolEraser, el.btnInkShade,
-        el.btnHairTip, el.btnBrushSize, el.toolPaper, el.btnExport, el.toolSeal, el.btnLang
-      ].forEach(node => { if (node) node.classList.remove('open'); });
+      popoverEntries.forEach(({ pop, btn }) => {
+        if (pop) pop.classList.remove('open');
+        if (btn) btn.classList.remove('open');
+      });
+      if (el.toolBrush) el.toolBrush.classList.remove('open');
+      if (el.toolEraser) el.toolEraser.classList.remove('open');
       activePopEl = null;
       activePopAnchor = null;
     };
+
+    if (el.btnLang && el.langPopover) {
+      el.btnLang.onclick = (e) => {
+        e.stopPropagation();
+        togglePopover(el.langPopover, el.btnLang);
+      };
+    }
 
     if (el.btnInkShade && el.inkPopover) {
       el.btnInkShade.onclick = (e) => { e.stopPropagation(); togglePopover(el.inkPopover, el.btnInkShade); };
@@ -1871,7 +1753,8 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
           if (el.inkDensity) el.inkDensity.value = String(ip);
           if (el.inkDensityVal) el.inkDensityVal.textContent = ip + '%';
         }
-        updateInkUI();
+        updateDeskToolsUI();
+        bus.emit('brush:changed');
       }, { passive: false });
     }
     if (el.btnHairTip && el.hairTipPopover) {
@@ -1886,345 +1769,71 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         if (el.brushSize) el.brushSize.value = String(state.brushSize);
         updateBrushSizeDot();
         renderBrush3D();
+        bus.emit('brush:changed');
       };
-      el.sizePopover.querySelectorAll('.size-preset-btn[data-size]').forEach(btn => {
-        btn.onclick = () => {
-          state.brushSize = clamp(Number(btn.dataset.size), 6, 160);
+      bindButtonGroup({
+        buttons: el.sizePopover.querySelectorAll('.size-preset-btn[data-size]'),
+        attr: 'size',
+        parse: (raw) => clamp(Number(raw), 6, 160),
+        tolerance: 1.001,
+        onSelect: (sz) => {
+          state.brushSize = sz;
           if (el.brushSize) el.brushSize.value = String(state.brushSize);
           updateBrushSizeDot();
           renderBrush3D();
-        };
+          bus.emit('brush:changed');
+        },
       });
     }
     if (el.toolPaper && el.paperPopover) {
       el.toolPaper.onclick = (e) => { e.stopPropagation(); togglePopover(el.paperPopover, el.toolPaper); };
-      const pTabTex = document.getElementById('paperTabTex');
-      const pTabPage = document.getElementById('paperTabPage');
-      const pPaneTex = document.getElementById('paperPaneTex');
-      const pPanePage = document.getElementById('paperPanePage');
-      const setPaperTab = (which) => {
-        const isTex = which === 'tex';
-        if (pTabTex) {
-          pTabTex.classList.toggle('active', isTex);
-          pTabTex.setAttribute('aria-selected', String(isTex));
-        }
-        if (pTabPage) {
-          pTabPage.classList.toggle('active', !isTex);
-          pTabPage.setAttribute('aria-selected', String(!isTex));
-        }
-        if (pPaneTex) pPaneTex.style.display = isTex ? 'flex' : 'none';
-        if (pPanePage) pPanePage.style.display = isTex ? 'none' : 'flex';
-      };
-      if (pTabTex) pTabTex.onclick = () => setPaperTab('tex');
-      if (pTabPage) pTabPage.onclick = () => setPaperTab('page');
+      bindTabPair({
+        tabA: document.getElementById('paperTabTex'),
+        tabB: document.getElementById('paperTabPage'),
+        paneA: document.getElementById('paperPaneTex'),
+        paneB: document.getElementById('paperPanePage'),
+        keyA: 'tex',
+        keyB: 'page',
+        displayMode: 'display',
+        flexDisplay: 'flex',
+      });
     }
 
     updateHairTipRailUI();
 
-    const RACK_STORAGE_KEY = 'bokuseki_brush_rack_v1';
-    const MAX_RACK_SLOTS = 8;
-    const DEFAULT_RACK_SLOTS = [
-      { id: 'chufude', label: '条幅', isDefault: true, size: 38, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
-      { id: 'kofude',  label: '小楷', isDefault: true, size: 10, density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
-      { id: 'kana',    label: '仮名', isDefault: true, size: 22, density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 1.35, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
-      { id: 'tenrei',  label: '篆隷', isDefault: true, size: 84, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 }
-    ];
-    const LEGACY_RACK_DEFAULTS = {
-      chufude: { size: 38, hair: 0.46, tip: 0.50 },
-      kofude:  { size: 14, hair: 0.08, tip: 0.12 },
-      kana:    { size: 18, hair: 0.10, tip: 0.92 },
-      tenrei:  { size: 44, hair: 0.90, tip: 0.10 }
-    };
-    const cloneDefaultRack = () => DEFAULT_RACK_SLOTS.map(s => ({ ...s }));
-    const loadRackSlots = () => {
-      try {
-        const raw = localStorage.getItem(RACK_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.slots) && parsed.slots.length > 0) {
-            return {
-              slots: parsed.slots.slice(0, MAX_RACK_SLOTS).map((s, i) => {
-                const base = cloneDefaultRack()[Math.min(i, 3)];
-                const merged = {
-                  ...base,
-                  ...s,
-                  id: s.id || `slot_${Date.now()}_${i}`,
-                  label: String(s.label || `筆 ${i + 1}`).slice(0, 12)
-                };
-                const legacy = LEGACY_RACK_DEFAULTS[merged.id];
-                const def = DEFAULT_RACK_SLOTS.find(d => d.id === merged.id);
-                if (legacy && def) {
-                  if (merged.size === legacy.size) merged.size = def.size;
-                  if (Math.abs((merged.hair ?? -1) - legacy.hair) < 0.001) merged.hair = def.hair;
-                  if (Math.abs((merged.tip ?? -1) - legacy.tip) < 0.001) merged.tip = def.tip;
-                }
-                return merged;
-              }),
-              activeId: parsed.activeId || parsed.slots[0].id
-            };
-          }
-        }
-      } catch (_) {}
-      return { slots: cloneDefaultRack(), activeId: 'chufude' };
-    };
-    let rackData = loadRackSlots();
-    let rackSlots = rackData.slots;
-    let activeRackId = rackSlots.some(s => s.id === rackData.activeId) ? rackData.activeId : rackSlots[0].id;
-    let isApplyingRack = false;
-    let rackSaveTimer = null;
+    const { applyBrushRackPreset } = createBrushRack({
+      bus,
+      state,
+      el,
+      t,
+      showToast,
+      updateBrushSizeDot,
+      updateHairTipRailUI,
+      drawPressureCurve,
+      syncSheenTip: (pct) => {
+        if (typeof ctrl.syncSheenTip === 'function') ctrl.syncSheenTip(pct);
+      },
+    });
 
-    const saveRackSlots = () => {
-      try {
-        localStorage.setItem(RACK_STORAGE_KEY, JSON.stringify({ slots: rackSlots, activeId: activeRackId }));
-      } catch (_) {}
-    };
-    const captureIntoActiveRack = () => {
-      if (isApplyingRack) return;
-      const cur = rackSlots.find(s => s.id === activeRackId);
-      if (!cur) return;
-      cur.size = state.brushSize;
-      cur.hair = state.hairSoftness;
-      cur.tip = state.tipLengthRatio;
-      cur.split = state.splitStrength;
-      cur.sheen = state.sheenStrength;
-      cur.inkCap = state.inkCapacity;
-      cur.dry = state.dryStrength;
-      cur.splatter = state.splatterStrength;
-      cur.dunbi = state.dunbiStrength;
-      clearTimeout(rackSaveTimer);
-      rackSaveTimer = setTimeout(saveRackSlots, 180);
-    };
-    bus.on('brush:changed', captureIntoActiveRack);
-
-    const applyBrushRackPreset = (rackId, notify = false) => {
-      const p = rackSlots.find(s => s.id === rackId);
-      if (!p) return;
-      isApplyingRack = true;
-      activeRackId = p.id;
-      state.brushSize = p.size;
-      state.hairSoftness = p.hair;
-      state.tipLengthRatio = p.tip;
-      state.splitStrength = p.split;
-      state.sheenStrength = p.sheen;
-      if (Number.isFinite(p.inkCap)) state.inkCapacity = p.inkCap;
-      if (Number.isFinite(p.dry)) state.dryStrength = p.dry;
-      if (Number.isFinite(p.splatter)) state.splatterStrength = p.splatter;
-      if (Number.isFinite(p.dunbi)) state.dunbiStrength = p.dunbi;
-      // 毛質に連動して表現カーブを更新（入力段の state.pressureCal と墨濃さ・水量は保持）
-      const hs = clamp(p.hair, 0, 1);
-      const tl = clamp(p.tip, 0, 1);
-      const a = hs <= 0.5 ? CURVE_PRESETS.langhao : CURVE_PRESETS.jianhao;
-      const b = hs <= 0.5 ? CURVE_PRESETS.jianhao : CURVE_PRESETS.yanghao;
-      const k = hs <= 0.5 ? hs * 2 : (hs - 0.5) * 2;
-      state.pressureCurve = [
-        { x: lerp(a[0].x, b[0].x, k), y: lerp(a[0].y, b[0].y, k) },
-        { x: lerp(a[1].x, b[1].x, k), y: lerp(a[1].y, b[1].y, k) }
-      ];
-      state.curvePreset = hs < 0.34 ? 'langhao' : hs < 0.67 ? 'jianhao' : 'yanghao';
-      state.tipLength = tl < 0.34 ? 'short' : tl < 0.67 ? 'medium' : 'long';
-      document.querySelectorAll('[data-curve]').forEach(btn => {
-        const target = btn.dataset.curve === 'langhao' ? 0 : btn.dataset.curve === 'jianhao' ? 0.5 : 1;
-        btn.classList.toggle('active', Math.abs(hs - target) <= 0.08);
-      });
-      document.querySelectorAll('.tip-len-btn').forEach(btn => {
-        const target = btn.dataset.tiplen === 'short' ? 0 : btn.dataset.tiplen === 'medium' ? 0.5 : 1;
-        btn.classList.toggle('active', Math.abs(tl - target) <= 0.08);
-      });
-      if (el.brushSize) el.brushSize.value = String(p.size);
-      updateBrushSizeDot();
-      if (el.inkCap) el.inkCap.value = String(Math.round(state.inkCapacity * 100));
-      if (el.inkCapVal) el.inkCapVal.textContent = state.inkCapacity.toFixed(1) + 'x';
-      if (el.dryStrength) el.dryStrength.value = String(Math.round(state.dryStrength * 100));
-      if (el.dryStrengthVal) el.dryStrengthVal.textContent = Math.round(state.dryStrength * 100) + '%';
-      if (el.splatterStrength) el.splatterStrength.value = String(Math.round(state.splatterStrength * 100));
-      if (el.splatterStrengthVal) el.splatterStrengthVal.textContent = Math.round(state.splatterStrength * 100) + '%';
-      if (el.splitSlider) el.splitSlider.value = String(Math.round(p.split * 100));
-      if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(p.split * 100) + '%';
-      if (el.sheenSlider) el.sheenSlider.value = String(Math.round(p.sheen * 100));
-      if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(p.sheen * 100) + '%';
-      updateHairTipRailUI();
-      drawPressureCurve();
-      renderBrushRack();
-      saveRackSlots();
-      isApplyingRack = false;
-      bus.emit('brush:changed');
-      if (notify) {
-        showToast(t('toastSwitchedBrush', { label: p.label }));
-      }
-    };
-
-    const startRenameRackSlot = (slot, wrap) => {
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'brush-rack-rename-input';
-      inp.maxLength = 12;
-      inp.value = slot.label;
-      let done = false;
-      const finish = (commit) => {
-        if (done) return;
-        done = true;
-        if (commit) {
-          const next = inp.value.trim().slice(0, 12);
-          if (next) {
-            slot.label = next;
-            saveRackSlots();
-          }
-        }
-        renderBrushRack();
-      };
-      inp.onkeydown = (e) => {
-        e.stopPropagation();
-        if (e.key === 'Enter') finish(true);
-        else if (e.key === 'Escape') finish(false);
-      };
-      inp.onblur = () => finish(true);
-      wrap.innerHTML = '';
-      wrap.appendChild(inp);
-      inp.focus();
-      inp.select();
-    };
-
-    const renderBrushRack = () => {
-      const grid = el.brushRackGrid;
-      if (!grid) return;
-      grid.innerHTML = '';
-      rackSlots.forEach((slot, idx) => {
-        const wrap = document.createElement('div');
-        wrap.className = 'brush-rack-slot';
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'brush-rack-btn' + (slot.id === activeRackId ? ' active' : '');
-        btn.dataset.rack = slot.id;
-        btn.textContent = slot.label;
-        const keyHint = idx < 4 ? `（${idx + 1}）` : '';
-        btn.title = `${slot.label}${keyHint} — ${Math.round(slot.size)}px（ダブルクリックで名前変更）`;
-        btn.onclick = () => {
-          if (slot.id === activeRackId) return;
-          applyBrushRackPreset(slot.id, true);
-        };
-        btn.ondblclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          startRenameRackSlot(slot, wrap);
-        };
-        wrap.appendChild(btn);
-        if (!slot.isDefault && rackSlots.length > 1) {
-          const del = document.createElement('button');
-          del.type = 'button';
-          del.className = 'brush-rack-del';
-          del.textContent = '×';
-          del.title = 'この枠を削除';
-          del.onclick = (e) => {
-            e.stopPropagation();
-            const wasActive = slot.id === activeRackId;
-            rackSlots = rackSlots.filter(s => s.id !== slot.id);
-            if (wasActive) {
-              applyBrushRackPreset(rackSlots[0].id, false);
-            } else {
-              saveRackSlots();
-              renderBrushRack();
-            }
-          };
-          wrap.appendChild(del);
-        }
-        grid.appendChild(wrap);
-      });
-      // 左レールの筆ボタン下部にも現在の枠位置をミニマルに表示（文字なし・アイコン迷子なし）
-      const pipsEl = document.getElementById('brushSlotPips');
-      if (pipsEl) {
-        pipsEl.innerHTML = '';
-        pipsEl.classList.toggle('is-dense', rackSlots.length > 5);
-        rackSlots.forEach((slot) => {
-          const pip = document.createElement('span');
-          pip.className = 'brush-slot-pip' + (slot.id === activeRackId ? ' active' : '');
-          pipsEl.appendChild(pip);
-        });
-      }
-      const activeIdx = rackSlots.findIndex(s => s.id === activeRackId);
-      if (el.btnHairTip && activeIdx >= 0) {
-        const s = rackSlots[activeIdx];
-        const keyHint = activeIdx < 4 ? ` (${activeIdx + 1})` : '';
-        el.btnHairTip.title = `${s.label}${keyHint} — 筆プリセット・毛質・穂長`;
-      }
-    };
-
-    if (el.btnBrushRackAdd) {
-      el.btnBrushRackAdd.onclick = () => {
-        if (rackSlots.length >= MAX_RACK_SLOTS) {
-          showToast(`筆枠は最大${MAX_RACK_SLOTS}枠までです`);
-          return;
-        }
-        const nextNum = rackSlots.length + 1;
-        const newSlot = {
-          id: `custom_${Date.now()}`,
-          label: `筆 ${nextNum}`,
-          isDefault: false,
-          size: state.brushSize,
-          density: state.inkDensity,
-          water: state.waterAmount,
-          hair: state.hairSoftness,
-          tip: state.tipLengthRatio,
-          split: state.splitStrength,
-          sheen: state.sheenStrength,
-          inkCap: state.inkCapacity,
-          dry: state.dryStrength,
-          splatter: state.splatterStrength,
-          dunbi: state.dunbiStrength
-        };
-        rackSlots.push(newSlot);
-        activeRackId = newSlot.id;
-        saveRackSlots();
-        renderBrushRack();
-        showToast(`「${newSlot.label}」を追加しました`);
-      };
-    }
-    if (el.btnBrushRackReset) {
-      el.btnBrushRackReset.onclick = () => {
-        rackSlots = cloneDefaultRack();
-        applyBrushRackPreset('chufude', false);
-        showToast('筆枠を既定の4枠に戻しました');
-      };
-    }
-    if (!location.hash || !location.hash.startsWith('#brush=')) {
-      applyBrushRackPreset(activeRackId, false);
-    } else {
-      renderBrushRack();
-    }
-
-    // Close popovers on outside click
+    // Close popovers on outside click (single registry including langPopover)
     document.addEventListener('pointerdown', (e) => {
-      if (el.inkPopover && !el.inkPopover.contains(e.target) && !el.btnInkShade.contains(e.target)) {
-        el.inkPopover.classList.remove('open');
-        el.btnInkShade.classList.remove('open');
-      }
-      if (el.hairTipPopover && el.btnHairTip && !el.hairTipPopover.contains(e.target) && !el.btnHairTip.contains(e.target)) {
-        el.hairTipPopover.classList.remove('open');
-        el.btnHairTip.classList.remove('open');
-      }
-      if (el.exportPopover && el.btnExport && !el.exportPopover.contains(e.target) && !el.btnExport.contains(e.target)) {
-        el.exportPopover.classList.remove('open');
-        el.btnExport.classList.remove('open');
-      }
-      const sealPopChk = el.sealPopover;
-      const toolSealChk = el.toolSeal;
-      if (sealPopChk && toolSealChk && !sealPopChk.contains(e.target) && !toolSealChk.contains(e.target)) {
-        sealPopChk.classList.remove('open');
-        toolSealChk.classList.remove('open');
-      }
-      if (el.sizePopover && !el.sizePopover.contains(e.target) && !el.btnBrushSize.contains(e.target)) {
-        el.sizePopover.classList.remove('open');
-        el.btnBrushSize.classList.remove('open');
-      }
-      if (el.paperPopover && !el.paperPopover.contains(e.target) && !el.toolPaper.contains(e.target)) {
-        el.paperPopover.classList.remove('open');
-        el.toolPaper.classList.remove('open');
-      }
+      popoverEntries.forEach(({ pop, btn }) => {
+        if (pop && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
+          pop.classList.remove('open');
+          if (btn) btn.classList.remove('open');
+          if (activePopEl === pop) {
+            activePopEl = null;
+            activePopAnchor = null;
+          }
+        }
+      });
     });
 
     // Escape key closes open popovers or drawer cleanly
     const platePopoverEl = el.platePopover;
     const railLayersBtnEl = el.railLayersBtn;
     const pinPlateBtnEl = el.btnPinPlatePop;
+    let platePopPinned = false;
     const togglePlatePopover = (force) => {
       if (!platePopoverEl) return;
       const next = (typeof force === 'boolean') ? force : !platePopoverEl.classList.contains('open');
@@ -2250,13 +1859,13 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     if (pinPlateBtnEl) {
       pinPlateBtnEl.onclick = (e) => {
         e.stopPropagation();
-        window._platePopPinned = !window._platePopPinned;
-        pinPlateBtnEl.classList.toggle('active', !!window._platePopPinned);
+        platePopPinned = !platePopPinned;
+        pinPlateBtnEl.classList.toggle('active', platePopPinned);
       };
     }
     document.addEventListener('pointerdown', (e) => {
       if (!platePopoverEl || !platePopoverEl.classList.contains('open')) return;
-      if (window._platePopPinned) return;
+      if (platePopPinned) return;
       const stackEl = el.railPlateStack;
       if (
         platePopoverEl.contains(e.target) ||
@@ -2309,6 +1918,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     // Layers
     ctrl.togglePopover = togglePopover;
     ctrl.closeAllPopovers = closeAllPopovers;
+    ctrl.isPlatePopPinned = () => platePopPinned;
     ctrl.applyBrushRackPreset = applyBrushRackPreset;
   }
 
@@ -2350,6 +1960,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         copy.visible = src.visible;
         copy.paletteIdx = src.paletteIdx;
         copy.paletteColor = src.paletteColor;
+        copy.hasInk = src.hasInk;
         copy.ctx.drawImage(src.canvas, 0, 0);
         state.layers.splice(idx + 1, 0, copy);
         state.activeLayerId = copy.id;
@@ -2361,6 +1972,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     el.btnMergeLayer.onclick = () => {
       const idx = state.layers.findIndex(l => l.id === state.activeLayerId);
       if (idx <= 0) return;
+      stopAllWetDiffusion();
       pushHistory(true);
       const upper = state.layers[idx];
       const lower = state.layers[idx - 1];
@@ -2369,10 +1981,12 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         blend: upper.blend || 'multiply',
         isOpaque: isOpaqueLightColor(upperHex, getCurrentPaper().dark),
       });
+      lower.hasInk = Boolean(lower.hasInk || upper.hasInk);
       state.layers.splice(idx, 1);
       state.activeLayerId = lower.id;
       renderLayerList();
       compositeDisplay(false);
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
     };
     const deleteLayerById = (targetId) => {
       if (state.layers.length <= 1) {
@@ -2382,6 +1996,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       let idx = state.layers.findIndex(l => l.id === targetId);
       if (idx === -1) idx = state.layers.findIndex(l => l.id === state.activeLayerId);
       if (idx === -1) idx = state.layers.length - 1;
+      stopAllWetDiffusion();
       pushHistory(true);
       state.layers.splice(idx, 1);
       const nextLayer = state.layers[Math.max(0, idx - 1)];
@@ -2407,15 +2022,20 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         compositeDisplay(false);
       });
     };
+    el.layerOpacity.onchange = () => {
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
+    };
     el.layerBlend.onchange = (e) => {
       const l = getActiveLayer();
       if (!l) return;
       l.blend = e.target.value;
       compositeDisplay(false);
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
     };
 
     // Top actions: preserve aspect ratio by centering instead of stretching
     el.btnOrient.onclick = () => {
+      stopAllWetDiffusion();
       pushHistory(true);
       const prevW = state.sheetW;
       const prevH = state.sheetH;
@@ -2438,7 +2058,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const c = document.createElement('canvas');
         c.width = state.sheetW;
         c.height = state.sheetH;
-        const ctx = c.getContext('2d');
+        const ctx = c.getContext('2d', { willReadFrequently: true });
         const ox = Math.round((state.sheetW - prevW) / 2);
         const oy = Math.round((state.sheetH - prevH) / 2);
         ctx.drawImage(l.canvas, ox, oy);
@@ -2446,6 +2066,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       });
       fitCanvas();
       renderLayerList();
+      if (typeof scheduleAutosave === 'function') scheduleAutosave();
     };
 
     el.btnUndo.onclick = undo;
@@ -2466,6 +2087,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       }
       if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
       el.btnClear.classList.remove('armed');
+      stopAllWetDiffusion();
       pushHistory(false);
       l.ctx.clearRect(0, 0, state.sheetW, state.sheetH);
       l.vectorStrokes = [];
@@ -2484,218 +2106,8 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         isDarkPaper: getCurrentPaper().dark,
         resolveLayerHex: (l) => (COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color,
       });
-      const a = document.createElement('a');
-      a.download = 'bokuseki.png';
-      a.href = out.toDataURL('image/png');
-      a.click();
+      downloadUrl(out.toDataURL('image/png'), 'bokuseki.png');
       showToast('PNGを保存しました');
-    };
-
-    const buildStrokeRibbonPath = (rawPts) => {
-      if (!rawPts || !rawPts.length) return '';
-      // 1) 重複・極近接点を間引いて法線の暴れを防ぐ
-      const pts = [];
-      for (let i = 0; i < rawPts.length; i++) {
-        const p = rawPts[i];
-        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-        if (!pts.length) {
-          pts.push({ x: p.x, y: p.y, w: Math.max(0.8, Number(p.w) || 2) });
-        } else {
-          const prev = pts[pts.length - 1];
-          if (Math.hypot(p.x - prev.x, p.y - prev.y) >= 0.8 || i === rawPts.length - 1) {
-            pts.push({ x: p.x, y: p.y, w: Math.max(0.8, Number(p.w) || 2) });
-          }
-        }
-      }
-      if (!pts.length) return '';
-      if (pts.length === 1) {
-        const p = pts[0];
-        const r = Math.max(0.6, p.w * 0.5);
-        return `M ${(p.x - r).toFixed(2)} ${p.y.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p.x + r).toFixed(2)} ${p.y.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p.x - r).toFixed(2)} ${p.y.toFixed(2)} Z`;
-      }
-
-      // 2) 太さ（筆圧）の2パス平滑化（起筆・収筆の端点は保持）
-      let widths = pts.map((p) => p.w);
-      if (pts.length >= 3) {
-        for (let pass = 0; pass < 2; pass++) {
-          const nextW = widths.slice();
-          for (let i = 1; i < pts.length - 1; i++) {
-            nextW[i] = widths[i - 1] * 0.22 + widths[i] * 0.56 + widths[i + 1] * 0.22;
-          }
-          widths = nextW;
-        }
-      }
-
-      // 3) 単位ベクトル平均による滑らかな接線・法線算出（転折で潰れにくい）
-      const tangents = [];
-      const left = [];
-      const right = [];
-      let lastNx = 0, lastNy = -1;
-      let lastTx = 1, lastTy = 0;
-      for (let i = 0; i < pts.length; i++) {
-        let tx = 0, ty = 0;
-        if (i > 0) {
-          const dx0 = pts[i].x - pts[i - 1].x;
-          const dy0 = pts[i].y - pts[i - 1].y;
-          const l0 = Math.hypot(dx0, dy0);
-          if (l0 > 0.001) { tx += dx0 / l0; ty += dy0 / l0; }
-        }
-        if (i < pts.length - 1) {
-          const dx1 = pts[i + 1].x - pts[i].x;
-          const dy1 = pts[i + 1].y - pts[i].y;
-          const l1 = Math.hypot(dx1, dy1);
-          if (l1 > 0.001) { tx += dx1 / l1; ty += dy1 / l1; }
-        }
-        const tLen = Math.hypot(tx, ty);
-        let nx = lastNx, ny = lastNy;
-        if (tLen > 0.001) {
-          tx /= tLen;
-          ty /= tLen;
-          lastTx = tx;
-          lastTy = ty;
-          nx = -ty;
-          ny = tx;
-          lastNx = nx;
-          lastNy = ny;
-        } else {
-          tx = lastTx;
-          ty = lastTy;
-        }
-        tangents.push({ x: tx, y: ty });
-        const r = Math.max(0.4, widths[i] * 0.5);
-        left.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
-        right.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
-      }
-
-      const fmt = (p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
-      const appendCubicChain = (arr) => {
-        let seg = '';
-        const n = arr.length;
-        for (let i = 0; i < n - 1; i++) {
-          const p0 = arr[Math.max(0, i - 1)];
-          const p1 = arr[i];
-          const p2 = arr[i + 1];
-          const p3 = arr[Math.min(n - 1, i + 2)];
-          const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
-          const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-          seg += ` C ${fmt(c1)} ${fmt(c2)} ${fmt(p2)}`;
-        }
-        return seg;
-      };
-
-      // 4) Catmull-Rom → 3次ベジェ（C）で左右の輪郭を滑らかに接続し、細い入り抜きは鋭く収束させる
-      const maxW = Math.max(...widths);
-      const r0 = Math.max(0.25, widths[0] * 0.5);
-      const rEnd = Math.max(0.25, widths[widths.length - 1] * 0.5);
-      const t0 = tangents[0];
-      const tEnd = tangents[tangents.length - 1];
-      const startSharp = r0 < maxW * 0.22;
-      const endSharp = rEnd < maxW * 0.22;
-      const capStart = startSharp ? r0 * 0.2 : r0 * 0.65;
-      const capEnd = endSharp ? rEnd * 0.2 : rEnd * 0.68;
-
-      const rightRev = right.slice().reverse();
-      let d = `M ${fmt(left[0])}`;
-      d += appendCubicChain(left);
-      // 収筆キャップ（細ければ鋭く尖らせ、太ければ自然な丸みに）
-      const lLast = left[left.length - 1];
-      const rLast = right[right.length - 1];
-      if (endSharp) {
-        const endTipX = pts[pts.length - 1].x + tEnd.x * Math.max(1.2, rEnd * 1.4);
-        const endTipY = pts[pts.length - 1].y + tEnd.y * Math.max(1.2, rEnd * 1.4);
-        d += ` L ${endTipX.toFixed(2)} ${endTipY.toFixed(2)} L ${fmt(rLast)}`;
-      } else {
-        d += ` C ${(lLast.x + tEnd.x * capEnd).toFixed(2)} ${(lLast.y + tEnd.y * capEnd).toFixed(2)} ${(rLast.x + tEnd.x * capEnd).toFixed(2)} ${(rLast.y + tEnd.y * capEnd).toFixed(2)} ${fmt(rLast)}`;
-      }
-      d += appendCubicChain(rightRev);
-      // 起筆キャップ
-      const rFirst = right[0];
-      const lFirst = left[0];
-      if (startSharp) {
-        const startTipX = pts[0].x - t0.x * Math.max(1.0, r0 * 1.2);
-        const startTipY = pts[0].y - t0.y * Math.max(1.0, r0 * 1.2);
-        d += ` L ${startTipX.toFixed(2)} ${startTipY.toFixed(2)} L ${fmt(lFirst)} Z`;
-      } else {
-        d += ` C ${(rFirst.x - t0.x * capStart).toFixed(2)} ${(rFirst.y - t0.y * capStart).toFixed(2)} ${(lFirst.x - t0.x * capStart).toFixed(2)} ${(lFirst.y - t0.y * capStart).toFixed(2)} ${fmt(lFirst)} Z`;
-      }
-      return d;
-    };
-
-    const layerGroupOpenTag = (safeName, lOp, blend) => {
-      const styleAttr = (blend && blend !== 'source-over') ? ` style="mix-blend-mode:${blend};"` : '';
-      return `  <g id="${safeName}" opacity="${lOp}"${styleAttr}>\n`;
-    };
-
-    const resolveExportLayerColor = (l) => (
-      l.isSeal
-        ? (l.paletteColor || '#CF3A2C')
-        : ((COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color)
-    );
-
-    const appendLayerSvgPaths = (l) => {
-      const strokes = l.vectorStrokes || [];
-      const layerHex = resolveExportLayerColor(l);
-      let body = '';
-      let count = 0;
-      const hasPerStrokeTraced = !l.isSeal && strokes.some(s => s && s.d);
-      if (hasPerStrokeTraced) {
-        for (const s of strokes) {
-          const d = s.d || (s.points && s.points.length ? buildStrokeRibbonPath(s.points) : '');
-          if (!d) continue;
-          const op = Number.isFinite(s.opacity) ? s.opacity : 1;
-          body += `    <path d="${d}" fill="${layerHex}" fill-opacity="${op}" fill-rule="evenodd" stroke="none"/>\n`;
-          count++;
-        }
-        return { body, count };
-      }
-      const traced = traceCanvasToSvgPath(l.canvas);
-      if (traced.d) {
-        body += `    <path d="${traced.d}" fill="${layerHex}" fill-rule="evenodd" stroke="none"/>\n`;
-        return { body, count: traced.loops };
-      }
-      if (strokes.length) {
-        for (const s of strokes) {
-          const d = buildStrokeRibbonPath(s.points);
-          if (!d) continue;
-          body += `    <path d="${d}" fill="${layerHex}" fill-opacity="${s.opacity}" fill-rule="nonzero" stroke="none"/>\n`;
-          count++;
-        }
-      }
-      return { body, count };
-    };
-
-    const exportSVG = () => {
-      if (typeof flushPendingSvgTraces === 'function') flushPendingSvgTraces();
-      const w = state.sheetW;
-      const h = state.sheetH;
-      let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-      svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="geometricPrecision">\n`;
-      let totalPaths = 0;
-      for (const l of state.layers) {
-        if (!l.visible) continue;
-        const lOp = Number(clamp(l.opacity != null ? l.opacity : 1, 0, 1).toFixed(3));
-        const safeName = String(l.name || 'layer').replace(/[<>&"']/g, '');
-        const res = appendLayerSvgPaths(l);
-        if (res.count > 0) {
-          svg += layerGroupOpenTag(safeName, lOp, l.blend);
-          svg += res.body;
-          svg += `  </g>\n`;
-          totalPaths += res.count;
-        }
-      }
-      svg += `</svg>\n`;
-      if (totalPaths === 0) {
-        showToast('書き出すストロークがありません');
-        return;
-      }
-      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.download = 'bokuseki.svg';
-      a.href = url;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(t('toastSvgSaved', { count: totalPaths }));
     };
 
     el.btnExport.onclick = (e) => {
@@ -2712,49 +2124,16 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         exportPNG();
       };
     }
-    const exportSeparatedSVGs = () => {
-      if (typeof flushPendingSvgTraces === 'function') flushPendingSvgTraces();
-      const w = state.sheetW;
-      const h = state.sheetH;
-      let fileCount = 0;
-      state.layers.forEach((l, idx) => {
-        if (!l.visible) return;
-        const lOp = Number(clamp(l.opacity != null ? l.opacity : 1, 0, 1).toFixed(3));
-        const safeName = String(l.name || `layer${idx + 1}`).replace(/[<>&"'\\/:*?]/g, '_');
-        const res = appendLayerSvgPaths(l);
-        if (res.count === 0) return;
-        let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-        svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="geometricPrecision">\n`;
-        svg += layerGroupOpenTag(safeName, lOp, l.blend);
-        svg += res.body;
-        svg += `  </g>\n</svg>\n`;
-        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.download = `bokuseki-${String(idx + 1).padStart(2, '0')}-${safeName}.svg`;
-        a.href = url;
-        setTimeout(() => {
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }, fileCount * 160);
-        fileCount++;
-      });
-      if (fileCount === 0) {
-        showToast('書き出すストロークのある表示レイヤーがありません');
-        return;
-      }
-      showToast(t('toastSplitSvgSaved', { count: fileCount }));
-    };
     if (el.btnExportSVG) {
       el.btnExportSVG.onclick = () => {
         closeAllPopovers();
-        exportSVG();
+        exportSVG({ state, colors: COLORS, flushPendingSvgTraces, showToast, t });
       };
     }
     if (el.btnExportSplitSVG) {
       el.btnExportSplitSVG.onclick = () => {
         closeAllPopovers();
-        exportSeparatedSVGs();
+        exportSeparatedSVGs({ state, colors: COLORS, flushPendingSvgTraces, showToast, t });
       };
     }
 
@@ -2836,127 +2215,86 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     });
   }
 
-  function bindEditableSliderValues() {
-    const SPECIAL = {
-      inkCapVal: { scale: 0.01, step: '0.1' },
-      paperBleedVal: { scale: 100, step: '5' },
-    };
-    const targets = document.querySelectorAll(
-      '.slider-val, #paperBleedVal, #guideImgOpacityVal, #guideMarginVal, #guideOpacityVal'
-    );
-    targets.forEach((span) => {
-      if (span.dataset.editableInit === '1') return;
-      const parent = span.parentElement;
-      if (!parent) return;
-      const slider = parent.querySelector('input[type="range"]');
-      if (!slider) return;
-      span.dataset.editableInit = '1';
-      span.classList.add('slider-val-editable');
-      span.setAttribute('role', 'button');
-      span.setAttribute('tabindex', '0');
-      span.title = span.title || 'クリックして直接入力';
-
-      const startEdit = (e) => {
-        if (e) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        if (span.dataset.editing === '1') return;
-        span.dataset.editing = '1';
-
-        const spec = SPECIAL[span.id] || { scale: 1, step: slider.step || '1' };
-        const scale = spec.scale;
-        const sliderVal = Number(slider.value);
-        const min = slider.min !== '' ? Number(slider.min) : -Infinity;
-        const max = slider.max !== '' ? Number(slider.max) : Infinity;
-        const displayVal = Number.isFinite(sliderVal)
-          ? (scale < 1 ? Number((sliderVal * scale).toFixed(2)) : Math.round(sliderVal * scale))
-          : parseFloat(span.textContent) || 0;
-
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.className = 'slider-val-input';
-        input.value = String(displayVal);
-        if (Number.isFinite(min)) input.min = String(scale < 1 ? Number((min * scale).toFixed(2)) : Math.round(min * scale));
-        if (Number.isFinite(max)) input.max = String(scale < 1 ? Number((max * scale).toFixed(2)) : Math.round(max * scale));
-        input.step = spec.step;
-        input.style.width = Math.max(span.offsetWidth + 8, 42) + 'px';
-        input.setAttribute('aria-label', slider.getAttribute('aria-label') || '数値入力');
-
-        let finished = false;
-        const cleanup = () => {
-          span.style.display = '';
-          span.dataset.editing = '';
-          if (input.parentNode) input.parentNode.removeChild(input);
-        };
-
-        const commit = () => {
-          if (finished) return;
-          finished = true;
-          const parsed = Number(input.value);
-          if (Number.isFinite(parsed) && input.value.trim() !== '') {
-            let nextSlider = parsed / scale;
-            nextSlider = clamp(nextSlider, min, max);
-            const sStep = slider.step && slider.step !== 'any' ? Number(slider.step) : 1;
-            if (Number.isFinite(sStep) && sStep > 0) {
-              nextSlider = Math.round(nextSlider / sStep) * sStep;
-              const dec = (String(sStep).split('.')[1] || '').length;
-              nextSlider = Number(nextSlider.toFixed(dec));
-            }
-            slider.value = String(nextSlider);
-            slider.dispatchEvent(new Event('input', { bubbles: true }));
-            slider.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-          cleanup();
-        };
-
-        const cancel = () => {
-          if (finished) return;
-          finished = true;
-          cleanup();
-        };
-
-        input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-        input.addEventListener('mousedown', (ev) => ev.stopPropagation());
-        input.addEventListener('click', (ev) => ev.stopPropagation());
-        input.addEventListener('keydown', (ev) => {
-          ev.stopPropagation();
-          if (ev.key === 'Enter') {
-            ev.preventDefault();
-            commit();
-          } else if (ev.key === 'Escape') {
-            ev.preventDefault();
-            cancel();
-          }
-        });
-        input.addEventListener('blur', commit);
-
-        span.style.display = 'none';
-        span.insertAdjacentElement('afterend', input);
-        input.focus();
-        input.select();
-      };
-
-      span.addEventListener('pointerdown', (e) => e.stopPropagation());
-      span.addEventListener('click', startEdit);
-      span.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          startEdit(e);
-        }
-      });
-    });
-  }
-
   function initControls() {
     const ctrl = {};
-    bindPaletteControls();
+    bindPaletteControls(ctrl);
     bindPaperControls();
     bindBrushPhysicsControls(ctrl);
     bindBrushSliders(ctrl);
     bindPopoverAndToolControls(ctrl);
     bindLayerAndTopActions(ctrl);
     bindGlobalEvents(ctrl);
-    bindEditableSliderValues();
+    bindEditableSliderValues({
+      overrides: {
+        waterAmountVal: {
+          getValue: () => Math.round((state.waterAmount != null ? state.waterAmount : 0.4) * 100),
+          min: 0, max: 300, round: Math.round,
+          ariaLabel: '水量を直接入力（%）',
+          titleHint: 'クリックで直接入力',
+          apply: (pct) => ctrl.applyWaterAmount(pct / 100, 3.0),
+        },
+        inkDensityVal: {
+          getValue: () => Math.round((state.inkDensity != null ? state.inkDensity : 1.0) * 100),
+          min: 1, max: 100, round: Math.round,
+          ariaLabel: '墨の濃さを直接入力（%）',
+          titleHint: 'クリックで直接入力',
+          apply: (pct) => {
+            state.inkDensity = pct / 100;
+            if (el.inkDensity) el.inkDensity.value = String(clamp(pct, 20, 100));
+            if (el.inkDensityVal) el.inkDensityVal.textContent = pct + '%';
+            updateDeskToolsUI();
+          },
+        },
+        sheenStrengthVal: {
+          getValue: () => Math.round((state.sheenStrength != null ? state.sheenStrength : 0.5) * 100),
+          min: 0, max: 100, round: Math.round,
+          ariaLabel: '光沢を直接入力（%）',
+          titleHint: 'クリックで直接入力',
+          apply: (pct) => {
+            state.sheenStrength = pct / 100;
+            if (el.sheenSlider) el.sheenSlider.value = String(pct);
+            if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = pct + '%';
+            if (typeof ctrl.syncSheenTip === 'function') ctrl.syncSheenTip(pct);
+          },
+        },
+        sizePopVal: {
+          getValue: () => Math.round(state.brushSize),
+          min: 1, max: 500, round: Math.round,
+          ariaLabel: '筆の太さを直接入力（px）',
+          titleHint: 'クリックで直接入力',
+          apply: (px) => {
+            state.brushSize = px;
+            if (el.brushSize) el.brushSize.value = String(clamp(px, 6, 160));
+            updateBrushSizeDot();
+            renderBrush3D();
+          },
+        },
+      },
+      specialScales: {
+        inkCapVal: { scale: 0.01 },
+        paperBleedVal: { scale: 100 },
+      },
+      onCommit: (span) => {
+        const id = span && span.id;
+        if (id === 'paperBleedVal' || id === 'guideImgOpacityVal' || id === 'guideMarginVal' || id === 'guideOpacityVal' || id === 'layerOpacityVal') {
+          if (typeof scheduleAutosave === 'function') scheduleAutosave();
+        } else if (id === 'sealSizeVal' || id === 'sealChipVal') {
+          if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
+        } else {
+          bus.emit('brush:changed');
+          if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
+        }
+      },
+    });
+    return {
+      syncSheenTip: (pct) => {
+        if (typeof ctrl.syncSheenTip === 'function') ctrl.syncSheenTip(pct);
+      },
+      closeAllPopovers: () => {
+        if (typeof ctrl.closeAllPopovers === 'function') ctrl.closeAllPopovers();
+      },
+      isPlatePopPinned: () => (typeof ctrl.isPlatePopPinned === 'function' ? ctrl.isPlatePopPinned() : false),
+    };
   }
 
 
