@@ -1132,7 +1132,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         const b = data.brush;
         if (opts.brush) {
               if (Number.isFinite(b.brushSize)) {
-                state.brushSize = clamp(b.brushSize, 6, 240);
+                state.brushSize = clamp(b.brushSize, 6, 160);
                 if (el.brushSize) el.brushSize.value = String(state.brushSize);
                 updateBrushSizeDot();
               }
@@ -1786,14 +1786,14 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       el.btnBrushSize.onwheel = (e) => {
         e.preventDefault();
         const step = state.brushSize >= 80 ? 8 : 4;
-        state.brushSize = clamp(state.brushSize + (e.deltaY < 0 ? step : -step), 6, 240);
+        state.brushSize = clamp(state.brushSize + (e.deltaY < 0 ? step : -step), 6, 160);
         if (el.brushSize) el.brushSize.value = String(state.brushSize);
         updateBrushSizeDot();
         renderBrush3D();
       };
       el.sizePopover.querySelectorAll('.size-preset-btn[data-size]').forEach(btn => {
         btn.onclick = () => {
-          state.brushSize = clamp(Number(btn.dataset.size), 6, 240);
+          state.brushSize = clamp(Number(btn.dataset.size), 6, 160);
           if (el.brushSize) el.brushSize.value = String(state.brushSize);
           updateBrushSizeDot();
           renderBrush3D();

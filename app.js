@@ -794,7 +794,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
 
   function updateBrushSizeDot() {
-    const norm = clamp((state.brushSize - 6) / (240 - 6), 0, 1);
+    const norm = clamp((state.brushSize - 6) / (160 - 6), 0, 1);
     if (el.brushSizeDot) {
       const px = Math.round(lerp(4, 16, Math.pow(norm, 0.55)));
       el.brushSizeDot.style.width = px + 'px';
@@ -4518,7 +4518,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   const applyCustomBrushData = (p) => {
     if (!p || typeof p !== 'object') return;
-    if (Number.isFinite(p.size)) state.brushSize = clamp(p.size, 6, 240);
+    if (Number.isFinite(p.size)) state.brushSize = clamp(p.size, 6, 160);
     if (Number.isFinite(p.density)) state.inkDensity = clamp(p.density, 0.2, 1.0);
     if (Number.isFinite(p.water)) state.waterAmount = clamp(p.water, 0, 1.5);
     if (Number.isFinite(p.hair)) state.hairSoftness = clamp(p.hair, 0, 1);
@@ -5475,7 +5475,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const p = JSON.parse(raw);
       if (!p || typeof p !== 'object') return;
       if (Number.isFinite(p.brushSize)) {
-        state.brushSize = clamp(p.brushSize, 6, 240);
+        state.brushSize = clamp(p.brushSize, 6, 160);
         if (el.brushSize) el.brushSize.value = String(state.brushSize);
       }
       if (Number.isFinite(p.inkDensity)) {
@@ -6201,7 +6201,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     function applyBrushSharePayload(d) {
       if (!d || typeof d !== 'object') return false;
-      if (Number.isFinite(d.bs)) state.brushSize = clamp(d.bs, 6, 240);
+      if (Number.isFinite(d.bs)) state.brushSize = clamp(d.bs, 6, 160);
       if (Number.isFinite(d.id)) state.inkDensity = clamp(d.id, 0.2, 1.0);
       if (Number.isFinite(d.wa)) state.waterAmount = clamp(d.wa, 0, 1.5);
       if (Number.isFinite(d.hs)) state.hairSoftness = clamp(d.hs, 0, 1);

@@ -147,7 +147,7 @@
       brush: 'Brush (B) / Shift: Line', waterBrush: 'Water Brush (W)',
       eraser: 'Blotter (E)', seal: 'Stamp (S)',
       color: 'Ink Color (Right-click to edit)', inkstone: 'Refill Ink (R)',
-      brushSize: 'Brush Size (6–240, scroll wheel)', inkShade: 'Ink & Water (Wheel: Ink / Shift: Water)',
+      brushSize: 'Brush Size (6–160, scroll wheel)', inkShade: 'Ink & Water (Wheel: Ink / Shift: Water)',
       waterJar: 'Water / Bleed', hairTip: 'Brush Presets / Hair / Tip (1-4)',
       rack_chufude: 'Standard', rack_kofude: 'Fine', rack_kana: 'Slender', rack_tenrei: 'Broad',
       rackTip_chufude: 'Standard (1) — Balanced / Medium / 38px',
