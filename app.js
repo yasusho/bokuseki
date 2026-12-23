@@ -2096,22 +2096,28 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const turnRate = clamp((d / Math.max(4.0, dragLen * 0.95)) * hair.snap, 0.08, 0.97);
       bristleAngle = lerpAngle(bristleAngle, blendedTarget, turnRate);
 
-      // 筆の割れ・ねじれ物理（急な転折／低水量での強押／墨切れで穂先が2〜3束に分かれる）
+      // 筆の割れ・ねじれ物理（急な転折／強押／墨切れ／割れやすさ設定で穂先が2〜3束に分かれる）
       const angDiff = Math.atan2(Math.sin(bristleAngle - prevAng), Math.cos(bristleAngle - prevAng));
       const absTurn = Math.abs(angDiff);
       const water = clamp((state.waterAmount != null ? state.waterAmount : 0.40) * 1.4, 0, 2.0);
-      // 通常の含水量で押し込んだときは筆割れさせず、まとまった綺麗な押さえを保つ
-      const dryPressFactor = clamp((0.28 - water) / 0.28, 0, 1) * clamp((press - 0.48) / 0.52, 0, 1);
+      const splitParam = clamp(state.splitStrength != null ? state.splitStrength : 0.50, 0, 1);
+      // 含水量が少ないほど、また「割れやすさ」が高いほど押し込みで割れやすい
+      const dryPressFactor = clamp((lerp(0.28, 0.85, splitParam) - water) / 0.55, 0, 1) * clamp((press - 0.38) / 0.62, 0, 1);
       const lowInkFactor = state.infiniteInk ? 0 : clamp((0.56 - state.bellyInk) / 0.56, 0, 1);
-      const turnImpulse = absTurn > 0.08 ? clamp((absTurn - 0.08) * 2.4, 0, 0.65) : 0;
+      const turnImpulse = absTurn > 0.06 ? clamp((absTurn - 0.06) * lerp(2.2, 3.6, splitParam), 0, lerp(0.65, 1.0, splitParam)) : 0;
+      // 割れやすさが高いときは直線でもわずかに穂先が分かれるベース量を持たせる
+      const baseSplit = Math.max(0, splitParam - 0.45) * 0.58 * clamp(press + 0.15, 0, 1);
       // 柔らかい羊毫・長鋒ほどねじれて割れやすい
       const flexMul = lerp(0.45, 1.65, state.hairSoftness) * lerp(0.65, 1.45, state.tipLengthRatio);
-      const targetSplit = clamp((turnImpulse + dryPressFactor * 0.85 + lowInkFactor * 0.62) * flexMul, 0, 1);
+      const targetSplit = splitParam <= 0.01
+        ? 0
+        : clamp((baseSplit + turnImpulse + dryPressFactor * 0.85 + lowInkFactor * 0.65) * flexMul, 0, 1);
       if (targetSplit > bristleSplit) {
-        bristleSplit = lerp(bristleSplit, targetSplit, 0.36);
+        bristleSplit = lerp(bristleSplit, targetSplit, lerp(0.32, 0.52, splitParam));
       } else {
-        // 潤筆時は素早くまとまり直し、渇筆時は割れが粘る
-        bristleSplit = lerp(bristleSplit, targetSplit, lerp(0.05, 0.16, water));
+        // 潤筆時はまとまり直し、渇筆時や割れやすさ高設定時は割れが粘る
+        const recoverRate = lerp(0.05, 0.16, water) * lerp(1.15, 0.45, splitParam);
+        bristleSplit = lerp(bristleSplit, targetSplit, recoverRate);
       }
       if (absTurn > 0.06) {
         bristleTwist = clamp(bristleTwist * 0.72 + Math.sign(angDiff) * Math.min(1, absTurn * 3.5) * 0.38, -1, 1);
@@ -2272,9 +2278,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     sCtx.rotate(angle + twistRot);
     sCtx.globalCompositeOperation = 'source-over';
 
-    const splitMul = clamp((state.splitStrength != null ? state.splitStrength : 0.50) * 2.0, 0, 2.0);
-    const splitAmt = clamp(bristleSplit * splitMul * lerp(1.15, 0.45, water), 0, 1);
-    const canSplit = splitAmt > 0.22 && radius >= 4.8;
+    const splitParam = clamp(state.splitStrength != null ? state.splitStrength : 0.50, 0, 1);
+    const splitMul = splitParam <= 0.01 ? 0 : clamp(splitParam * 2.2, 0, 2.2);
+    const splitAmt = clamp(bristleSplit * splitMul * lerp(1.15, lerp(0.45, 0.85, splitParam), water), 0, 1);
+    const canSplit = splitAmt > 0.18 && radius >= 4.2;
     const drawStageAt = (ox, oy, sw, sh, rot, alphaMul) => {
       sCtx.save();
       sCtx.translate(ox, oy);
@@ -2304,8 +2311,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       drawStageAt(0, fiberJitLat, drawW, drawH * asymScale, fiberJitRot, 1.0);
     } else {
       // 筆割れ（双筆／三つ割れ）：2束が左右へ開き、間に和紙の白い谷が残る
-      const sNorm = clamp((splitAmt - 0.22) / 0.78, 0, 1);
-      const sep = radius * (0.28 + sNorm * 0.44);
+      const sNorm = clamp((splitAmt - 0.18) / 0.82, 0, 1);
+      const sep = radius * (0.30 + sNorm * 0.56);
       const twistBias = bristleTwist * radius * 0.09 * sNorm;
       const splay = (0.08 + sNorm * 0.18);
       const subH = drawH * lerp(0.76, 0.46, sNorm);
