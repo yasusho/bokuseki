@@ -147,11 +147,11 @@
 
       <div class="rail-bottom-group">
         <div class="rail-sep" style="margin:2px 0;"></div>
-        <button id="railAddColorBtn" class="rail-plate-add" type="button" title="色を選ぶ・予備の色版" aria-label="色を選ぶ・予備の色版">
+        <button id="railAddColorBtn" class="rail-plate-add" type="button" title="パレット・新規レイヤー" aria-label="パレット・新規レイヤー">
           <span class="rail-plate-add-glyph" aria-hidden="true">＋</span>
         </button>
         <span id="colorDot" class="color-dot" aria-hidden="true" style="display:none;"></span>
-        <div id="railPlateStack" class="rail-plate-stack" aria-label="色版レイヤー（ドラッグで並び替え / 右クリックで表示切替）"></div>
+        <div id="railPlateStack" class="rail-plate-stack" aria-label="レイヤー（ドラッグで並び替え / 右クリックで表示切替）"></div>
         <button id="railLayersBtn" class="rail-plate-more" type="button" title="レイヤー管理パネル" aria-label="レイヤー管理パネル" style="position:relative;">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/layers.svg');"></span>
         </button>
@@ -613,7 +613,7 @@
     <button id="btnExportSVG" class="choice-card" type="button" style="width:100%;height:34px;flex-direction:row;gap:6px;font-size:12px;font-weight:600;" title="ベクターSVGとして保存" aria-label="SVG保存">
       <span class="ico ico-mask" style="width:15px;height:15px;--ico-url:url('assets/icons/export-svg.svg');"></span>SVG
     </button>
-    <button id="btnExportSplitSVG" class="choice-card" type="button" style="display:none;width:100%;height:32px;flex-direction:row;gap:5px;font-size:11px;font-weight:600;border-top:1px solid var(--border);margin-top:2px;padding-top:4px;" title="表示中の色版（レイヤー）ごとに個別SVGを書き出します" aria-label="分版SVG書き出し">
+    <button id="btnExportSplitSVG" class="choice-card" type="button" style="display:none;width:100%;height:32px;flex-direction:row;gap:5px;font-size:11px;font-weight:600;border-top:1px solid var(--border);margin-top:2px;padding-top:4px;" title="表示中のレイヤーごとに個別SVGを書き出します" aria-label="レイヤー別SVG書き出し">
       <span class="ico ico-mask" style="width:14px;height:14px;--ico-url:url('assets/icons/export-split-svg.svg');"></span>分版SVG
     </button>
   </div>
@@ -670,8 +670,8 @@
     </div>
   </div>
 
-  <!-- 色・色版パネル -->
-  <div id="platePopover" class="plate-popover" aria-label="色・色版レイヤー管理">
+  <!-- パレット・レイヤーパネル -->
+  <div id="platePopover" class="plate-popover" aria-label="パレット・レイヤー管理">
     <div id="drawerLayers" class="drawer-body">
       <div class="plate-pop-header">
         <div class="active-color-chip">
@@ -687,14 +687,14 @@
       </div>
       <div class="unified-color-sec">
         <div id="plateModeBar" class="plate-mode-bar">
-          <span id="plateModeText" class="plate-mode-text">新規色版に描画</span>
+          <span id="plateModeText" class="plate-mode-text">新規レイヤー（そのまま描けます）</span>
           <button id="btnBackToNewPlate" class="plate-mode-reset" type="button" hidden>新規へ</button>
         </div>
         <div id="swatchGrid" class="swatch-grid"></div>
         <div class="palette-utils-row">
-          <label class="palette-edit-chip" for="customColor" title="選択中のスロット色を変更（この色の版にも反映）">
+          <label class="palette-edit-chip" for="customColor" title="選択中のパレット色を変更">
             <input id="customColor" type="color" value="#141210" aria-label="色を変更" />
-            <span id="lblCustomColorEdit">スロット色を編集</span>
+            <span id="lblCustomColorEdit">パレット色を編集</span>
           </label>
           <div class="palette-util-btns">
             <button id="btnResetPalette" class="icon-btn" type="button" title="初期色に戻す" aria-label="初期色に戻す">
@@ -707,9 +707,9 @@
         </div>
       </div>
       <div class="plate-sec-head">
-        <span class="plate-sec-title" id="ttlPlatesSection">色版</span>
+        <span class="plate-sec-title" id="ttlPlatesSection">レイヤー</span>
         <div class="layer-toolbar">
-          <button id="btnAddLayer" class="icon-btn" type="button" title="新しい色版を追加" aria-label="追加">
+          <button id="btnAddLayer" class="icon-btn" type="button" title="新しいレイヤーを追加" aria-label="追加">
             <span class="ico ico-mask" style="width:14px;height:14px;--ico-url:url('assets/icons/add.svg');"></span>
           </button>
           <button id="btnDupLayer" class="icon-btn" type="button" title="複製" aria-label="複製">
@@ -725,7 +725,7 @@
       </div>
       <div id="layerList" class="plate-layer-list"></div>
       <div class="layer-inspector">
-        <div id="layerInspectorHint" class="layer-inspector-hint">既存の色版を選ぶと色・不透明度・合成を変更できます</div>
+        <div id="layerInspectorHint" class="layer-inspector-hint">レイヤーを選ぶと色・不透明度・合成を変更できます</div>
         <div id="layerInspectorControls" class="layer-inspector-controls" hidden>
           <div class="row layer-inspector-row">
             <label class="layer-inspector-lbl" for="layerOpacity">不透明度</label>
