@@ -2,7 +2,7 @@
 
 ブラウザを開くだけですぐに使える、デジタル毛筆・書道アプリです。
 
-インストールや会員登録、ビルドツールは不要で、GitHub Pages やローカル環境（`index.html` 直接開き含む）でそのまま動きます。
+インストールや会員登録、ビルドツールは不要で、GitHub Pages やローカルの静的サーバーでそのまま動きます（ES Modules 使用のため `file://` 直開きは不可）。
 
 デモ：<https://yasusho.github.io/bokuseki/>
 
@@ -67,20 +67,32 @@ bokuseki/
 ├── js/
 │   ├── utils.js        # 数値・色ユーティリティ、OneEuroFilter、軽量イベントバス
 │   ├── spline.js       # 単調スプライン補間・リサンプリング
-│   ├── pressure.js     # 擬似筆圧モデル・筆圧カーブ・毛質物理定数
-│   ├── storage.js      # IndexedDB 自動保存・共有URLコーデック
+│   ├── pressure.js     # 擬似筆圧モデル・筆圧カーブ・墨持ち計算・墨残量ステートマシン
+│   ├── state-machines.js # ツール切替ステートマシン
+│   ├── viewport.js     # ズーム・パン・表示解像度バケット計算
+│   ├── storage.js      # IndexedDB 自動保存・プロジェクト保存/読込
+│   ├── share.js        # 共有URLコーデック
+│   ├── project-utils.js # プロジェクトメタ情報・ダウンロード補助
 │   ├── brush-tip.js    # 毛束ティアドロップ先端アトラス生成
+│   ├── brush-rack.js   # 筆ラック（プリセット管理・永続化）
+│   ├── brush3d.js      # 3D筆先オーバーレイ・傾き垂直補正
+│   ├── history.js      # Undo/Redo 履歴スタック管理
+│   ├── layers.js       # レイヤー判定・D&D並べ替え
+│   ├── palette.js      # パレット・色版・レイヤー着色管理
 │   ├── paper.js        # 和紙テクスチャ描画・凹凸/毛細管透過率マップ・罫線
 │   ├── diffusion.js    # 和紙毛細管セルラー拡散エンジン（滲み計算）
+│   ├── pigment-mix.js  # 顔料減法混色（Kubelka-Munk 系）合成
 │   ├── seal.js         # 落款スタンプ描画
-│   └── controls.js     # UIイベント配線（6ドメイン ctx 経由）
+│   ├── svg-trace.js    # Canvas → SVG パス変換
+│   ├── export-svg.js   # SVG / 分版SVG 書き出し
+│   ├── ui-helpers.js   # スライダー同期・ボタン群・モーダル等の共通UIヘルパー
+│   └── controls.js     # UIイベント配線
 ├── assets/
-│   ├── icons/          # UIアイコン（1個1ファイル、計42 SVG）
+│   ├── icons/          # UIアイコン（SVG）
 │   ├── papers/         # 用紙テクスチャ画像（washi / torinoko / dark）
 │   ├── favicon.png     # ファビコン（64×64）
 │   └── icon-512.png    # アプリアイコン / OGP用（512×512）
-└── tests/
-    └── core.test.js    # 純粋関数（utils / spline / pressure / event bus）テスト
+└── tests/              # 単体テスト（node:test）
 
 ```
 
@@ -92,12 +104,10 @@ bokuseki/
 
   ```
   node --check app.js i18n.js js/*.js
-  
   ```
 
-* **コア関数のスモークテスト**：
+* **単体テスト**：
 
   ```
-  node tests/core.test.js
-  
+  npm test
   ```
