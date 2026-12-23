@@ -1249,7 +1249,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const nextSlotDef = COLORS[nextSlotIdx];
     const nextHex = (nextSlotDef && nextSlotDef.hex) || state.color;
     const nextRawName = (nextSlotDef && nextSlotDef.name) ? nextSlotDef.name : '';
-    const nextLocalName = nextRawName ? I18N_HELPER.colorName(currentLang, nextRawName) : '';
+    const nextLocalName = nextRawName ? I18N_HELPER.colorName(currentLang, nextRawName) : t('newPlateTitle');
     const newRow = document.createElement('button');
     newRow.type = 'button';
     newRow.className = 'layer-item layer-item-new' + (state.newLayerArmed ? ' active' : '');
@@ -1259,20 +1259,20 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     newTab.className = 'layer-color-dot is-display-only';
     newTab.style.background = nextHex;
     const newPlus = document.createElement('span');
-    newPlus.className = 'layer-new-plus';
+    newPlus.className = 'layer-eye-btn layer-new-eye-slot';
+    newPlus.setAttribute('aria-hidden', 'true');
     newPlus.textContent = '＋';
+    const newThumb = document.createElement('span');
+    newThumb.className = 'layer-thumb layer-thumb-standby';
+    newThumb.style.background = paper.bg;
+    newThumb.setAttribute('aria-hidden', 'true');
     const newTextCol = document.createElement('div');
     newTextCol.className = 'layer-text-col';
     const newTitle = document.createElement('span');
     newTitle.className = 'layer-name';
-    newTitle.textContent = t('newPlateTitle');
-    const newMeta = document.createElement('span');
-    newMeta.className = 'layer-meta';
-    newMeta.textContent = nextLocalName
-      ? t('newPlateNextColor', { name: nextLocalName })
-      : t('newPlateChooseColor');
-    newTextCol.append(newTitle, newMeta);
-    newRow.append(newTab, newPlus, newTextCol);
+    newTitle.textContent = nextLocalName;
+    newTextCol.append(newTitle);
+    newRow.append(newTab, newPlus, newThumb, newTextCol);
     newRow.onclick = () => {
       if (!state.newLayerArmed) {
         state.newLayerArmed = true;
