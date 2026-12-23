@@ -6,6 +6,7 @@
 import { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline as _smoothResampleSpline } from './js/spline.js';
 import { idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, idbListProjects, idbPutProject, idbGetProject, idbDeleteProject, serializeProjectFile, parseProjectFile, sanitizeProjectFilename } from './js/storage.js';
 import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, INK_THRESHOLDS, sanitizePressureCal, createPseudoState, stepPseudoPressure, classifyInkState, transitionInk, computeInkDrainRate, computeDwellInkDrain } from './js/pressure.js';
+import { transitionTool } from './js/state-machines.js';
 import { createPaperEngine, getGuideStrokeColor as _getGuideStrokeColor, drawPaperGuides as _drawPaperGuides } from './js/paper.js';
 import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/brush-tip.js';
 import { createWetDiffusionEngine } from './js/diffusion.js';
@@ -3938,35 +3939,30 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
 
   function setTool(tool) {
-    const prevTool = state.tool;
-    if (prevTool !== 'seal' && tool === 'seal') {
-      // 落款ツールへ入る前のツール・レイヤー・筆色を記憶し、黒系（黒墨/青墨）なら自動で朱墨(2)へ切替
-      state._preSealTool = prevTool || 'brush';
-      state._preSealLayerId = state.activeLayerId;
-      state._preSealPaletteIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
-      if (state.activePaletteIdx == null || state.activePaletteIdx === 0 || state.activePaletteIdx === 1) {
-        selectPaletteSlot(2, false);
-      }
-    } else if (prevTool === 'seal' && tool !== 'seal') {
-      // 落款ツールから戻る際は、元の筆色・レイヤーへ復元（赤のままにならないようにする）
-      if (state._preSealPaletteIdx != null && state._preSealPaletteIdx >= 0) {
-        selectPaletteSlot(state._preSealPaletteIdx, false);
-      }
-      if (state._preSealLayerId && state.layers.some(l => l.id === state._preSealLayerId)) {
-        state.activeLayerId = state._preSealLayerId;
-      }
-      state._preSealTool = null;
-      state._preSealLayerId = null;
-      state._preSealPaletteIdx = null;
+    const tr = transitionTool({
+      tool: state.tool,
+      activeLayerId: state.activeLayerId,
+      activePaletteIdx: state.activePaletteIdx,
+      preSealTool: state._preSealTool,
+      preSealLayerId: state._preSealLayerId,
+      preSealPaletteIdx: state._preSealPaletteIdx,
+      layerIds: state.layers.map((l) => l.id),
+    }, tool);
+    if (tr.selectPaletteIdx != null) {
+      selectPaletteSlot(tr.selectPaletteIdx, false);
     }
-    state.tool = tool;
-    el.toolBrush.classList.toggle('active', tool === 'brush');
-    el.toolEraser.classList.toggle('active', tool === 'eraser');
-    if (el.toolWaterBrush) el.toolWaterBrush.classList.toggle('active', tool === 'waterBrush');
-    const tsEl = el.toolSeal;
-    if (tsEl) tsEl.classList.toggle('active', tool === 'seal');
-    const isBrushLike = tool === 'brush' || tool === 'waterBrush';
-    const isSeal = tool === 'seal';
+    if (tr.restoreLayerId != null) {
+      state.activeLayerId = tr.restoreLayerId;
+    }
+    state._preSealTool = tr.preSeal.tool;
+    state._preSealLayerId = tr.preSeal.layerId;
+    state._preSealPaletteIdx = tr.preSeal.paletteIdx;
+    state.tool = tr.tool;
+    const { isBrushLike, isSeal, cursor } = tr.spec;
+    el.toolBrush.classList.toggle('active', tr.tool === 'brush');
+    el.toolEraser.classList.toggle('active', tr.tool === 'eraser');
+    if (el.toolWaterBrush) el.toolWaterBrush.classList.toggle('active', tr.tool === 'waterBrush');
+    if (el.toolSeal) el.toolSeal.classList.toggle('active', isSeal);
     if (el.railSepInk) el.railSepInk.style.display = isBrushLike ? '' : 'none';
     if (el.inkstoneBtn) el.inkstoneBtn.style.display = isBrushLike ? '' : 'none';
     if (el.wipeInkBtn) el.wipeInkBtn.style.display = isBrushLike ? '' : 'none';
@@ -3992,7 +3988,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         el.btnBrushSize.classList.remove('open');
       }
     }
-    el.displayCanvas.style.cursor = tool === 'eraser' ? 'cell' : (tool === 'waterBrush' ? 'grab' : (tool === 'seal' ? 'pointer' : 'crosshair'));
+    el.displayCanvas.style.cursor = cursor;
   }
 
   function savePaletteInk(idx) {

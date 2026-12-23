@@ -2155,7 +2155,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
         setTool('brush');
       } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 'w') {
         closeAllPopovers();
-        setTool('water');
+        setTool('waterBrush');
       } else if (!e.metaKey && !e.ctrlKey && !e.altKey && k === 's') {
         closeAllPopovers();
         setTool('seal');
