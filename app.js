@@ -1580,6 +1580,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
 
   function renderPlateBar() {
+    if (el.railAddColorBtn) {
+      const nextSlotIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
+      const nextSlotDef = COLORS[nextSlotIdx];
+      const nextHex = (nextSlotDef && nextSlotDef.hex) || state.color || '#141210';
+      const nextName = (nextSlotDef && nextSlotDef.name) ? I18N_HELPER.colorName(currentLang, nextSlotDef.name) : '';
+      const [rr, gg, bb] = hexToRgbTuple(nextHex);
+      const lum = (0.2126 * rr + 0.7152 * gg + 0.0722 * bb) / 255;
+      el.railAddColorBtn.style.background = nextHex;
+      el.railAddColorBtn.style.color = lum > 0.62 ? '#141210' : '#FFFFFF';
+      el.railAddColorBtn.classList.toggle('active', !!state.newLayerArmed);
+      el.railAddColorBtn.setAttribute('aria-pressed', state.newLayerArmed ? 'true' : 'false');
+      el.railAddColorBtn.title = nextName ? `${nextName}（${t('newPlateTitle')}）` : t('newPlateTip');
+    }
     const stack = el.railPlateStack;
     if (!stack) return;
     stack.innerHTML = '';
@@ -1646,7 +1659,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
               if (typeof scheduleAutosave === 'function') scheduleAutosave();
             }
           } else if (!dragged) {
-            if (state.activeLayerId === l.id) {
+            if (!state.newLayerArmed && state.activeLayerId === l.id) {
               const pop = el.platePopover;
               if (pop) {
                 const next = !pop.classList.contains('open');
@@ -1659,6 +1672,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
               state.activeLayerId = l.id;
               if (!l.isSeal && l.paletteIdx != null && l.paletteIdx >= 0) {
                 selectPaletteSlot(l.paletteIdx, false);
+              } else if (!l.isSeal && l.paletteColor) {
+                state.color = l.paletteColor;
+                buildBrushTipAtlas(l.paletteColor);
+                el.colorDot.style.background = l.paletteColor;
+                bus.emit('brush:changed');
               }
               renderLayerList();
             }
