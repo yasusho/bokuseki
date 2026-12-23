@@ -1238,7 +1238,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const paper = getCurrentPaper();
     const total = state.layers.length;
     const isSingleBlankCanvas = (total === 0 || (total === 1 && isLayerEmpty(state.layers[0])));
-    if (isSingleBlankCanvas && !state.newLayerArmed) {
+    if (isSingleBlankCanvas && !drawing && !state.newLayerArmed) {
       state.newLayerArmed = true;
     }
 
@@ -1604,7 +1604,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       el.railAddColorBtn.style.color = lum > 0.62 ? '#141210' : '#FFFFFF';
       el.railAddColorBtn.classList.toggle('active', !!state.newLayerArmed);
       el.railAddColorBtn.setAttribute('aria-pressed', state.newLayerArmed ? 'true' : 'false');
-      el.railAddColorBtn.title = nextName ? `${nextName}（${t('newPlateTitle')}）` : t('newPlateTip');
+      el.railAddColorBtn.title = nextName ? t('railAddColorTip', { name: nextName }) : t('newPlateTip');
     }
     const stack = el.railPlateStack;
     if (!stack) return;
@@ -4048,6 +4048,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       bleedCtx.clearRect(0, 0, state.sheetW, state.sheetH);
       strokeCrossCtx.clearRect(0, 0, state.sheetW, state.sheetH);
       strokeCtx.clearRect(0, 0, state.sheetW, state.sheetH);
+      state.newLayerArmed = false;
       renderLayerList();
     }
 
