@@ -2094,7 +2094,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     // 和紙の凹凸に応じた微細な毛先の揺らぎ（湿った押さえ時は抑えて輪郭を整える）
     const jitCalm = lerp(1.0, 0.35, pressSettle * (1.0 - dry));
     const fiberJitLat = (paperH - 0.5) * radius * (0.045 + dry * 0.09) * jitCalm;
-    const fiberJitRot = ((absorbNoise - 0.5) * (0.045 + dry * 0.065) + bristleTwist * 0.025) * jitCalm;
+    const fiberJitRot = ((paperH - 0.5) * (0.045 + dry * 0.065) + bristleTwist * 0.025) * jitCalm;
 
     if (drawing) {
       expandActiveStrokeDirtyRect(x + sideShiftX, y + sideShiftY, Math.max(drawW, drawH) * 0.72 + 10);
