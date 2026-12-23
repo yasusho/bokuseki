@@ -81,7 +81,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     sheetH: 1120,
     tool: 'brush',
     preset: 'medium',
-    brushSize: 38,
+    brushSize: 36,
     inkDensity: 1.0,
     color: '#0D0C0B',
     entryStyle: 'auto',

@@ -945,8 +945,8 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
 }
 .size-preset-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
 }
 .size-preset-btn {
   display: flex;
