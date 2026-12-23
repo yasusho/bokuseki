@@ -112,6 +112,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     sheenStrength: 0.50,
     metallic: false,
     activePaletteIdx: 0,
+    newLayerArmed: true,
     sealText: '墨',
     sealShape: 'square',
     sealStyle: 'hakubun',
@@ -1239,6 +1240,37 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       });
     };
 
+    const nextSlotIdx = state.activePaletteIdx != null ? state.activePaletteIdx : 0;
+    const nextSlotDef = COLORS[nextSlotIdx];
+    const nextHex = (nextSlotDef && nextSlotDef.hex) || state.color;
+    const nextName = (nextSlotDef && nextSlotDef.name) ? nextSlotDef.name : '';
+    const newRow = document.createElement('button');
+    newRow.type = 'button';
+    newRow.className = 'layer-item layer-item-new' + (state.newLayerArmed ? ' active' : '');
+    newRow.setAttribute('aria-pressed', state.newLayerArmed ? 'true' : 'false');
+    newRow.title = 'パレットの色を選んで新しい色版に描きます';
+    const newTab = document.createElement('span');
+    newTab.className = 'layer-color-dot is-display-only';
+    newTab.style.background = nextHex;
+    const newPlus = document.createElement('span');
+    newPlus.className = 'layer-new-plus';
+    newPlus.textContent = '＋';
+    const newTextCol = document.createElement('div');
+    newTextCol.className = 'layer-text-col';
+    const newTitle = document.createElement('span');
+    newTitle.className = 'layer-name';
+    newTitle.textContent = '新しい色版';
+    const newMeta = document.createElement('span');
+    newMeta.className = 'layer-meta';
+    newMeta.textContent = nextName ? `次の色: ${nextName}` : '色を選んで追加';
+    newTextCol.append(newTitle, newMeta);
+    newRow.append(newTab, newPlus, newTextCol);
+    newRow.onclick = () => {
+      state.newLayerArmed = true;
+      renderLayerList();
+    };
+    el.layerList.appendChild(newRow);
+
     for (let i = total - 1; i >= 0; i--) {
       const l = state.layers[i];
       const slotHexForRow = l.isSeal
@@ -1246,7 +1278,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         : ((COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color);
       const item = document.createElement('div');
       item.className = 'layer-item'
-        + (l.id === state.activeLayerId ? ' active' : '')
+        + (!state.newLayerArmed && l.id === state.activeLayerId ? ' active' : '')
         + (!l.visible ? ' is-hidden' : '');
       item.style.setProperty('--layer-col', slotHexForRow);
       item.dataset.layerId = l.id;
@@ -1332,7 +1364,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
               return;
             }
             renderLayerList._lastTap = { id: l.id, t: now };
-            if (state.activeLayerId !== l.id) {
+            if (state.newLayerArmed || state.activeLayerId !== l.id) {
+              state.newLayerArmed = false;
               state.activeLayerId = l.id;
               if (!l.isSeal && l.paletteIdx != null && l.paletteIdx >= 0) {
                 selectPaletteSlot(l.paletteIdx, false);
@@ -1431,23 +1464,13 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         textCol.appendChild(meta);
       }
 
-      const colorDot = document.createElement('button');
-      colorDot.type = 'button';
-      colorDot.className = 'layer-color-dot' + (l.isSeal ? ' is-seal' : '');
+      const colorDot = document.createElement('span');
+      colorDot.className = 'layer-color-dot is-display-only' + (l.isSeal ? ' is-seal' : '');
       colorDot.style.background = slotHexForRow;
+      colorDot.setAttribute('aria-hidden', 'true');
       if (l.isSeal) {
         colorDot.textContent = t('sealGlyph');
-        colorDot.title = t('sealColorChangeTip');
-        colorDot.setAttribute('aria-label', t('sealColorChangeTip'));
-      } else {
-        colorDot.title = t('layerColorChangeTip');
-        colorDot.setAttribute('aria-label', t('layerColorChangeTip'));
       }
-      colorDot.onpointerdown = (e) => e.stopPropagation();
-      colorDot.onclick = (e) => {
-        e.stopPropagation();
-        openLayerColorPop(l, colorDot);
-      };
       const moveWrap = document.createElement('div');
       moveWrap.className = 'layer-move-btns';
       const mkMove = (dir) => {
@@ -1476,7 +1499,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         return b;
       };
       moveWrap.append(mkMove(1), mkMove(-1));
-      item.append(eyeBtn, thumb, colorDot, textCol, moveWrap);
+      item.append(colorDot, eyeBtn, thumb, textCol, moveWrap);
       el.layerList.appendChild(item);
     }
 
@@ -1566,6 +1589,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
                 if (lb) lb.classList.toggle('active', next);
               }
             } else {
+              state.newLayerArmed = false;
               state.activeLayerId = l.id;
               if (!l.isSeal && l.paletteIdx != null && l.paletteIdx >= 0) {
                 selectPaletteSlot(l.paletteIdx, false);
@@ -4136,27 +4160,47 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     syncSwatchGridUI();
     updateColorHeader(hex, COLORS[idx].name);
     if (fromUser) {
-      // 色を選ぶだけでは空レイヤーを増殖させない（描画開始時に必要なら自動で新レイヤーを上に作る）
       const activeLayer = getActiveLayer();
-      const activeIsEmpty = activeLayer && !activeLayer.isSeal && !activeLayer.hasInk && (!activeLayer.vectorStrokes || activeLayer.vectorStrokes.length === 0);
-      if (activeIsEmpty) {
-        activeLayer.paletteIdx = idx;
-        activeLayer.paletteColor = hex;
-        if (isAutoLayerName(activeLayer.name)) {
-          const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
-          const others = state.layers.filter(l => l.id !== activeLayer.id && !l.isSeal && (l.paletteIdx != null ? l.paletteIdx : 0) === idx).length;
-          activeLayer.name = others > 0 ? `${baseName} ${others + 1}` : baseName;
-        }
-        renderLayerList();
-        if (typeof scheduleAutosave === 'function') scheduleAutosave();
-      } else if (activeLayer) {
-        const sameColor = !activeLayer.isSeal
+      if (!state.newLayerArmed && activeLayer) {
+        const curHex = activeLayer.isSeal
+          ? (activeLayer.paletteColor || '').toLowerCase()
+          : ((COLORS[activeLayer.paletteIdx != null ? activeLayer.paletteIdx : 0]?.hex) || activeLayer.paletteColor || '').toLowerCase();
+        const sameSlot = !activeLayer.isSeal
           && (activeLayer.paletteIdx != null ? activeLayer.paletteIdx === idx : false)
           && (!activeLayer.paletteColor || activeLayer.paletteColor.toLowerCase() === hex.toLowerCase());
-        if (!sameColor) {
-          const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
-          showToast(`次の線から「${baseName}」の新規レイヤーに描画します`, 2400);
+        if (!sameSlot && curHex !== hex.toLowerCase()) {
+          pushHistory(true);
+          if (activeLayer.isSeal) {
+            activeLayer.paletteIdx = null;
+            activeLayer.paletteColor = hex;
+          } else {
+            activeLayer.paletteIdx = idx;
+            activeLayer.paletteColor = hex;
+            if (isAutoLayerName(activeLayer.name)) {
+              const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
+              const others = state.layers.filter(l => l.id !== activeLayer.id && !l.isSeal && (l.paletteIdx != null ? l.paletteIdx : 0) === idx).length;
+              activeLayer.name = others > 0 ? `${baseName} ${others + 1}` : baseName;
+            }
+          }
+          recolorLayerCanvas(activeLayer, hex);
+          compositeDisplay(false);
+          if (typeof scheduleAutosave === 'function') scheduleAutosave();
         }
+        renderLayerList();
+      } else {
+        // 「新しい色版」選択中：空の1枚目があるならそのまま色を割り当て、描き済みなら次の描画時に新レイヤーを上に積む
+        const activeIsEmpty = activeLayer && !activeLayer.isSeal && !activeLayer.hasInk && (!activeLayer.vectorStrokes || activeLayer.vectorStrokes.length === 0);
+        if (activeIsEmpty) {
+          activeLayer.paletteIdx = idx;
+          activeLayer.paletteColor = hex;
+          if (isAutoLayerName(activeLayer.name)) {
+            const baseName = (COLORS[idx] && COLORS[idx].name) ? COLORS[idx].name : `色 ${idx + 1}`;
+            const others = state.layers.filter(l => l.id !== activeLayer.id && !l.isSeal && (l.paletteIdx != null ? l.paletteIdx : 0) === idx).length;
+            activeLayer.name = others > 0 ? `${baseName} ${others + 1}` : baseName;
+          }
+          if (typeof scheduleAutosave === 'function') scheduleAutosave();
+        }
+        renderLayerList();
       }
     }
     bus.emit('brush:changed');
