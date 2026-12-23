@@ -21,7 +21,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     } = ctx.brush;
     const {
       createLayer, getActiveLayer, recolorLayerCanvas, renderLayerList,
-      selectPaletteSlot, applyPaletteSlotColor, isAutoLayerName, pushHistory, undo, redo,
+      selectPaletteSlot, applyPaletteSlotColor, recolorSelectedLayerCustom, isAutoLayerName, pushHistory, undo, redo,
     } = ctx.layers;
     const {
       setTool, showToast, drawPressureCurve, syncPaperBleedUI, syncSwatchGridUI,
@@ -51,13 +51,45 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
         if (el.customColor) el.customColor.click();
       };
       btn.onmouseenter = () => updateColorHeader(COLORS[idx].hex, COLORS[idx].name);
-      btn.onmouseleave = () => updateColorHeader(COLORS[state.activePaletteIdx].hex, COLORS[state.activePaletteIdx].name);
+      btn.onmouseleave = () => {
+        if (!state.newLayerArmed) {
+          const active = getActiveLayer();
+          if (active) {
+            const hex = active.isSeal
+              ? (active.paletteColor || '#CF3A2C')
+              : ((COLORS[active.paletteIdx != null ? active.paletteIdx : 0]?.hex) || active.paletteColor || state.color);
+            const nm = (!active.isSeal && active.paletteIdx != null && COLORS[active.paletteIdx])
+              ? COLORS[active.paletteIdx].name
+              : active.name;
+            updateColorHeader(hex, nm);
+            return;
+          }
+        }
+        updateColorHeader(COLORS[state.activePaletteIdx].hex, COLORS[state.activePaletteIdx].name);
+      };
       el.swatchGrid.appendChild(btn);
     });
     updateOrientIcon();
     updateBrushSizeDot();
     updateColorHeader(state.color);
-    el.customColor.oninput = (e) => applyPaletteSlotColor(state.activePaletteIdx, e.target.value);
+    let customColorHistorySaved = false;
+    el.customColor.oninput = (e) => {
+      if (!state.newLayerArmed && typeof recolorSelectedLayerCustom === 'function') {
+        recolorSelectedLayerCustom(e.target.value, !customColorHistorySaved);
+        customColorHistorySaved = true;
+      } else {
+        applyPaletteSlotColor(state.activePaletteIdx, e.target.value);
+      }
+    };
+    el.customColor.onchange = () => { customColorHistorySaved = false; };
+    if (el.btnBackToNewPlate) {
+      el.btnBackToNewPlate.onclick = (e) => {
+        e.stopPropagation();
+        state.newLayerArmed = true;
+        selectPaletteSlot(state.activePaletteIdx != null ? state.activePaletteIdx : 0, false);
+        renderLayerList();
+      };
+    }
     const btnResetPaletteEl = el.btnResetPalette;
     if (btnResetPaletteEl) {
       btnResetPaletteEl.onclick = () => {
@@ -2087,6 +2119,9 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     if (railAddColorBtnEl) {
       railAddColorBtnEl.onclick = (e) => {
         e.stopPropagation();
+        state.newLayerArmed = true;
+        selectPaletteSlot(state.activePaletteIdx != null ? state.activePaletteIdx : 0, false);
+        renderLayerList();
         togglePlatePopover(true);
       };
     }
@@ -2171,6 +2206,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       const insertAt = activeIdx >= 0 ? activeIdx + 1 : state.layers.length;
       state.layers.splice(insertAt, 0, l);
       state.activeLayerId = l.id;
+      state.newLayerArmed = false;
       renderLayerList();
       if (el.layerList) el.layerList.scrollTop = 0;
       compositeDisplay(false);

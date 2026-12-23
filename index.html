@@ -686,11 +686,15 @@
         </button>
       </div>
       <div class="unified-color-sec">
+        <div id="plateModeBar" class="plate-mode-bar">
+          <span id="plateModeText" class="plate-mode-text">新規色版に描画</span>
+          <button id="btnBackToNewPlate" class="plate-mode-reset" type="button" hidden>新規へ</button>
+        </div>
         <div id="swatchGrid" class="swatch-grid"></div>
         <div class="palette-utils-row">
           <label class="palette-edit-chip" for="customColor" title="選択中のスロット色を変更（この色の版にも反映）">
             <input id="customColor" type="color" value="#141210" aria-label="色を変更" />
-            <span id="lblCustomColorEdit">スロット色を変更</span>
+            <span id="lblCustomColorEdit">スロット色を編集</span>
           </label>
           <div class="palette-util-btns">
             <button id="btnResetPalette" class="icon-btn" type="button" title="初期色に戻す" aria-label="初期色に戻す">
@@ -721,21 +725,24 @@
       </div>
       <div id="layerList" class="plate-layer-list"></div>
       <div class="layer-inspector">
-        <div class="row layer-inspector-row">
-          <label class="layer-inspector-lbl" for="layerOpacity">不透明度</label>
-          <input id="layerOpacity" type="range" min="10" max="100" value="100" style="flex:1;min-width:0;" title="不透明度" aria-label="不透明度" />
-          <span id="layerOpacityVal" class="slider-val" style="min-width:34px;text-align:right;font-size:10.5px;font-variant-numeric:tabular-nums;">100%</span>
-        </div>
-        <div class="row layer-inspector-row">
-          <label class="layer-inspector-lbl" for="layerBlend">合成</label>
-          <select id="layerBlend" class="layer-blend-select" title="合成" aria-label="合成">
-            <option value="multiply">乗算</option>
-            <option value="source-over">通常</option>
-            <option value="darken">比較(暗)</option>
-            <option value="color-burn">焼き込み</option>
-            <option value="screen">スクリーン</option>
-            <option value="overlay">オーバーレイ</option>
-          </select>
+        <div id="layerInspectorHint" class="layer-inspector-hint">既存の色版を選ぶと色・不透明度・合成を変更できます</div>
+        <div id="layerInspectorControls" class="layer-inspector-controls" hidden>
+          <div class="row layer-inspector-row">
+            <label class="layer-inspector-lbl" for="layerOpacity">不透明度</label>
+            <input id="layerOpacity" type="range" min="10" max="100" value="100" style="flex:1;min-width:0;" title="不透明度" aria-label="不透明度" />
+            <span id="layerOpacityVal" class="slider-val" style="min-width:34px;text-align:right;font-size:10.5px;font-variant-numeric:tabular-nums;">100%</span>
+          </div>
+          <div class="row layer-inspector-row">
+            <label class="layer-inspector-lbl" for="layerBlend">合成</label>
+            <select id="layerBlend" class="layer-blend-select" title="合成" aria-label="合成">
+              <option value="multiply">乗算</option>
+              <option value="source-over">通常</option>
+              <option value="darken">比較(暗)</option>
+              <option value="color-burn">焼き込み</option>
+              <option value="screen">スクリーン</option>
+              <option value="overlay">オーバーレイ</option>
+            </select>
+          </div>
         </div>
       </div>
     </div>
