@@ -5,7 +5,7 @@
   import { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus, readStorage, writeStorage, readStorageJSON, writeStorageJSON, CUSTOM_BRUSHES_KEY, imgToDataUrl, loadImageFromDataUrl } from './js/utils.js';
 import { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline as _smoothResampleSpline } from './js/spline.js';
 import { idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, idbListProjects, idbPutProject, idbGetProject, idbDeleteProject, serializeProjectFile, parseProjectFile, sanitizeProjectFilename } from './js/storage.js';
-import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure, computeInkDrainRate } from './js/pressure.js';
+import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, INK_THRESHOLDS, sanitizePressureCal, createPseudoState, stepPseudoPressure, classifyInkState, transitionInk, computeInkDrainRate, computeDwellInkDrain } from './js/pressure.js';
 import { createPaperEngine, getGuideStrokeColor as _getGuideStrokeColor, drawPaperGuides as _drawPaperGuides } from './js/paper.js';
 import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/brush-tip.js';
 import { createWetDiffusionEngine } from './js/diffusion.js';
@@ -76,7 +76,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     sheetW: 1600,
     sheetH: 1120,
     tool: 'brush',
-    preset: 'medium',
     brushSize: 36,
     inkDensity: 1.0,
     color: '#0D0C0B',
@@ -115,7 +114,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     sealSize: 96,
     sealChip: 0.45,
     sealImg: null,
-    linkedPalette: true,
     paperId: 'hanshi',
     paperBleed: 0.90,
     zoom: 1.0,
@@ -837,8 +835,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const inkValText = state.infiniteInk ? t('inkInfiniteVal') : t('inkRemainVal', { pct });
     if (el.inkstoneVal) el.inkstoneVal.textContent = inkValText;
     // 硯アイコン内の上半分（海）は常に黒く固定して視認性を保ち、墨残量は外周リングゲージのみで表現する
-    const isLowInk = !state.infiniteInk && state.bellyInk <= 0.20 && state.bellyInk > 0.03;
-    const isEmptyInk = !state.infiniteInk && state.bellyInk <= 0.03;
+    const inkPhase = classifyInkState(state.bellyInk, state.infiniteInk);
+    const isLowInk = inkPhase === 'low';
+    const isEmptyInk = inkPhase === 'empty';
     if (el.inkstoneBtn) {
       el.inkstoneBtn.classList.toggle('ink-low', isLowInk);
       el.inkstoneBtn.classList.toggle('ink-empty', isEmptyInk);
@@ -2041,12 +2040,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const effInk = state.infiniteInk ? 1.0 : clamp(inkVal + squeezeBoost, 0, 1.0);
 
     // 完全に墨が切れたら（掠れきったら）描画しない
-    if (!state.infiniteInk && effInk < 0.018) {
+    if (!state.infiniteInk && effInk < INK_THRESHOLDS.STOP_DRAW) {
       return;
     }
-    const exhaustFade = state.infiniteInk ? 1.0 : clamp((effInk - 0.018) / 0.142, 0, 1);
+    const exhaustFade = state.infiniteInk ? 1.0 : clamp((effInk - INK_THRESHOLDS.STOP_DRAW) / 0.142, 0, 1);
 
-    const inkDeficit = Math.max(0, (0.35 - effInk) / 0.35);
+    const inkDeficit = Math.max(0, (INK_THRESHOLDS.DRY_START - effInk) / INK_THRESHOLDS.DRY_START);
     const speedDry = clamp((speed - 720) / 1200, 0, 0.82);
     // 残墨がある間の押し込みはしっかり渇きを抑え、残墨が減るか速く走らせると飛白がスッと開く
     const pressHold = state.infiniteInk
@@ -2434,7 +2433,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const waterDryFil = Math.pow(clamp((0.40 - water) / 0.40, 0, 1), 1.1) * 0.68;
     const dryGuide = state.infiniteInk
       ? clamp((waterDryFil * 0.72 + Math.max(0, (speed - 1050) / 1400) * lerp(0.65, 0.15, water)) * Math.max(0.25, state.dryStrength), 0, 0.85)
-      : clamp((waterDryFil + Math.max(0, (0.44 - endInk) / 0.44)) * lerp(1.55, 0.25, water) * Math.max(0.25, state.dryStrength), 0, 1);
+      : clamp((waterDryFil + Math.max(0, (0.36 - endInk) / 0.36)) * lerp(1.55, 0.25, water) * Math.max(0.25, state.dryStrength), 0, 1);
     const exhaustFilGate = state.infiniteInk ? 1.0 : clamp((endInk - 0.02) / 0.14, 0, 1);
     if (dryGuide > 0.20 && dist > 1.2 && exhaustFilGate > 0.02) {
       const nx = -dy / dist;
@@ -2927,7 +2926,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function consumeInk(dist, pressure, speed = 350) {
     if (state.infiniteInk) {
-      state.bellyInk = 1.0;
+      state.bellyInk = transitionInk(state.bellyInk, { type: 'drain', amount: 0 }, true).bellyInk;
       updateInkUI();
       return;
     }
@@ -2943,7 +2942,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       paperBleed: getPaperAbsorb(),
       speed,
     });
-    state.bellyInk = clamp(state.bellyInk - rate, 0.0, 1.0);
+    state.bellyInk = transitionInk(state.bellyInk, { type: 'drain', amount: rate }, false).bellyInk;
     for (let i = 0; i < state.tips.length; i++) {
       const jitter = state.tipJitter[i];
       const drain = rate * (0.80 + jitter * 0.55);
@@ -3371,7 +3370,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const pt = sampleToPoint(e, tSec);
     pt.inkStart = strokeStartInk;
     pt.inkEnd = state.bellyInk;
-    pt.tipsSnap = state.tips.slice();
     expandActiveStrokeDirtyRect(pt.x, pt.y, state.brushSize * 0.6 + 12);
     rawPoints.push(pt);
 
@@ -3601,8 +3599,16 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
             strokeCtx.globalAlpha = prevSA;
           }
           if (!state.infiniteInk) {
-            const dwellSizeScale = clamp(Math.pow(Math.max(4, state.brushSize) / 38, 1.12), 0.16, 2.2);
-            state.bellyInk = Math.max(0.02, state.bellyInk - 0.0025 * Math.min(1.5, paperAbsorb) * dwellSizeScale);
+            const dwellDrain = computeDwellInkDrain({
+              brushSize: state.brushSize,
+              paperBleed: paperAbsorb,
+              inkCapacity: state.inkCapacity,
+              hairInkHold: getHairSpec().inkHold,
+              tipInkHold: getTipSpec().inkHold,
+              waterAmount: state.waterAmount,
+            });
+            state.bellyInk = transitionInk(state.bellyInk, { type: 'dwell', amount: dwellDrain, minFloor: 0.02 }, false).bellyInk;
+            updateInkUI();
           }
           scheduleDisplay(true);
         }
@@ -3666,7 +3672,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (!lastPoint) {
         pt.inkStart = state.bellyInk;
         pt.inkEnd = state.bellyInk;
-        pt.tipsSnap = state.tips.slice();
         lastPoint = pt;
         expandActiveStrokeDirtyRect(pt.x, pt.y);
         rawPoints.push(pt);
@@ -3689,7 +3694,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       consumeInk(dist, pt.p, pt.speed);
       pt.inkStart = startInkAtSeg;
       pt.inkEnd = state.bellyInk;
-      pt.tipsSnap = state.tips.slice();
 
       const isFirst = rawPoints.length === 1;
       const prevPt = lastPoint;
@@ -4001,7 +4005,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
 
   function refillInk() {
-    state.bellyInk = 1.0;
+    state.bellyInk = transitionInk(state.bellyInk, { type: 'refill' }, state.infiniteInk).bellyInk;
     state.tips.fill(1.0);
     bristleSplit = 0;
     bristleTwist = 0;
@@ -4016,13 +4020,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       showToast('常に潤筆オンのため残量は変わりません');
       return;
     }
-    const minFloor = 0.12;
-    if (state.bellyInk <= minFloor + 0.005) {
+    const res = transitionInk(state.bellyInk, { type: 'wipe', minFloor: 0.12 }, false);
+    if (!res.changed) {
       showToast('これ以上は落ちません');
       return;
     }
-    const drop = state.bellyInk > 0.35 ? 0.22 : 0.10;
-    state.bellyInk = Math.max(minFloor, state.bellyInk - drop);
+    state.bellyInk = res.bellyInk;
     const n = state.tips.length;
     const center = (n - 1) * 0.5;
     for (let i = 0; i < n; i++) {

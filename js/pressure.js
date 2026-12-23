@@ -148,6 +148,78 @@ import { clamp, lerp } from './utils.js';
     };
   }
 
+  // 墨残量状態の単一ソース・オブ・トゥルース
+  const INK_THRESHOLDS = Object.freeze({
+    STOP_DRAW: 0.018,
+    EMPTY: 0.03,
+    LOW: 0.20,
+    DRY_START: 0.35,
+  });
+
+  function computeWaterHold(waterAmount = 0.40) {
+    const water = clamp(Number.isFinite(waterAmount) ? waterAmount : 0.40, 0, 3.0);
+    const waterNorm = clamp(clamp(water * 1.4, 0, 2.0) / 1.5, 0, 1);
+    return lerp(0.62, 2.55, Math.pow(waterNorm, 1.02));
+  }
+
+  function computeInkCapacity({
+    inkCapacity = 1.0,
+    hairInkHold = 1.0,
+    tipInkHold = 1.0,
+    waterAmount = 0.40,
+  } = {}) {
+    const rawCap = (Number.isFinite(inkCapacity) ? inkCapacity : 1.0)
+      * (Number.isFinite(hairInkHold) ? hairInkHold : 1.0)
+      * (Number.isFinite(tipInkHold) ? tipInkHold : 1.0)
+      * computeWaterHold(waterAmount);
+    return Math.max(0.28, rawCap);
+  }
+
+  // 墨残量の離散ステート判定（ステートマシン）
+  function classifyInkState(bellyInk, infiniteInk = false) {
+    if (infiniteInk) return 'infinite';
+    const ink = clamp(Number.isFinite(bellyInk) ? bellyInk : 0, 0, 1);
+    if (ink <= INK_THRESHOLDS.EMPTY) return 'empty';
+    if (ink <= INK_THRESHOLDS.LOW) return 'low';
+    if (ink < INK_THRESHOLDS.DRY_START) return 'dry';
+    return 'wet';
+  }
+
+  // 純粋関数レデューサ：現在の墨残量とイベントから次の状態を算出
+  function transitionInk(bellyInk, event, infiniteInk = false) {
+    const cur = clamp(Number.isFinite(bellyInk) ? bellyInk : 0, 0, 1);
+    if (!event || typeof event !== 'object') {
+      return { bellyInk: cur, phase: classifyInkState(cur, infiniteInk), changed: false, reason: 'noop' };
+    }
+    if (event.type === 'refill') {
+      return { bellyInk: 1.0, phase: classifyInkState(1.0, infiniteInk), changed: cur !== 1.0, reason: 'refilled' };
+    }
+    if (infiniteInk) {
+      return { bellyInk: 1.0, phase: 'infinite', changed: cur !== 1.0, reason: 'infinite' };
+    }
+    if (event.type === 'drain') {
+      const amt = Number.isFinite(event.amount) && event.amount > 0 ? event.amount : 0;
+      const next = clamp(cur - amt, 0.0, 1.0);
+      return { bellyInk: next, phase: classifyInkState(next, false), changed: next !== cur, reason: 'drained' };
+    }
+    if (event.type === 'dwell') {
+      const amt = Number.isFinite(event.amount) && event.amount > 0 ? event.amount : 0;
+      const floor = Number.isFinite(event.minFloor) ? event.minFloor : 0.02;
+      const next = Math.max(floor, clamp(cur - amt, 0.0, 1.0));
+      return { bellyInk: next, phase: classifyInkState(next, false), changed: next !== cur, reason: 'dwelled' };
+    }
+    if (event.type === 'wipe') {
+      const minFloor = Number.isFinite(event.minFloor) ? event.minFloor : 0.12;
+      if (cur <= minFloor + 0.005) {
+        return { bellyInk: cur, phase: classifyInkState(cur, false), changed: false, reason: 'floor' };
+      }
+      const drop = cur > INK_THRESHOLDS.DRY_START ? 0.22 : 0.10;
+      const next = Math.max(minFloor, cur - drop);
+      return { bellyInk: next, phase: classifyInkState(next, false), changed: next !== cur, reason: 'wiped' };
+    }
+    return { bellyInk: cur, phase: classifyInkState(cur, false), changed: false, reason: 'unknown' };
+  }
+
   /**
    * ストローク距離・筆圧・筆サイズ・紙の吸水性・運筆速度から墨残量の減算量（0..1基準）を算出する。
    * - 小筆（10px前後）は吐出面積が小さいため1.5〜2行描き続けられる
@@ -171,14 +243,7 @@ import { clamp, lerp } from './utils.js';
     const p = clamp(Number.isFinite(pressure) ? pressure : 0.5, 0, 1);
     const size = Math.max(4, Number.isFinite(brushSize) ? brushSize : 38);
     const soft = clamp(Number.isFinite(hairSoftness) ? hairSoftness : 0.5, 0, 1);
-    const water = clamp(Number.isFinite(waterAmount) ? waterAmount : 0.40, 0, 3.0);
-    const waterNorm = clamp(water * 1.4, 0, 2.0) / 1.5;
-    const waterHold = lerp(0.62, 2.55, Math.pow(waterNorm, 1.02));
-    const rawCap = (Number.isFinite(inkCapacity) ? inkCapacity : 1.0)
-      * (Number.isFinite(hairInkHold) ? hairInkHold : 1.0)
-      * (Number.isFinite(tipInkHold) ? tipInkHold : 1.0)
-      * waterHold;
-    const cap = Math.max(0.28, rawCap);
+    const cap = computeInkCapacity({ inkCapacity, hairInkHold, tipInkHold, waterAmount });
     // 剛毛は押し込み時にやや速く吐き出して掠れやすく、柔毛は腹の墨を穏やかに保つ
     const pressDrain = lerp(0.46 + p * 0.68, 0.34 + p * 0.46, soft);
     // 半紙(0.90)を約1.0基準とし、鳥の子(0.25)は長持ち・生宣(1.45)は吸い込み増
@@ -187,10 +252,38 @@ import { clamp, lerp } from './utils.js';
     // 遅筆は紙との接触が長く多く吸われ、速筆は消費を抑える
     const spd = Number.isFinite(speed) && speed >= 0 ? speed : 350;
     const speedDrain = lerp(1.18, 0.80, clamp((spd - 80) / 920, 0, 1));
-    // 基準38pxで3000pxを基礎距離とし、細い筆ほど長持ち・太い筆ほど速く枯れる
-    // （35%を切ると掠れが本格化するため、小筆10pxは35%まで約5,600px・全量約8,700px）
-    const baseDist = clamp(3000 * (38 / size), 900, 24000);
+    // 基準38pxで4800pxを基礎距離とし、細い筆ほど長持ち・大筆でも極端に枯れないよう緩和（案B）
+    const baseDist = clamp(4800 * Math.pow(38 / size, 0.80), 1600, 28000);
     return (d / baseDist) * pressDrain * paperDrain * speedDrain / cap;
   }
 
-export { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, sanitizePressureCal, createPseudoState, stepPseudoPressure, computeInkDrainRate };
+  function computeDwellInkDrain({
+    brushSize = 38,
+    paperBleed = 0.90,
+    inkCapacity = 1.0,
+    hairInkHold = 1.0,
+    tipInkHold = 1.0,
+    waterAmount = 0.40,
+  } = {}) {
+    const size = Math.max(4, Number.isFinite(brushSize) ? brushSize : 38);
+    const absorb = Math.min(1.5, clamp(Number.isFinite(paperBleed) ? paperBleed : 0.90, 0, 3.0));
+    const dwellSizeScale = clamp(Math.pow(size / 38, 0.80), 0.25, 2.2);
+    const cap = computeInkCapacity({ inkCapacity, hairInkHold, tipInkHold, waterAmount });
+    return 0.0025 * absorb * dwellSizeScale / cap;
+  }
+
+export {
+  CURVE_PRESETS,
+  HAIR_PHYSICS,
+  TIP_LENGTHS,
+  INK_THRESHOLDS,
+  sanitizePressureCal,
+  createPseudoState,
+  stepPseudoPressure,
+  computeWaterHold,
+  computeInkCapacity,
+  classifyInkState,
+  transitionInk,
+  computeInkDrainRate,
+  computeDwellInkDrain,
+};
