@@ -27,7 +27,7 @@
   <meta name="theme-color" content="#F7F4EE" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -367,6 +367,7 @@
       <div class="brush-rack-toolbar">
         <span class="brush-rack-hint" data-i18n="brushRackHint">ダブルクリックで名前変更</span>
         <div class="brush-rack-utils">
+          <button id="btnBrushRackOverwrite" class="brush-util-btn" type="button" hidden title="元の筆枠に上書き保存" aria-label="元の筆枠に上書き保存">更新</button>
           <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定で筆枠を追加（最大8枠）" aria-label="筆枠を追加">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/add.svg');"></span>
           </button>
@@ -659,7 +660,14 @@
     </div>
     <div id="sealTextRow" class="row">
       <label>文字</label>
-      <input id="sealText" type="text" maxlength="4" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="文字"/>
+      <input id="sealText" type="text" maxlength="9" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="文字"/>
+    </div>
+    <div id="sealFontRow" class="row">
+      <label>書体</label>
+      <select id="sealFont" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;" aria-label="書体">
+        <option value="yuji">楷書風</option>
+        <option value="zen-maru">丸ゴ（Zen Maru）</option>
+      </select>
     </div>
     <div id="sealShapeRow" class="row">
       <label>形</label>

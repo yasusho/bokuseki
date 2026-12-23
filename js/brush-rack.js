@@ -17,6 +17,30 @@ export const DEFAULT_RACK_SLOTS = [
   { id: 'tenrei',  label: '篆隷', isDefault: true, size: 84, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 },
 ];
 
+const RACK_PARAM_PAIRS = [
+  ['size', 'brushSize'],
+  ['hair', 'hairSoftness'],
+  ['tip', 'tipLengthRatio'],
+  ['split', 'splitStrength'],
+  ['sheen', 'sheenStrength'],
+  ['inkCap', 'inkCapacity'],
+  ['dry', 'dryStrength'],
+  ['splatter', 'splatterStrength'],
+  ['dunbi', 'dunbiStrength'],
+];
+
+export function isBrushMatchingSlot(state, slot, eps = 1e-3) {
+  if (!state || !slot) return false;
+  for (const [slotKey, stateKey] of RACK_PARAM_PAIRS) {
+    const slotVal = slot[slotKey];
+    const stateVal = state[stateKey];
+    if (Number.isFinite(slotVal) && Number.isFinite(stateVal)) {
+      if (Math.abs(slotVal - stateVal) > eps) return false;
+    }
+  }
+  return true;
+}
+
 export function createBrushRack({
   bus,
   state,
@@ -46,46 +70,68 @@ export function createBrushRack({
           };
         });
       if (slots.length > 0) {
-        return {
-          slots,
-          activeId: parsed.activeId || slots[0].id,
-        };
+        const activeId = parsed.activeId === null ? null : (parsed.activeId || slots[0].id);
+        const lastId = parsed.lastId ?? activeId;
+        return { slots, activeId, lastId };
       }
     }
-    return { slots: cloneDefaultRack(), activeId: 'chufude' };
+    return { slots: cloneDefaultRack(), activeId: 'chufude', lastId: 'chufude' };
   };
 
   let rackData = loadRackSlots();
   let rackSlots = rackData.slots;
-  let activeRackId = rackSlots.some((s) => s.id === rackData.activeId) ? rackData.activeId : rackSlots[0].id;
+  let activeRackId =
+    rackData.activeId === null
+      ? null
+      : (rackSlots.some((s) => s.id === rackData.activeId) ? rackData.activeId : rackSlots[0].id);
+  let lastRackId =
+    rackData.lastId && rackSlots.some((s) => s.id === rackData.lastId)
+      ? rackData.lastId
+      : activeRackId;
   let isApplyingRack = false;
   let rackSaveTimer = null;
 
-  const saveRackSlots = () => writeStorageJSON(RACK_STORAGE_KEY, { slots: rackSlots, activeId: activeRackId });
+  const saveRackSlots = () => writeStorageJSON(RACK_STORAGE_KEY, { slots: rackSlots, activeId: activeRackId, lastId: lastRackId });
 
-  const captureIntoActiveRack = () => {
-    if (isApplyingRack) return;
+  const syncCustomStateFromBrush = () => {
+    if (isApplyingRack || activeRackId === null) return;
     const cur = rackSlots.find((s) => s.id === activeRackId);
     if (!cur) return;
-    cur.size = state.brushSize;
-    cur.hair = state.hairSoftness;
-    cur.tip = state.tipLengthRatio;
-    cur.split = state.splitStrength;
-    cur.sheen = state.sheenStrength;
-    cur.inkCap = state.inkCapacity;
-    cur.dry = state.dryStrength;
-    cur.splatter = state.splatterStrength;
-    cur.dunbi = state.dunbiStrength;
+    if (isBrushMatchingSlot(state, cur)) return;
+    lastRackId = activeRackId;
+    activeRackId = null;
+    renderBrushRack();
     clearTimeout(rackSaveTimer);
     rackSaveTimer = setTimeout(saveRackSlots, 180);
   };
-  bus.on('brush:changed', captureIntoActiveRack);
+  bus.on('brush:changed', syncCustomStateFromBrush);
+
+  const overwriteLastRackPreset = () => {
+    const target = rackSlots.find((s) => s.id === lastRackId);
+    if (!target) return;
+    target.size = state.brushSize;
+    target.hair = state.hairSoftness;
+    target.tip = state.tipLengthRatio;
+    target.split = state.splitStrength;
+    target.sheen = state.sheenStrength;
+    target.inkCap = state.inkCapacity;
+    target.dry = state.dryStrength;
+    target.splatter = state.splatterStrength;
+    target.dunbi = state.dunbiStrength;
+    activeRackId = target.id;
+    lastRackId = target.id;
+    clearTimeout(rackSaveTimer);
+    saveRackSlots();
+    renderBrushRack();
+    showToast(`「${target.label}」を上書き保存しました`);
+  };
 
   const applyBrushRackPreset = (rackId, notify = false) => {
     const p = rackSlots.find((s) => s.id === rackId);
     if (!p) return;
     isApplyingRack = true;
     activeRackId = p.id;
+    lastRackId = p.id;
     const hs = Number.isFinite(p.hair) ? clamp(p.hair, 0, 1) : 0.5;
     const tl = Number.isFinite(p.tip) ? clamp(p.tip, 0, 1) : 0.5;
     const sp = Number.isFinite(p.split) ? clamp(p.split, 0, 1) : 0.45;
@@ -178,10 +224,12 @@ export function createBrushRack({
         del.onclick = (e) => {
           e.stopPropagation();
           const wasActive = slot.id === activeRackId;
+          const wasLast = slot.id === lastRackId;
           rackSlots = rackSlots.filter((s) => s.id !== slot.id);
           if (wasActive) {
             applyBrushRackPreset(rackSlots[0].id, false);
           } else {
+            if (wasLast) lastRackId = activeRackId ?? (rackSlots[0]?.id ?? null);
             saveRackSlots();
             renderBrushRack();
           }
@@ -202,12 +250,37 @@ export function createBrushRack({
       });
     }
     const activeIdx = rackSlots.findIndex((s) => s.id === activeRackId);
-    if (el.btnHairTip && activeIdx >= 0) {
-      const s = rackSlots[activeIdx];
-      const keyHint = activeIdx < 4 ? ` (${activeIdx + 1})` : '';
-      el.btnHairTip.title = `${s.label}${keyHint} — 筆プリセット・毛質・穂長`;
+    const isCustom = activeIdx < 0;
+    if (el.btnHairTip) {
+      if (isCustom) {
+        el.btnHairTip.title = 'カスタム — 筆プリセット・毛質・穂長';
+      } else {
+        const s = rackSlots[activeIdx];
+        const keyHint = activeIdx < 4 ? ` (${activeIdx + 1})` : '';
+        el.btnHairTip.title = `${s.label}${keyHint} — 筆プリセット・毛質・穂長`;
+      }
+    }
+    const hintEl = document.querySelector('.brush-rack-hint');
+    if (hintEl) {
+      hintEl.textContent = isCustom
+        ? 'カスタム（＋で筆枠に保存）'
+        : (typeof t === 'function' ? t('brushRackHint') : 'ダブルクリックで名前変更');
+    }
+    const overwriteBtn = document.getElementById('btnBrushRackOverwrite');
+    if (overwriteBtn) {
+      const lastSlot = isCustom ? rackSlots.find((s) => s.id === lastRackId) : null;
+      overwriteBtn.hidden = !lastSlot;
+      if (lastSlot) {
+        overwriteBtn.title = `「${lastSlot.label}」に上書き保存`;
+        overwriteBtn.setAttribute('aria-label', `「${lastSlot.label}」に上書き保存`);
+      }
     }
   };
+
+  const overwriteBtnEl = document.getElementById('btnBrushRackOverwrite');
+  if (overwriteBtnEl) {
+    overwriteBtnEl.onclick = overwriteLastRackPreset;
+  }
 
   if (el.btnBrushRackAdd) {
     el.btnBrushRackAdd.onclick = () => {
@@ -234,6 +307,7 @@ export function createBrushRack({
       };
       rackSlots.push(newSlot);
       activeRackId = newSlot.id;
+      lastRackId = newSlot.id;
       saveRackSlots();
       renderBrushRack();
       showToast(`「${newSlot.label}」を追加しました`);
@@ -246,7 +320,7 @@ export function createBrushRack({
       showToast('筆枠を既定の4枠に戻しました');
     };
   }
-  if (!location.hash || !location.hash.startsWith('#brush=')) {
+  if ((!location.hash || !location.hash.startsWith('#brush=')) && activeRackId !== null) {
     applyBrushRackPreset(activeRackId, false);
   } else {
     renderBrushRack();

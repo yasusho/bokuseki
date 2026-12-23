@@ -979,6 +979,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
         }
       };
       const sealTextEl = el.sealText;
+      const sealFontEl = document.getElementById('sealFont');
       const sealShapeEl = el.sealShape;
       const sealStyleEl = el.sealStyle;
       const sealSizeEl = el.sealSize;
@@ -986,6 +987,21 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       const savePrefs = () => {
         if (typeof scheduleSessionPrefsSave === 'function') scheduleSessionPrefsSave();
       };
+      const syncSealTextFont = () => {
+        if (!sealTextEl) return;
+        sealTextEl.style.fontFamily = state.sealFont === 'zen-maru'
+          ? "'Zen Maru Gothic','Hiragino Maru Gothic ProN',sans-serif"
+          : "'Yuji Syuku',serif";
+      };
+      if (sealFontEl) {
+        sealFontEl.value = state.sealFont === 'zen-maru' ? 'zen-maru' : 'yuji';
+        sealFontEl.onchange = (e) => {
+          state.sealFont = e.target.value === 'zen-maru' ? 'zen-maru' : 'yuji';
+          syncSealTextFont();
+          savePrefs();
+        };
+      }
+      syncSealTextFont();
       if (sealTextEl) sealTextEl.oninput = (e) => { state.sealText = e.target.value; savePrefs(); };
       if (sealShapeEl) sealShapeEl.onchange = (e) => { state.sealShape = e.target.value; savePrefs(); };
       if (sealStyleEl) sealStyleEl.onchange = (e) => { state.sealStyle = e.target.value; savePrefs(); };
@@ -1006,7 +1022,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       const btnClearSealImgEl = el.btnClearSealImg;
       const sealImgInputEl = el.sealImgInput;
       const toggleSealTextRows = (hasImg) => {
-        ['sealTextRow', 'sealShapeRow', 'sealStyleRow'].forEach(id => {
+        ['sealTextRow', 'sealFontRow', 'sealShapeRow', 'sealStyleRow'].forEach(id => {
           const r = document.getElementById(id);
           if (r) r.style.display = hasImg ? 'none' : '';
         });

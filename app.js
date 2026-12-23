@@ -114,6 +114,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     activePaletteIdx: 0,
     newLayerArmed: true,
     sealText: '墨',
+    sealFont: 'yuji',
     sealShape: 'square',
     sealStyle: 'hakubun',
     sealSize: 96,
@@ -4099,6 +4100,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       snap.guideImgData = safeImgToDataUrl(state.guideImg);
       snap.seal = {
         sealText: state.sealText,
+        sealFont: state.sealFont,
         sealShape: state.sealShape,
         sealStyle: state.sealStyle,
         sealSize: state.sealSize,
@@ -4200,7 +4202,13 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (d.guideColorMode) state.guideColorMode = d.guideColorMode;
     if (d.seal && typeof d.seal === 'object') {
       const s = d.seal;
-      if (typeof s.sealText === 'string') { state.sealText = s.sealText.slice(0, 4); if (el.sealText) el.sealText.value = state.sealText; }
+      if (typeof s.sealText === 'string') { state.sealText = s.sealText.slice(0, 9); if (el.sealText) el.sealText.value = state.sealText; }
+      if (s.sealFont === 'yuji' || s.sealFont === 'zen-maru') {
+        state.sealFont = s.sealFont;
+        const sf = document.getElementById('sealFont');
+        if (sf) sf.value = s.sealFont;
+        if (el.sealText) el.sealText.style.fontFamily = s.sealFont === 'zen-maru' ? "'Zen Maru Gothic','Hiragino Maru Gothic ProN',sans-serif" : "'Yuji Syuku',serif";
+      }
       if (s.sealShape === 'square' || s.sealShape === 'circle') { state.sealShape = s.sealShape; if (el.sealShape) el.sealShape.value = s.sealShape; }
       if (s.sealStyle === 'hakubun' || s.sealStyle === 'shubun') { state.sealStyle = s.sealStyle; if (el.sealStyle) el.sealStyle.value = s.sealStyle; }
       if (Number.isFinite(s.sealSize)) { state.sealSize = clamp(s.sealSize, 24, 300); if (el.sealSize) el.sealSize.value = String(state.sealSize); if (el.sealSizeVal) el.sealSizeVal.textContent = state.sealSize + 'px'; }
@@ -4806,7 +4814,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         .filter(pt => pt && Number.isFinite(pt.x) && Number.isFinite(pt.y))
         .map(pt => ({ x: clamp(pt.x, 0, 1), y: clamp(pt.y, 0, 1) }));
     }
-    if (typeof p.sealText === 'string') { state.sealText = p.sealText.slice(0, 4); if (el.sealText) el.sealText.value = state.sealText; }
+    if (typeof p.sealText === 'string') { state.sealText = p.sealText.slice(0, 9); if (el.sealText) el.sealText.value = state.sealText; }
     if (p.sealShape === 'square' || p.sealShape === 'circle') { state.sealShape = p.sealShape; if (el.sealShape) el.sealShape.value = state.sealShape; }
     if (p.sealStyle === 'hakubun' || p.sealStyle === 'shubun') { state.sealStyle = p.sealStyle; if (el.sealStyle) el.sealStyle.value = state.sealStyle; }
     if (Number.isFinite(p.sealSize)) {

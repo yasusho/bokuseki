@@ -55,7 +55,7 @@ import { syncElementsDisplay } from './ui-helpers.js';
         ox.globalCompositeOperation = 'source-over';
       }
     } else {
-      const text = (String(state.sealText || '墨').trim() || '墨').slice(0, 4);
+      const text = (String(state.sealText || '墨').trim() || '墨').slice(0, 9);
       const shape = state.sealShape === 'circle' ? 'circle' : 'square';
       const style = state.sealStyle === 'shubun' ? 'shubun' : 'hakubun';
 
@@ -86,10 +86,10 @@ import { syncElementsDisplay } from './ui-helpers.js';
         ox.fillStyle = col;
       }
 
-      // 篆書風フォント優先＋実描画バウンディングボックス基準で厳密に中央配置
+      // 篆書風フォント優先（または Zen Maru Gothic）＋実描画バウンディングボックス基準で厳密に中央配置
       ox.textAlign = 'center';
       ox.textBaseline = 'alphabetic';
-      const fontFam = "'Yuji Syuku','DFTensho-W3','Hiragino Kaku Gothic ProN','Yu Gothic',serif";
+      const fontFam = getSealFontFamily(state.sealFont);
       const drawCenteredChar = (ch, tx, ty, sx = 1, sy = 1) => {
         const m = ox.measureText(ch);
         const dx = (Number.isFinite(m.actualBoundingBoxLeft) && Number.isFinite(m.actualBoundingBoxRight))
@@ -124,12 +124,39 @@ import { syncElementsDisplay } from './ui-helpers.js';
         drawCenteredChar(chars[0], oxC + size * 0.21, oyC - size * 0.205);
         drawCenteredChar(chars[1], oxC + size * 0.21, oyC + size * 0.205);
         drawCenteredChar(chars[2], oxC - size * 0.21, oyC, hScale, vScale);
-      } else {
+      } else if (chars.length === 4) {
         ox.font = `400 ${Math.round(size * 0.39)}px ${fontFam}`;
         drawCenteredChar(chars[0], oxC + size * 0.205, oyC - size * 0.205);
         drawCenteredChar(chars[1], oxC + size * 0.205, oyC + size * 0.205);
         drawCenteredChar(chars[2], oxC - size * 0.205, oyC - size * 0.205);
         drawCenteredChar(chars[3], oxC - size * 0.205, oyC + size * 0.205);
+      } else {
+        // 5〜9文字：伝統的な配字（右→左へ列、各列は上→下）
+        const colCounts = chars.length === 5 ? [3, 2]
+          : chars.length === 6 ? [3, 3]
+          : chars.length === 7 ? [3, 2, 2]
+          : chars.length === 8 ? [3, 3, 2]
+          : [3, 3, 3];
+        const numCols = colCounts.length;
+        const maxRows = Math.max(...colCounts);
+        const spanX = shape === 'circle' ? size * 0.66 : size * 0.78;
+        const spanY = shape === 'circle' ? size * 0.68 : size * 0.80;
+        const cellW = spanX / numCols;
+        const cellH = spanY / maxRows;
+        const fontSize = Math.round(Math.min(cellW, cellH) * 0.96);
+        ox.font = `400 ${fontSize}px ${fontFam}`;
+        let idx = 0;
+        for (let c = 0; c < numCols; c++) {
+          const rows = colCounts[c];
+          const tx = oxC + (spanX * 0.5) - cellW * (c + 0.5);
+          const rowStep = spanY / rows;
+          const sy = rows < maxRows ? (maxRows / rows) * 0.92 : 1;
+          const sx = numCols === 2 ? 1.05 : 1;
+          for (let r = 0; r < rows && idx < chars.length; r++) {
+            const ty = oyC - (spanY * 0.5) + rowStep * (r + 0.5);
+            drawCenteredChar(chars[idx++], tx, ty, sx, sy);
+          }
+        }
       }
       ox.restore();
     }
@@ -276,9 +303,16 @@ import { syncElementsDisplay } from './ui-helpers.js';
     layer.ctx.restore();
   }
 
+function getSealFontFamily(sealFont) {
+  if (sealFont === 'zen-maru') {
+    return "'Zen Maru Gothic','Hiragino Maru Gothic ProN','Yu Gothic',sans-serif";
+  }
+  return "'Yuji Syuku','DFTensho-W3','Hiragino Kaku Gothic ProN','Yu Gothic',serif";
+}
+
 function syncSealImgRows(hasImg, clearBtn) {
-  syncElementsDisplay(['sealTextRow', 'sealShapeRow', 'sealStyleRow'], !hasImg);
+  syncElementsDisplay(['sealTextRow', 'sealFontRow', 'sealShapeRow', 'sealStyleRow'], !hasImg);
   if (clearBtn) clearBtn.style.display = hasImg ? '' : 'none';
 }
 
-export { stampRakkanSeal, syncSealImgRows };
+export { stampRakkanSeal, syncSealImgRows, getSealFontFamily };
