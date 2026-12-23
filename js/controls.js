@@ -580,8 +580,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     document.querySelectorAll('.water-btn[data-water]').forEach(btn => {
       btn.onclick = () => {
         applyWaterAmount(btn.dataset.water);
-        if (el.inkPopover) el.inkPopover.classList.remove('open');
-        if (el.btnInkShade) el.btnInkShade.classList.remove('open');
       };
     });
 
@@ -1743,8 +1741,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     document.querySelectorAll('.ink-shade-btn[data-density]').forEach(btn => {
       btn.onclick = () => {
         applyInkDensity(btn.dataset.density);
-        if (el.inkPopover) el.inkPopover.classList.remove('open');
-        if (el.btnInkShade) el.btnInkShade.classList.remove('open');
       };
     });
 
@@ -1823,23 +1819,6 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
       if (pTabPage) pTabPage.onclick = () => setPaperTab('page');
     }
 
-    // Close hair/tip popovers on selection
-    if (el.hairPopover) {
-      el.hairPopover.querySelectorAll('[data-curve]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          el.hairPopover.classList.remove('open');
-          if (el.btnHairType) el.btnHairType.classList.remove('open');
-        });
-      });
-    }
-    if (el.tipPopover) {
-      el.tipPopover.querySelectorAll('[data-tiplen]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          el.tipPopover.classList.remove('open');
-          if (el.btnTipLength) el.btnTipLength.classList.remove('open');
-        });
-      });
-    }
     updateHairTipRailUI();
 
     const RACK_STORAGE_KEY = 'bokuseki_brush_rack_v1';

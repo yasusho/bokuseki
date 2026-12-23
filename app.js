@@ -868,15 +868,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       watHaloEl.setAttribute('fill-opacity', (wNorm < 0.04 ? 0.04 : lerp(0.12, 0.86, wNorm)).toFixed(2));
       watHaloEl.setAttribute('stroke-opacity', (wNorm < 0.04 ? 0.32 : lerp(0.48, 0.96, wNorm)).toFixed(2));
     }
-    const inkFillEl = el.inkBarFill;
-    if (inkFillEl) {
-      inkFillEl.style.width = Math.round(clamp(state.inkDensity, 0, 1) * 100) + '%';
-      inkFillEl.style.background = state.color;
-    }
-    const watFillEl = el.waterBarFill;
-    if (watFillEl) {
-      watFillEl.style.width = Math.round(wNorm * 100) + '%';
-    }
     if (el.inkShadeBars) {
       const level = state.inkDensity >= 0.90 ? 5
         : state.inkDensity >= 0.72 ? 4

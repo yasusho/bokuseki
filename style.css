@@ -2929,15 +2929,8 @@ svg.ico {
   margin: 0 3px;
 }
 #btnInkShade {
-  gap: 3px;
-  padding: 4px 2px 4px;
-  min-height: 38px;
-}
-.iw-split-bar {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  width: 30px;
+  padding: 4px 2px;
+  min-height: 36px;
 }
 .iw-track {
   flex: 1;
