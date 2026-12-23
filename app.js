@@ -12,6 +12,7 @@ import { TIP_TEX_SIZE, buildBrushTipAtlas as _buildBrushTipAtlas } from './js/br
 import { createBrush3DController } from './js/brush3d.js';
 import { createHistoryController } from './js/history.js';
 import { isAutoLayerName as _isAutoLayerName, isLayerEmpty } from './js/layers.js';
+import { computeClampedPan, computeZoomPan, pickBackingResScale } from './js/viewport.js';
 import { createWetDiffusionEngine } from './js/diffusion.js';
 import { isOpaqueLightColor, commitStrokePigment, compositeSheetPigment } from './js/pigment-mix.js';
 import { stampRakkanSeal as _stampRakkanSeal, syncSealImgRows } from './js/seal.js';
@@ -1627,15 +1628,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
   function clampPan(px, py, z) {
     const rect = el.stage ? el.stage.getBoundingClientRect() : { width: 800, height: 600 };
-    const scaledW = viewBaseCssW * z;
-    const scaledH = viewBaseCssH * z;
-    const minVisible = Math.min(80, Math.min(scaledW, scaledH) * 0.45);
-    const maxX = Math.max(0, (rect.width + scaledW) * 0.5 - minVisible);
-    const maxY = Math.max(0, (rect.height + scaledH) * 0.5 - minVisible);
-    return {
-      x: clamp(Number.isFinite(px) ? px : 0, -maxX, maxX),
-      y: clamp(Number.isFinite(py) ? py : 0, -maxY, maxY),
-    };
+    return computeClampedPan(px, py, z, rect.width, rect.height, viewBaseCssW, viewBaseCssH);
   }
 
   function applyViewTransform(animate = false) {
@@ -1662,8 +1655,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (!force && (isPinching || isPanning || (typeof drawing !== 'undefined' && drawing))) return;
     const dpr = clamp(window.devicePixelRatio || 1, 1, 1.5);
     // 段階的な解像度バケットにして頻繁なキャンバス再確保・チラつきを防ぐ
-    const rawScale = clamp(z, 1.0, 4.0);
-    const resScale = rawScale <= 1.25 ? 1.0 : rawScale <= 2.0 ? 1.75 : rawScale <= 3.0 ? 2.5 : 3.5;
+    const resScale = pickBackingResScale(z);
     if (!force && lastBackingResScale === resScale && el.displayCanvas.width > 0) return;
     let bufW = Math.max(1, Math.round(viewBaseCssW * resScale * dpr));
     let bufH = Math.max(1, Math.round(viewBaseCssH * resScale * dpr));
@@ -1712,20 +1704,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const prevZ = clamp(Number.isFinite(state.zoom) ? state.zoom : 1.0, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
     const newZ = clamp(nextZoom, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
     if (Math.abs(newZ - prevZ) < 0.0005 && !animate) return;
+    let nextPan;
     if (clientX != null && clientY != null && el.stage) {
       const rect = el.stage.getBoundingClientRect();
-      const cx = rect.left + rect.width * 0.5;
-      const cy = rect.top + rect.height * 0.5;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      const ratio = newZ / prevZ;
-      state.panX = dx - (dx - state.panX) * ratio;
-      state.panY = dy - (dy - state.panY) * ratio;
+      nextPan = computeZoomPan(
+        state.panX, state.panY, prevZ, newZ,
+        clientX - (rect.left + rect.width * 0.5),
+        clientY - (rect.top + rect.height * 0.5)
+      );
     } else {
-      const ratio = newZ / prevZ;
-      state.panX *= ratio;
-      state.panY *= ratio;
+      nextPan = computeZoomPan(state.panX, state.panY, prevZ, newZ);
     }
+    state.panX = nextPan.x;
+    state.panY = nextPan.y;
     state.zoom = newZ;
     applyViewTransform(animate);
     scheduleCrispRedraw();
