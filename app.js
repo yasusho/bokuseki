@@ -1237,7 +1237,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     el.layerList.innerHTML = '';
     const paper = getCurrentPaper();
     const total = state.layers.length;
-    const isSingleBlankCanvas = (total === 1 && isLayerEmpty(state.layers[0]));
+    const isSingleBlankCanvas = (total === 0 || (total === 1 && isLayerEmpty(state.layers[0])));
+    if (isSingleBlankCanvas && !state.newLayerArmed) {
+      state.newLayerArmed = true;
+    }
 
     const clearDropMarks = () => {
       el.layerList.querySelectorAll('.drag-over-top,.drag-over-bottom,.dragging').forEach(n => {
@@ -1284,8 +1287,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
 
     for (let i = total - 1; i >= 0; i--) {
       const l = state.layers[i];
-      // 未描画の初期空レイヤー1枚だけのときは「新しい色版」と重複表示しない
-      if (state.newLayerArmed && isSingleBlankCanvas) continue;
+      // 全く描いていない段階では新規（予備）レイヤーのみを表示する
+      if (isSingleBlankCanvas) continue;
       const slotHexForRow = l.isSeal
         ? (l.paletteColor || '#CF3A2C')
         : ((COLORS[l.paletteIdx != null ? l.paletteIdx : 0]?.hex) || l.paletteColor || state.color);
@@ -1578,6 +1581,8 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const stack = el.railPlateStack;
     if (!stack) return;
     stack.innerHTML = '';
+    const isSingleBlankCanvas = (state.layers.length === 0 || (state.layers.length === 1 && isLayerEmpty(state.layers[0])));
+    if (isSingleBlankCanvas) return;
     // 上のレイヤーが上に来るように逆順表示（ドラッグ＆ドロップで即並び替え）
     for (let i = state.layers.length - 1; i >= 0; i--) {
       const l = state.layers[i];
@@ -1590,7 +1595,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       btn.type = 'button';
       btn.className = 'rail-plate-dot'
         + (l.isSeal ? ' is-seal' : '')
-        + (l.id === state.activeLayerId ? ' active' : '')
+        + (!state.newLayerArmed && l.id === state.activeLayerId ? ' active' : '')
         + (!l.visible ? ' is-hidden' : '');
       btn.style.background = hex;
       if (l.isSeal) btn.textContent = t('sealGlyph');
