@@ -2067,8 +2067,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const rawDry = state.infiniteInk
       ? (waterDryBias * 0.74 + speedDry * lerp(0.62, 0.14, water) + exitBoost * lerp(0.90, 0.34, water))
       : (waterDryBias + Math.pow(inkDeficit, 0.96) * 1.32 + (effInk < 0.55 || water < 0.38 ? speedDry * 0.78 : speedDry * 0.22) + exitBoost);
-    const sheenDryScale = lerp(1.0 + matteToothT * 0.32, 1.0 - glossToothT * 0.28, glossToothT > 0 ? 1 : 0);
-    const dry = clamp(rawDry * pressHold * Math.max(0.25, state.dryStrength) * dryWaterMod * effEntryMask * toothMod * sheenDryScale, 0, 1.0);
+    const dry = clamp(rawDry * pressHold * Math.max(0.25, state.dryStrength) * dryWaterMod * effEntryMask * toothMod, 0, 1.0);
 
     // 4段階チップの連続ブレンド（潤→中→渇→極渇）
     const stagePos = dry * 3.0;
@@ -2099,8 +2098,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       return;
     }
 
-    // 同じ一画の中でも筆圧・速度・墨残量・転折・和紙の吸水ムラで有機的に濃淡が揺らぐ
-    const absorbNoise = samplePaperHeight(x * 0.27 + 19.3, y * 0.27 + 7.1);
+    // 同じ一画の中でも筆圧・速度・墨残量・転折・和紙の凹凸で有機的に濃淡が揺らぐ
     const densityBoost = clamp((state.inkDensity - 0.50) / 0.50, 0, 1);
     const pressTone = lerp(0.32, 0.88, Math.pow(clamp(press, 0.05, 1), 0.78));
     const speedTone = lerp(1.0, 0.62, clamp(speed / 1500, 0, 1));
@@ -2110,7 +2108,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const turnPool = clamp(cornerAmt * 0.62, 0, 0.55) * reserveFactor;
     const dwellPool = clamp((1.0 - speed / 380), 0, 1) * clamp((press - 0.32) / 0.68, 0, 1) * reserveFactor;
     const poolDarken = 1.0 + Math.max(dwellPool, turnPool) * lerp(0.16, 0.34, water);
-    const paperTone = lerp(0.80, 1.12, paperH) * lerp(0.86, 1.12, absorbNoise);
+    const paperTone = lerp(0.76, 1.16, paperH);
     // 濃墨レジーム（inkDensity 0.80〜1.0）：膠の多い重厚な漆黒にし、淡墨・中墨では Beer-Lambert 逆算で濃淡を際立たせる
     const richInk = clamp((state.inkDensity - 0.78) / 0.22, 0, 1);
     const rawTarget = pressTone * speedTone * inkTone * squeezeDarken * poolDarken * paperTone * (1.0 - dry * 0.34);
@@ -2943,11 +2941,6 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       speed,
     });
     state.bellyInk = transitionInk(state.bellyInk, { type: 'drain', amount: rate }, false).bellyInk;
-    for (let i = 0; i < state.tips.length; i++) {
-      const jitter = state.tipJitter[i];
-      const drain = rate * (0.80 + jitter * 0.55);
-      state.tips[i] = clamp(state.tips[i] - drain, 0.0, 1.0);
-    }
     updateInkUI();
   }
 
