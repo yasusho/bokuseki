@@ -1275,7 +1275,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     newTitle.className = 'layer-name';
     newTitle.textContent = nextLocalName;
     newTextCol.append(newTitle);
-    newRow.append(newTab, newPlus, newThumb, newTextCol);
+    const newBadge = document.createElement('span');
+    newBadge.className = 'layer-state-badge';
+    newBadge.textContent = t('newLayerBadge');
+    newRow.append(newTab, newPlus, newThumb, newTextCol, newBadge);
     newRow.onclick = () => {
       if (!state.newLayerArmed) {
         state.newLayerArmed = true;
@@ -1565,9 +1568,19 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const editColorName = (!editingLayer.isSeal && editingLayer.paletteIdx != null && COLORS[editingLayer.paletteIdx])
         ? COLORS[editingLayer.paletteIdx].name
         : resolveColorNameByHex(editHex);
+      if (el.platePopover) el.platePopover.style.setProperty('--editing-col', editHex);
+      if (el.plateModeDot) {
+        el.plateModeDot.classList.add('is-editing');
+        el.plateModeDot.style.background = editHex;
+      }
       updateColorHeader(editHex, editColorName);
       if (el.customColor && /^#[0-9a-fA-F]{6}$/.test(editHex)) el.customColor.value = editHex;
     } else {
+      if (el.platePopover) el.platePopover.style.removeProperty('--editing-col');
+      if (el.plateModeDot) {
+        el.plateModeDot.classList.remove('is-editing');
+        el.plateModeDot.style.background = '';
+      }
       updateColorHeader(nextHex, nextRawName);
       if (el.customColor && /^#[0-9a-fA-F]{6}$/.test(nextHex)) el.customColor.value = nextHex;
     }
