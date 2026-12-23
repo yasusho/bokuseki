@@ -5393,6 +5393,17 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     return val;
   };
 
+  // Prevent browser page zoom from shifting fixed/bottom bars (Safari ignores user-scalable=no)
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((evName) => {
+    document.addEventListener(evName, (e) => e.preventDefault(), { passive: false });
+  });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  window.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) e.preventDefault();
+  }, { passive: false });
+
   if (el.stage) {
     // Wheel / trackpad pinch zoom & 2-finger scroll pan
     el.stage.addEventListener('wheel', (e) => {

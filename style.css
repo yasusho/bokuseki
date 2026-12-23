@@ -45,7 +45,9 @@ html, body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg-desk);
   color: var(--fg-main);
   font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", sans-serif;
@@ -65,6 +67,7 @@ button, input, select, textarea {
     "rail stage drawer";
   width: 100%;
   height: 100%;
+  height: 100dvh;
   min-width: 0;
   min-height: 0;
 }
@@ -80,6 +83,7 @@ button, input, select, textarea {
   gap: 8px;
   z-index: 20;
   overflow-x: auto;
+  touch-action: pan-x;
   scrollbar-width: none;
 }
 .top-bar .icon-btn {
@@ -127,6 +131,7 @@ button, input, select, textarea {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   scrollbar-width: none;
 }
 .analog-slider-row {
@@ -1699,6 +1704,7 @@ svg.ico {
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior: contain;
+    touch-action: pan-x;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
     gap: 4px;
@@ -2319,6 +2325,7 @@ svg.ico {
   border-radius: 9999px;
   box-shadow: var(--elev-2);
   opacity: 0.38;
+  touch-action: manipulation;
   transition: right 0.18s ease, opacity 0.18s ease;
 }
 .zoom-pill:hover,
