@@ -146,10 +146,21 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const sheenSliderEl = el.sheenSlider;
     const sheenStrengthValEl = el.sheenStrengthVal;
     if (sheenSliderEl) {
+      const SHEEN_LEVELS_6 = ['マット（強）', 'マット', 'ややマット', '標準', 'ツヤ', 'ツヤ（強）'];
+      const syncSheenTip = (pct) => {
+        const lvlIdx = Math.min(5, Math.max(0, Math.floor((pct / 101) * 6)));
+        const tip = `光沢 ${pct}%：${SHEEN_LEVELS_6[lvlIdx]}（${lvlIdx + 1}/6・0%: マット / 100%: ツヤ）`;
+        sheenSliderEl.title = tip;
+        sheenSliderEl.setAttribute('aria-valuetext', `${SHEEN_LEVELS_6[lvlIdx]} ${pct}%`);
+        const lblWrap = sheenSliderEl.previousElementSibling;
+        if (lblWrap && lblWrap.classList.contains('ink-finish-lbl')) lblWrap.title = tip;
+      };
+      syncSheenTip(clamp(Math.round((state.sheenStrength != null ? state.sheenStrength : 0.5) * 100), 0, 100));
       sheenSliderEl.oninput = (e) => {
-        const pct = clamp(Math.round(Number(e.target.value) / 20) * 20, 0, 100);
+        const pct = clamp(Math.round(Number(e.target.value)), 0, 100);
         state.sheenStrength = pct / 100;
         if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
+        syncSheenTip(pct);
       };
     }
     const metallicToggleEl = el.metallicToggle;
