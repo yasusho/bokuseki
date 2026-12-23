@@ -146,10 +146,10 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const sheenSliderEl = el.sheenSlider;
     const sheenStrengthValEl = el.sheenStrengthVal;
     if (sheenSliderEl) {
-      const SHEEN_LEVELS_6 = ['マット（強）', 'マット', 'ややマット', '標準', 'ツヤ', 'ツヤ（強）'];
+      const SHEEN_LEVELS_6 = ['松煙（強）', '松煙', 'やや松煙', '標準', '油煙', '油煙（強）'];
       const syncSheenTip = (pct) => {
         const lvlIdx = Math.min(5, Math.max(0, Math.floor((pct / 101) * 6)));
-        const tip = `光沢 ${pct}%：${SHEEN_LEVELS_6[lvlIdx]}（${lvlIdx + 1}/6・0%: マット / 100%: ツヤ）`;
+        const tip = `光沢 ${pct}%：${SHEEN_LEVELS_6[lvlIdx]}（${lvlIdx + 1}/6・0%: 松煙 / 100%: 油煙）`;
         sheenSliderEl.title = tip;
         sheenSliderEl.setAttribute('aria-valuetext', `${SHEEN_LEVELS_6[lvlIdx]} ${pct}%`);
         const lblWrap = sheenSliderEl.previousElementSibling;
