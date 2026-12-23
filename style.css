@@ -1655,19 +1655,6 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   position: relative;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
-.rail-param-btn::after {
-  content: "";
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0 0 3px 3px;
-  border-color: transparent transparent var(--fg-muted) transparent;
-  opacity: 0.42;
-  pointer-events: none;
-}
 .rail-param-btn:hover {
   border-color: var(--fg-muted);
   background: var(--bg-btn-hover);
