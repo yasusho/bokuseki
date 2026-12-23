@@ -109,7 +109,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     tipLength: 'medium',
     tipLengthRatio: 0.50,
     splitStrength: 0.50,
-    sheenStrength: 0.50,
+    sheenStrength: 0.60,
     metallic: false,
     activePaletteIdx: 0,
     newLayerArmed: true,

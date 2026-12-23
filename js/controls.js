@@ -147,7 +147,7 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const sheenStrengthValEl = el.sheenStrengthVal;
     if (sheenSliderEl) {
       sheenSliderEl.oninput = (e) => {
-        const pct = clamp(Math.round(Number(e.target.value)), 0, 100);
+        const pct = clamp(Math.round(Number(e.target.value) / 20) * 20, 0, 100);
         state.sheenStrength = pct / 100;
         if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
       };
