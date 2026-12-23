@@ -4154,7 +4154,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       const edge = Math.abs(i - center) / Math.max(1, center);
       state.tips[i] = Math.max(0.08, state.tips[i] * (0.86 - edge * 0.18));
     }
-    bristleSplit = Math.min(1, bristleSplit + 0.12);
+    if ((state.splitStrength != null ? state.splitStrength : 0.50) > 0.01) {
+      bristleSplit = Math.min(1, bristleSplit + 0.12);
+    } else {
+      bristleSplit = 0;
+    }
     savePaletteInk(state.activePaletteIdx);
     updateInkUI();
     renderBrush3D();
