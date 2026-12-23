@@ -400,12 +400,12 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const richInk = clamp((state.inkDensity - 0.78) / 0.22, 0, 1);
     const glueTighten = lerp(1.0, 0.62, richInk * (1.0 - clamp((water - 0.90) / 0.60, 0, 0.85)));
     const bleedGain = clamp((water - 0.28) / 0.72, 0, 1.70) * glueTighten;
-    const bleedRelAlpha = (bleedGain <= 0 || absorbScale <= 0.01) ? 0 : clamp((0.02 + bleedGain * 0.20) * absorbScale, 0, 0.40);
+    const bleedRelAlpha = (bleedGain <= 0 || absorbScale <= 0.01) ? 0 : clamp((0.02 + bleedGain * 0.14) * absorbScale, 0, 0.28);
     return { strokeAlpha, bleedRelAlpha };
   }
 
-  // 滲みバッファから主線領域(strokeMaskCanvas)を完全くり抜き(destination-out)してから主線を重ねる
-  // → 淡墨・薄墨でも水量を増やして線の芯が濃くなることは数学的にゼロになる
+  // 主線を描画した後に滲みバッファを背面(destination-over)へ敷く
+  // → 輪郭の白フチを完全に防ぎつつ、淡墨・薄墨でも水量を増やして線の芯が濃くなることはゼロになる
   function composeActiveStrokeBuffer(dirtyRect = null) {
     const { strokeAlpha, bleedRelAlpha } = getStrokeCompositeAlphas();
     const cw = strokeCompCanvas.width;
@@ -418,19 +418,18 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     strokeCompCtx.setTransform(1, 0, 0, 1, 0, 0);
     strokeCompCtx.clearRect(sx, sy, sw, sh);
 
-    if (bleedRelAlpha > 0.001) {
-      strokeCompCtx.globalCompositeOperation = 'source-over';
-      strokeCompCtx.globalAlpha = bleedRelAlpha;
-      strokeCompCtx.drawImage(bleedCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
-      // 粗い楕円マスクではなく実ストロークのアルファでくり抜き、輪郭の白フチを防ぐ
-      strokeCompCtx.globalCompositeOperation = 'destination-out';
-      strokeCompCtx.globalAlpha = 1.0;
-      strokeCompCtx.drawImage(strokeCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
-    }
-
     strokeCompCtx.globalCompositeOperation = 'source-over';
     strokeCompCtx.globalAlpha = 1.0;
     strokeCompCtx.drawImage(strokeCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+
+    if (bleedRelAlpha > 0.001) {
+      // 主線の背面に滲みを敷く（destination-over）ことで、アンチエイリアス縁の白フチを完全に防ぎつつ芯の濃さは変えない
+      strokeCompCtx.globalCompositeOperation = 'destination-over';
+      strokeCompCtx.globalAlpha = bleedRelAlpha;
+      strokeCompCtx.drawImage(bleedCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+    }
+    strokeCompCtx.globalCompositeOperation = 'source-over';
+    strokeCompCtx.globalAlpha = 1.0;
 
     // 同一ストローク内の自己交差をBeer-Lambert則（二重減衰なし）で自然に重ねて濃くする
     // 例: 淡墨(0.24)→交差部で実効約0.42、中墨(0.62)→約0.85、濃墨は過度なベタ黒化を抑えて重みを出す
@@ -4548,6 +4547,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';
     if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
     if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
+    if (typeof window._syncSheenTip === 'function') window._syncSheenTip(Math.round(state.sheenStrength * 100));
     if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
     if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
     if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));
@@ -5515,6 +5515,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         state.sheenStrength = clamp(p.sheenStrength, 0, 1);
         if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
         if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
+        if (typeof window._syncSheenTip === 'function') window._syncSheenTip(Math.round(state.sheenStrength * 100));
       }
       if (Number.isFinite(p.inkCapacity)) {
         state.inkCapacity = clamp(p.inkCapacity, 0.2, 3);
@@ -6234,6 +6235,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (el.splitStrengthVal) el.splitStrengthVal.textContent = Math.round(state.splitStrength * 100) + '%';
       if (el.sheenSlider) el.sheenSlider.value = String(Math.round(state.sheenStrength * 100));
       if (el.sheenStrengthVal) el.sheenStrengthVal.textContent = Math.round(state.sheenStrength * 100) + '%';
+      if (typeof window._syncSheenTip === 'function') window._syncSheenTip(Math.round(state.sheenStrength * 100));
       if (el.metallicToggle) el.metallicToggle.checked = !!state.metallic;
       if (el.inkFoilBadge) el.inkFoilBadge.hidden = !state.metallic;
       if (el.hairSlider) el.hairSlider.value = String(Math.round(state.hairSoftness * 100));

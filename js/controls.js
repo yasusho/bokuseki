@@ -147,14 +147,39 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     const sheenStrengthValEl = el.sheenStrengthVal;
     if (sheenSliderEl) {
       const SHEEN_LEVELS_6 = ['松煙（強）', '松煙', 'やや松煙', '標準', '油煙', '油煙（強）'];
+      const sheenBtns = Array.from(document.querySelectorAll('.sheen-btn'));
+      const syncSheenBtns = (pct) => {
+        if (!sheenBtns.length) return;
+        let bestBtn = sheenBtns[0];
+        let bestDiff = Infinity;
+        for (const b of sheenBtns) {
+          const bp = Math.round(Number(b.dataset.sheen) * 100);
+          const diff = Math.abs(bp - pct);
+          if (diff < bestDiff) { bestDiff = diff; bestBtn = b; }
+        }
+        sheenBtns.forEach(b => b.classList.toggle('active', b === bestBtn));
+      };
       const syncSheenTip = (pct) => {
         const lvlIdx = Math.min(5, Math.max(0, Math.floor((pct / 101) * 6)));
-        const tip = `光沢 ${pct}%：${SHEEN_LEVELS_6[lvlIdx]}（${lvlIdx + 1}/6・0%: 松煙 / 100%: 油煙）`;
+        const stage = SHEEN_LEVELS_6[lvlIdx];
+        const tip = `光沢 ${pct}%：${stage}（${lvlIdx + 1}/6・0%: 松煙 / 100%: 油煙）`;
         sheenSliderEl.title = tip;
-        sheenSliderEl.setAttribute('aria-valuetext', `${SHEEN_LEVELS_6[lvlIdx]} ${pct}%`);
+        sheenSliderEl.setAttribute('aria-valuetext', `${stage} ${pct}%`);
         const lblWrap = sheenSliderEl.previousElementSibling;
         if (lblWrap && lblWrap.classList.contains('ink-finish-lbl')) lblWrap.title = tip;
+        syncSheenBtns(pct);
       };
+      window._syncSheenTip = syncSheenTip;
+      sheenBtns.forEach((btn) => {
+        btn.onclick = () => {
+          const v = clamp(Number(btn.dataset.sheen), 0, 1);
+          const pct = Math.round(v * 100);
+          state.sheenStrength = v;
+          sheenSliderEl.value = String(pct);
+          if (sheenStrengthValEl) sheenStrengthValEl.textContent = pct + '%';
+          syncSheenTip(pct);
+        };
+      });
       syncSheenTip(clamp(Math.round((state.sheenStrength != null ? state.sheenStrength : 0.5) * 100), 0, 100));
       sheenSliderEl.oninput = (e) => {
         const pct = clamp(Math.round(Number(e.target.value)), 0, 100);

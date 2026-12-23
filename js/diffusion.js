@@ -62,8 +62,8 @@ function createWetDiffusionEngine(deps) {
     const bh = ey - sy;
     if (bw < 6 || bh < 6) return;
 
-    // 0.4スケールで計算（大面積は自動でさらに間引いてフレーム落ちを防ぐ）
-    let scale = 0.4;
+    // 0.5スケールで計算（大面積は自動でさらに間引いてフレーム落ちを防ぐ）
+    let scale = 0.5;
     let gw = Math.max(8, Math.ceil(bw * scale));
     let gh = Math.max(8, Math.ceil(bh * scale));
     const maxCells = 65000;
@@ -173,7 +173,7 @@ function createWetDiffusionEngine(deps) {
           const dwellMul = dwCnt[di] > 0 ? (dwSum[di] / dwCnt[di]) : 1.0;
           I[idx] = a;
           W[idx] = a * initWaterScale * dwellMul;
-          rendered[idx] = a;
+          rendered[idx] = a * a;
         }
         if (bgPix && !hasSameLayerMix && bgPix[p4 + 3] >= 12) {
           if (Math.abs(bgPix[p4] - cr) > 28 || Math.abs(bgPix[p4 + 1] - cg) > 28 || Math.abs(bgPix[p4 + 2] - cb) > 28) {
@@ -291,7 +291,8 @@ function createWetDiffusionEngine(deps) {
             const nextW = W2[idx] - totalOutW - evap;
             W2[idx] = nextW > 0 ? nextW : 0;
             const remI = I2[idx] - totalOutI;
-            I2[idx] = remI > 0 ? remI : 0;
+            const coreFloor = core[idx] * 0.82;
+            I2[idx] = remI > coreFloor ? remI : coreFloor;
           }
         }
         let tmp;
@@ -308,7 +309,7 @@ function createWetDiffusionEngine(deps) {
       // 主線マスク外の「新しく染み出した増分」のみを合成
       const pix = outImg.data;
       let dirty = false;
-      const densityScale = clamp(0.22 + job.density * 0.46, 0.22, 0.68) * (0.72 + job.waterGain * 0.95);
+      const densityScale = clamp(0.16 + job.density * 0.30, 0.16, 0.46) * (0.62 + job.waterGain * 0.48);
       const baseR = job.cr, baseG = job.cg, baseB = job.cb;
       const outY0 = job.ay0, outY1 = job.ay1, outX0 = job.ax0, outX1 = job.ax1;
 
@@ -317,8 +318,10 @@ function createWetDiffusionEngine(deps) {
         for (let x = outX0; x <= outX1; x++) {
           const i = row + x;
           const p4 = i * 4;
-          const outside = clamp(1.0 - core[i] * 0.92, 0, 1);
-          if (outside <= 0.01) {
+          const coreMask = clamp(core[i], 0, 1);
+          const c2 = coreMask * coreMask;
+          const outside = clamp(1.0 - c2 * c2 * 0.85, 0, 1);
+          if (outside <= 0.02) {
             pix[p4 + 3] = 0;
             continue;
           }
@@ -329,15 +332,15 @@ function createWetDiffusionEngine(deps) {
             continue;
           }
           const curW = W[i];
-          const wetFade = clamp(curW / 0.16, 0, 1);
+          const wetFade = clamp(curW / 0.14, 0, 1);
           const cap = capLocal[i];
           // 格子ムラが出る白ノイズ(fiberRand)を撤廃し、和紙毛細管マップのみで滑らかに表現
-          const fiberMul = lerp(0.84, 1.16, cap);
-          // 縁溜まりは穏やか・広めのバンドにして硬い円弧の境界を防ぐ
-          const pinDist = Math.abs(curW - 0.11) / 0.11;
+          const fiberMul = lerp(0.86, 1.14, cap);
+          // 縁溜まりを最小限にして硬い輪郭リング・白い溝のコントラストを防ぐ
+          const pinDist = Math.abs(curW - 0.10) / 0.14;
           const pinBand = pinDist < 1.0 ? (1.0 - pinDist * pinDist) : 0.0;
-          const pinMul = 1.0 + pinBand * 0.10 * (0.65 + cap * 0.55);
-          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.36);
+          const pinMul = 1.0 + pinBand * 0.02 * (0.65 + cap * 0.55);
+          const alpha = clamp(delta * outside * densityScale * wetFade * pinMul * fiberMul, 0, 0.18);
           const a255 = (alpha * 255) | 0;
           if (a255 >= 1) {
             rendered[i] = curI;

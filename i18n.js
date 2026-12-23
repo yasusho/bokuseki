@@ -725,8 +725,13 @@
     setSelTip('#tipPopover [data-tiplen="medium"]', 'tip_medium');
     setSelTip('#tipPopover [data-tiplen="long"]', 'tip_long');
     setSelTip('#splitSlider', 'splitTip');
-    setSelTip('#sheenSlider', 'sheenTip');
-    setSelTip('.ink-finish-lbl', 'sheenTip');
+    if (typeof window._syncSheenTip === 'function') {
+      const sEl = document.getElementById('sheenSlider');
+      window._syncSheenTip(Math.round(Number(sEl ? sEl.value : 50)));
+    } else {
+      setSelTip('#sheenSlider', 'sheenTip');
+      setSelTip('.ink-finish-lbl', 'sheenTip');
+    }
     setTip('lblMetallicToggle', 'metallicTip');
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const k = el.getAttribute('data-i18n');
