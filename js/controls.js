@@ -73,13 +73,22 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     updateBrushSizeDot();
     updateColorHeader(state.color);
     let customColorHistorySaved = false;
+    let customColorRaf = 0;
+    let pendingCustomColor = null;
     el.customColor.oninput = (e) => {
-      if (!state.newLayerArmed && typeof recolorSelectedLayerCustom === 'function') {
-        recolorSelectedLayerCustom(e.target.value, !customColorHistorySaved);
-        customColorHistorySaved = true;
-      } else {
-        applyPaletteSlotColor(state.activePaletteIdx, e.target.value);
-      }
+      pendingCustomColor = e.target.value;
+      if (customColorRaf) return;
+      customColorRaf = requestAnimationFrame(() => {
+        customColorRaf = 0;
+        const val = pendingCustomColor;
+        if (!val) return;
+        if (!state.newLayerArmed && typeof recolorSelectedLayerCustom === 'function') {
+          recolorSelectedLayerCustom(val, !customColorHistorySaved);
+          customColorHistorySaved = true;
+        } else {
+          applyPaletteSlotColor(state.activePaletteIdx, val);
+        }
+      });
     };
     el.customColor.onchange = () => { customColorHistorySaved = false; };
     if (el.btnBackToNewPlate) {
@@ -2273,12 +2282,17 @@ import { traceCanvasToSvgPath } from './svg-trace.js';
     };
     ctrl.deleteLayerById = deleteLayerById;
     el.btnDelLayer.onclick = () => deleteLayerById(state.activeLayerId);
+    let opacityRaf = 0;
     el.layerOpacity.oninput = (e) => {
       const l = getActiveLayer();
       if (!l) return;
       l.opacity = Number(e.target.value) / 100;
       el.layerOpacityVal.textContent = e.target.value + '%';
-      compositeDisplay(false);
+      if (opacityRaf) return;
+      opacityRaf = requestAnimationFrame(() => {
+        opacityRaf = 0;
+        compositeDisplay(false);
+      });
     };
     el.layerBlend.onchange = (e) => {
       const l = getActiveLayer();

@@ -1435,7 +1435,9 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       tctx.strokeStyle = 'rgba(20, 18, 16, 0.14)';
       tctx.lineWidth = 1;
       tctx.strokeRect(dx + 0.5, dy + 0.5, Math.max(0, dw - 1), Math.max(0, dh - 1));
-      tctx.drawImage(l.canvas, dx, dy, dw, dh);
+      if (l.hasInk || (l.vectorStrokes && l.vectorStrokes.length > 0)) {
+        tctx.drawImage(l.canvas, dx, dy, dw, dh);
+      }
 
       const textCol = document.createElement('div');
       textCol.className = 'layer-text-col';
@@ -4138,29 +4140,47 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.colorPopHex) el.colorPopHex.textContent = hex.toUpperCase();
   }
 
+  let _recolorBufCanvas = null;
+  let _recolorBufCtx = null;
+
   function recolorLayerCanvas(layer, newHex) {
     if (!layer || !layer.canvas) return;
+    layer.paletteColor = newHex;
+    if (layer.vectorStrokes && layer.vectorStrokes.length > 0) {
+      for (let i = 0; i < layer.vectorStrokes.length; i++) {
+        layer.vectorStrokes[i].color = newHex;
+      }
+    }
+    if (!layer.hasInk) {
+      baseCompDirty = true;
+      return;
+    }
     const w = layer.canvas.width;
     const h = layer.canvas.height;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const cx = c.getContext('2d');
-    cx.drawImage(layer.canvas, 0, 0);
-    cx.globalCompositeOperation = 'source-in';
-    cx.fillStyle = newHex;
-    cx.fillRect(0, 0, w, h);
+    if (!_recolorBufCanvas) {
+      _recolorBufCanvas = document.createElement('canvas');
+      _recolorBufCtx = _recolorBufCanvas.getContext('2d');
+    }
+    if (_recolorBufCanvas.width !== w || _recolorBufCanvas.height !== h) {
+      _recolorBufCanvas.width = w;
+      _recolorBufCanvas.height = h;
+    } else {
+      _recolorBufCtx.setTransform(1, 0, 0, 1, 0, 0);
+      _recolorBufCtx.globalCompositeOperation = 'source-over';
+      _recolorBufCtx.globalAlpha = 1.0;
+      _recolorBufCtx.clearRect(0, 0, w, h);
+    }
+    _recolorBufCtx.drawImage(layer.canvas, 0, 0);
+    _recolorBufCtx.globalCompositeOperation = 'source-in';
+    _recolorBufCtx.fillStyle = newHex;
+    _recolorBufCtx.fillRect(0, 0, w, h);
     layer.ctx.save();
     layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
     layer.ctx.globalCompositeOperation = 'source-over';
     layer.ctx.globalAlpha = 1.0;
     layer.ctx.clearRect(0, 0, w, h);
-    layer.ctx.drawImage(c, 0, 0);
+    layer.ctx.drawImage(_recolorBufCanvas, 0, 0);
     layer.ctx.restore();
-    layer.paletteColor = newHex;
-    if (layer.vectorStrokes) {
-      layer.vectorStrokes = layer.vectorStrokes.map(s => ({ ...s, color: newHex }));
-    }
     baseCompDirty = true;
   }
 
@@ -4277,8 +4297,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     buildBrushTipAtlas(hex);
     el.colorDot.style.background = hex;
     el.customColor.value = hex;
-    syncSwatchGridUI();
-    updateColorHeader(hex, COLORS[idx].name);
+    if (!fromUser) {
+      syncSwatchGridUI();
+      updateColorHeader(hex, COLORS[idx].name);
+    }
     if (fromUser) {
       const activeLayer = getActiveLayer();
       if (!state.newLayerArmed && activeLayer) {
