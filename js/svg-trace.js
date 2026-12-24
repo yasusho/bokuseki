@@ -180,7 +180,7 @@ export function traceCanvasToSvgPath(canvas, opts = {}) {
       }
       if (nextIdx === -1) break;
       segs[nextIdx].used = true;
-      loop.push({ x: segs[nextIdx].x2 + sx, y: segs[nextIdx].y2 + sy });
+      loop.push({ x: segs[nextIdx].x2 + ox, y: segs[nextIdx].y2 + oy });
       curKey = segs[nextIdx].k2;
     }
     if (loop.length < 4) continue;
