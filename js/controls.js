@@ -914,8 +914,18 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
 
   function bindPopoverAndToolControls(ctrl) {
     const { updateHairTipRailUI, applySheetDimensions, syncGuideOptionsUI } = ctrl;
+    const clearPopoverInlinePos = (popEl) => {
+      if (!popEl) return;
+      popEl.style.left = '';
+      popEl.style.top = '';
+      popEl.style.bottom = '';
+    };
     const positionPopover = (popEl, anchorEl) => {
-      if (!popEl || !anchorEl || window.innerWidth <= 720) return;
+      if (!popEl || !anchorEl) return;
+      if (window.innerWidth <= 720) {
+        clearPopoverInlinePos(popEl);
+        return;
+      }
       const aRect = anchorEl.getBoundingClientRect();
       const pRect = popEl.getBoundingClientRect();
       popEl.style.bottom = 'auto';
