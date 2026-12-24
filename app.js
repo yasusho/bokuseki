@@ -807,7 +807,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     _lastBrushDotKey = dotKey;
     getCachedDeskNodes();
 
-    const norm = clamp((state.brushSize - 6) / (160 - 6), 0, 1);
+    const norm = clamp((state.brushSize - 6) / (200 - 6), 0, 1);
     if (el.brushSizeDot) {
       const px = Math.round(lerp(4, 16, Math.pow(norm, 0.55)));
       el.brushSizeDot.style.width = px + 'px';
@@ -3805,7 +3805,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   };
 
   const syncBrushSlidersUI = ({ includeDynamics = false, includePresetButtons = false } = {}) => {
-    if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
+    if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 200));
     if (typeof updateBrushSizeDot === 'function') updateBrushSizeDot();
     syncSlider(el.inkDensity, el.inkDensityVal, state.inkDensity, { min: 20, max: 100 });
     syncSlider(el.waterAmount, el.waterAmountVal, state.waterAmount, { min: 0, max: 100 });

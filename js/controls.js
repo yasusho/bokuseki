@@ -380,7 +380,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       onSelect: (key) => applyHairPreset(key),
     });
     if (hairSliderEl) {
-      hairSliderEl.oninput = (e) => applyHairSoftness(1 - Number(e.target.value) / 100);
+      hairSliderEl.oninput = (e) => applyHairSoftness(Number(e.target.value) / 100);
     }
 
     // 穂の長さ（連続アナログ＋短鋒・中鋒・長鋒プリセット同期）
@@ -1151,7 +1151,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
         if (opts.brush) {
               if (Number.isFinite(b.brushSize)) {
                 state.brushSize = clamp(b.brushSize, 1, 500);
-                if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
+                if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 200));
                 updateBrushSizeDot();
               }
               if (Number.isFinite(b.inkDensity)) {
@@ -1773,7 +1773,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       el.btnBrushSize.onwheel = (e) => {
         e.preventDefault();
         const step = state.brushSize >= 80 ? 8 : 4;
-        state.brushSize = clamp(state.brushSize + (e.deltaY < 0 ? step : -step), 6, 160);
+        state.brushSize = clamp(state.brushSize + (e.deltaY < 0 ? step : -step), 6, 200);
         if (el.brushSize) el.brushSize.value = String(state.brushSize);
         updateBrushSizeDot();
         renderBrush3D();
@@ -1782,7 +1782,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       bindButtonGroup({
         buttons: el.sizePopover.querySelectorAll('.size-preset-btn[data-size]'),
         attr: 'size',
-        parse: (raw) => clamp(Number(raw), 6, 160),
+        parse: (raw) => clamp(Number(raw), 6, 200),
         tolerance: 1.001,
         onSelect: (sz) => {
           state.brushSize = sz;

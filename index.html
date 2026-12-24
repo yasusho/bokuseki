@@ -126,7 +126,7 @@
 
       <div id="railSepBrush" class="rail-sep"></div>
 
-      <button id="btnBrushSize" class="rail-param-btn" type="button" title="筆の太さ (6〜160・ホイール調整可)" aria-label="筆の太さ">
+      <button id="btnBrushSize" class="rail-param-btn" type="button" title="筆の太さ (6〜200・ホイール調整可)" aria-label="筆の太さ">
         <span class="rail-size-preview" aria-hidden="true"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
         <span class="iw-track" aria-hidden="true" style="width:28px;height:2.5px;flex:none;">
           <span id="sizeBarFill" class="iw-fill" style="width:28%;background:#0D0C0B;display:block;"></span>
@@ -384,20 +384,20 @@
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
     <div id="hairPopover" style="display:flex;flex-direction:column;gap:6px;">
-      <span class="popover-mini-lbl" id="lblHairStiff">穂先の硬さ</span>
+      <span class="popover-mini-lbl" id="lblHairStiff">穂先の柔らかさ</span>
       <div class="choice-grid-3">
-        <button class="choice-card" type="button" data-curve="yanghao" title="羊毫（柔）" aria-label="羊毫">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-yanghao.svg');"></span>
+        <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
         </button>
         <button class="choice-card active" type="button" data-curve="jianhao" title="兼毫（中）" aria-label="兼毫">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-jianhao.svg');"></span>
         </button>
-        <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
+        <button class="choice-card" type="button" data-curve="yanghao" title="羊毫（柔）" aria-label="羊毫">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-yanghao.svg');"></span>
         </button>
       </div>
       <div class="analog-slider-row">
-        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="穂先の硬さ"/>
+        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="穂先の柔らかさ"/>
         <span id="hairSoftnessVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
       </div>
     </div>
@@ -490,7 +490,7 @@
       </button>
     </div>
     <div class="size-live-bar">
-      <input id="brushSize" type="range" min="6" max="160" value="36" style="flex:1;" aria-label="筆の太さ" />
+      <input id="brushSize" type="range" min="6" max="200" value="36" style="flex:1;" aria-label="筆の太さ" />
       <span id="sizePopVal" class="slider-val" style="min-width:38px;text-align:right;font-weight:700;color:var(--fg-main);">36px</span>
     </div>
   </div>
