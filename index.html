@@ -367,11 +367,11 @@
       <div class="brush-rack-toolbar">
         <span class="brush-rack-hint" data-i18n="brushRackHint">ダブルクリックで名前変更</span>
         <div class="brush-rack-utils">
-          <button id="btnBrushRackOverwrite" class="brush-util-btn" type="button" hidden title="元の筆枠に上書き保存" aria-label="元の筆枠に上書き保存">更新</button>
-          <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定で筆枠を追加（最大8枠）" aria-label="筆枠を追加">
+          <button id="btnBrushRackOverwrite" class="brush-util-btn brush-util-update" type="button" hidden title="現在の設定で元の筆枠に上書き保存" aria-label="元の筆枠に上書き保存">更新</button>
+          <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定を新しい筆枠として追加（最大8枠）" aria-label="筆枠を追加">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/add.svg');"></span>
           </button>
-          <button id="btnBrushRackReset" class="brush-util-btn brush-util-icon" type="button" title="既定4枠に戻す" aria-label="筆枠を初期化">
+          <button id="btnBrushRackReset" class="brush-util-btn brush-util-icon" type="button" title="すべての筆枠を既定4枠に戻す" aria-label="すべての筆枠を初期化">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/reset-palette.svg');"></span>
           </button>
           <button id="btnShareBrushUrl" class="brush-util-btn brush-util-icon" type="button" title="この筆設定だけの共有リンクをコピー" aria-label="筆の共有リンクをコピー">
@@ -384,14 +384,14 @@
     <div id="hairPopover" style="display:flex;flex-direction:column;gap:6px;">
       <span class="popover-mini-lbl" id="lblHairStiff">穂先の硬さ</span>
       <div class="choice-grid-3">
-        <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
+        <button class="choice-card" type="button" data-curve="yanghao" title="羊毫（柔）" aria-label="羊毫">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-yanghao.svg');"></span>
         </button>
         <button class="choice-card active" type="button" data-curve="jianhao" title="兼毫（中）" aria-label="兼毫">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-jianhao.svg');"></span>
         </button>
-        <button class="choice-card" type="button" data-curve="yanghao" title="羊毫（柔）" aria-label="羊毫">
-          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-yanghao.svg');"></span>
+        <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
+          <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
         </button>
       </div>
       <div class="analog-slider-row">

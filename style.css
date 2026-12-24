@@ -1357,6 +1357,7 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
 }
 .brush-rack-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -1366,6 +1367,9 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   font-size: 9.5px;
   color: var(--fg-muted);
   opacity: 0.78;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .brush-rack-slot {
@@ -1535,6 +1539,12 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
 .brush-util-icon {
   width: 24px;
   padding: 0;
+}
+.brush-util-update {
+  border-color: rgba(20, 18, 16, 0.28);
+  color: var(--fg-main);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .choice-grid-3 {
   display: grid;

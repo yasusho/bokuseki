@@ -380,7 +380,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       onSelect: (key) => applyHairPreset(key),
     });
     if (hairSliderEl) {
-      hairSliderEl.oninput = (e) => applyHairSoftness(Number(e.target.value) / 100);
+      hairSliderEl.oninput = (e) => applyHairSoftness(1 - Number(e.target.value) / 100);
     }
 
     // 穂の長さ（連続アナログ＋短鋒・中鋒・長鋒プリセット同期）

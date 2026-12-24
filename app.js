@@ -2,7 +2,7 @@
 // 構成: 1.状態・バッファ / 2.用紙・合成キャッシュ / 3.筆圧スプライン・補正
 //       4.毛筆スタンプ・滲み・かすれ / 5.入力・rAF描画 / 6.ペン補正モーダル
 //       7.URL共有コーデック / 8.多言語連携
-  import { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, mixRgb, lerpSpec, OneEuroFilter, createEventBus, readStorage, writeStorage, readStorageJSON, writeStorageJSON, CUSTOM_BRUSHES_KEY, imgToDataUrl, loadImageFromDataUrl } from './js/utils.js';
+  import { clamp, lerp, lerpAngle, hexLuminance, hexToRgbTuple, lerpSpec, OneEuroFilter, createEventBus, readStorage, writeStorage, readStorageJSON, writeStorageJSON, CUSTOM_BRUSHES_KEY, imgToDataUrl, loadImageFromDataUrl } from './js/utils.js';
 import { cubicBezier1D, catmullRom1D, buildMonotoneTangents, evalMonotoneSpline, smoothResampleSpline as _smoothResampleSpline } from './js/spline.js';
 import { idbPutWorkspace, idbGetWorkspace, idbClearWorkspace, idbListProjects, idbPutProject, idbGetProject, idbDeleteProject, serializeProjectFile, parseProjectFile, sanitizeProjectFilename } from './js/storage.js';
 import { CURVE_PRESETS, HAIR_PHYSICS, TIP_LENGTHS, INK_THRESHOLDS, sanitizePressureCal, createPseudoState, stepPseudoPressure, classifyInkState, transitionInk, computeInkDrainRate, computeDwellInkDrain } from './js/pressure.js';
@@ -186,10 +186,15 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const br = Math.min(255, Math.round(br0 + lift));
     const bg = Math.min(255, Math.round(bg0 + lift));
     const bb = Math.min(255, Math.round(bb0 + lift));
+    const mixRgbTuple = (r1, g1, b1, r2, g2, b2, t) => [
+      Math.round(lerp(r1, r2, t)),
+      Math.round(lerp(g1, g2, t)),
+      Math.round(lerp(b1, b2, t))
+    ];
     const isWarm = (br > bb + 18);
-    const [hr, hg, hb] = isWarm ? mixRgb(br, bg, bb, 255, 242, 186, 0.72) : mixRgb(br, bg, bb, 255, 255, 255, 0.74);
-    const [sr, sg, sb] = isWarm ? mixRgb(br, bg, bb, 255, 248, 210, 0.90) : [255, 255, 255];
-    const [mr, mg, mb] = mixRgb(br, bg, bb, 255, 255, 255, 0.44);
+    const [hr, hg, hb] = isWarm ? mixRgbTuple(br, bg, bb, 255, 242, 186, 0.72) : mixRgbTuple(br, bg, bb, 255, 255, 255, 0.74);
+    const [sr, sg, sb] = isWarm ? mixRgbTuple(br, bg, bb, 255, 248, 210, 0.90) : [255, 255, 255];
+    const [mr, mg, mb] = mixRgbTuple(br, bg, bb, 255, 255, 255, 0.44);
     const [dr, dg, db] = [Math.round(br * 0.46), Math.round(bg * 0.42), Math.round(bb * 0.44)];
 
     // 1) ベース塗り

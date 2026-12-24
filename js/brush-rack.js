@@ -263,7 +263,7 @@ export function createBrushRack({
     const hintEl = document.querySelector('.brush-rack-hint');
     if (hintEl) {
       hintEl.textContent = isCustom
-        ? 'カスタム（＋で筆枠に保存）'
+        ? 'カスタム中'
         : (typeof t === 'function' ? t('brushRackHint') : 'ダブルクリックで名前変更');
     }
     const overwriteBtn = document.getElementById('btnBrushRackOverwrite');
@@ -271,8 +271,9 @@ export function createBrushRack({
       const lastSlot = isCustom ? rackSlots.find((s) => s.id === lastRackId) : null;
       overwriteBtn.hidden = !lastSlot;
       if (lastSlot) {
-        overwriteBtn.title = `「${lastSlot.label}」に上書き保存`;
-        overwriteBtn.setAttribute('aria-label', `「${lastSlot.label}」に上書き保存`);
+        overwriteBtn.textContent = `「${lastSlot.label}」を更新`;
+        overwriteBtn.title = `現在の設定で「${lastSlot.label}」に上書き保存`;
+        overwriteBtn.setAttribute('aria-label', `現在の設定で「${lastSlot.label}」に上書き保存`);
       }
     }
   };
