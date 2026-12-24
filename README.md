@@ -78,7 +78,7 @@ bokuseki/
 │   ├── brush3d.js      # 3D筆先オーバーレイ・傾き垂直補正
 │   ├── history.js      # Undo/Redo 履歴スタック管理
 │   ├── layers.js       # レイヤー判定・D&D並べ替え
-│   ├── palette.js      # パレット・色版・レイヤー着色管理
+│   ├── palette.js      # パレット・レイヤー着色管理
 │   ├── paper.js        # 和紙テクスチャ描画・凹凸/毛細管透過率マップ・罫線
 │   ├── diffusion.js    # 和紙毛細管セルラー拡散エンジン（滲み計算）
 │   ├── pigment-mix.js  # 顔料減法混色（Kubelka-Munk 系）合成

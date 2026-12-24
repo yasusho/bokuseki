@@ -1,5 +1,5 @@
 // bokuseki Service Worker (Network-First + コア事前キャッシュ + 安全な手動更新)
-const CACHE_NAME = 'bokuseki-cache-v4';
+const CACHE_NAME = 'bokuseki-cache-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,9 +9,13 @@ const CORE_ASSETS = [
   './manifest.webmanifest',
   './js/brush-rack.js',
   './js/brush-tip.js',
+  './js/brush3d.js',
   './js/controls.js',
   './js/diffusion.js',
   './js/export-svg.js',
+  './js/history.js',
+  './js/layers.js',
+  './js/palette.js',
   './js/paper.js',
   './js/pigment-mix.js',
   './js/pressure.js',
@@ -19,10 +23,12 @@ const CORE_ASSETS = [
   './js/seal.js',
   './js/share.js',
   './js/spline.js',
+  './js/state-machines.js',
   './js/storage.js',
   './js/svg-trace.js',
   './js/ui-helpers.js',
   './js/utils.js',
+  './js/viewport.js',
 ];
 
 self.addEventListener('install', (event) => {

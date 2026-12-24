@@ -1,4 +1,4 @@
-// パレット・色版・レイヤー着色管理モジュール
+// パレット・レイヤー着色管理モジュール
 
 export function createPaletteController({
   state,
@@ -223,7 +223,7 @@ export function createPaletteController({
         }
         renderLayerList();
       } else {
-        // 「新しい色版」選択中：既存の版は一切変更せず、次に描く色だけを更新する
+        // 「新しいレイヤー」選択中：既存のレイヤーは一切変更せず、次に描く色だけを更新する
         renderLayerList();
       }
     }

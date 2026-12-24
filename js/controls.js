@@ -1948,6 +1948,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       state.layers.splice(insertAt, 0, l);
       state.activeLayerId = l.id;
       state.newLayerArmed = false;
+      state.forceNewLayer = false;
       renderLayerList();
       if (el.layerList) el.layerList.scrollTop = 0;
       compositeDisplay(false);
