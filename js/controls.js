@@ -2306,6 +2306,9 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       closeAllPopovers: () => {
         if (typeof ctrl.closeAllPopovers === 'function') ctrl.closeAllPopovers();
       },
+      syncGuideOptionsUI: () => {
+        if (typeof ctrl.syncGuideOptionsUI === 'function') ctrl.syncGuideOptionsUI();
+      },
       isPlatePopPinned: () => (typeof ctrl.isPlatePopPinned === 'function' ? ctrl.isPlatePopPinned() : false),
     };
   }

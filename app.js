@@ -1026,7 +1026,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     if (el.customSheetW) el.customSheetW.value = String(state.sheetW);
     if (el.customSheetH) el.customSheetH.value = String(state.sheetH);
     if (el.guideMode && state.guideMode != null) el.guideMode.value = state.guideMode;
-    if (typeof syncGuideOptionsUI === 'function') syncGuideOptionsUI();
+    if (controlsApi && typeof controlsApi.syncGuideOptionsUI === 'function') controlsApi.syncGuideOptionsUI();
     updateOrientIcon();
     state.layers = entry.layers.map(s => {
       let c;
@@ -2616,6 +2616,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     renderBrush3D,
     triggerBrush3DUpdate,
     updateSensorUI,
+    getCanvasScaleOnStage,
   } = createBrush3DController({
     state,
     el,
@@ -2787,14 +2788,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const origTX = typeof e.tiltX === 'number' ? e.tiltX : 0;
     const origTY = typeof e.tiltY === 'number' ? e.tiltY : 0;
     if (Math.abs(origTX) > 0.5 || Math.abs(origTY) > 0.5) {
-      lastRawTiltX = origTX;
-      lastRawTiltY = origTY;
-      lastHasPenTilt = true;
       if (hwCaps.tilt !== true) { hwCaps.tilt = true; updateHardwareAdaptiveUI(); }
-    } else if (e.pointerType === 'pen') {
-      lastRawTiltX = origTX;
-      lastRawTiltY = origTY;
-      lastHasPenTilt = true;
     }
     const rawTX = origTX - state.tiltOffsetX;
     const rawTY = origTY - state.tiltOffsetY;

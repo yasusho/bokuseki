@@ -302,5 +302,6 @@ export function createBrush3DController({
     renderBrush3D,
     triggerBrush3DUpdate,
     updateSensorUI,
+    getCanvasScaleOnStage,
   };
 }
