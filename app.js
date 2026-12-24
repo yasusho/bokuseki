@@ -3199,7 +3199,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       };
 
       if (state.newLayerArmed) {
-        if (topPaintLayer && isLayerEmpty(topPaintLayer)) {
+        const forceNew = !!state.forceNewLayer;
+        state.forceNewLayer = false;
+        if (forceNew) {
+          createAndInsertPlate(topPaintIdx + 1);
+        } else if (topPaintLayer && isLayerEmpty(topPaintLayer)) {
           topPaintLayer.paletteIdx = curIdx;
           topPaintLayer.paletteColor = curHex;
           if (isAutoLayerName(topPaintLayer.name)) {

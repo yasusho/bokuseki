@@ -1849,6 +1849,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       railAddColorBtnEl.onclick = (e) => {
         e.stopPropagation();
         state.newLayerArmed = true;
+        state.forceNewLayer = true;
         selectPaletteSlot(state.activePaletteIdx != null ? state.activePaletteIdx : 0, false);
         renderLayerList();
         togglePlatePopover(true);
