@@ -2184,6 +2184,10 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
     });
 
     // Pointer events on canvas (move/up/cancel on window so lost pointer capture never drops a stroke)
+    // Prevent iPadOS Safari Scribble / selection / callout gestures on Apple Pencil & touch
+    el.displayCanvas.addEventListener('touchstart', (e) => {
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
     el.displayCanvas.addEventListener('pointerdown', (e) => {
       updateBrush3DCursorFromEvent(e);
       onPointerDown(e);

@@ -3020,7 +3020,14 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   const stampRakkanSeal = (layer, cx, cy) => _stampRakkanSeal(layer, cx, cy, state, samplePaperHeight);
 
   function onPointerDown(e) {
-    if (isSpaceDown || isPanning || isPinching) return;
+    if (isSpaceDown || isPanning) return;
+    if (isPinching) {
+      if (e.pointerType === 'pen') {
+        isPinching = false;
+      } else {
+        return;
+      }
+    }
     if (state.penOnly && e.pointerType !== 'pen') return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     if (drawing) {
@@ -3029,7 +3036,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       }
       finishStroke();
     }
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
 
     const platePinned = !!(controlsApi && typeof controlsApi.isPlatePopPinned === 'function' && controlsApi.isPlatePopPinned());
     const hasOpenPopover = !!document.querySelector('.popover.open') ||
@@ -3052,7 +3059,11 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     strokeCache.canvasRect = el.displayCanvas.getBoundingClientRect();
     strokeCache.stageRect = el.stage ? el.stage.getBoundingClientRect() : null;
     strokeCache.paperAbsorb = getPaperAbsorb(state.paperId);
-    try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    // Skip setPointerCapture for pen: WebKit (iPad Safari) can drop Apple Pencil events on capture,
+    // and move/up/cancel are already tracked on window.
+    if (e.pointerType !== 'pen') {
+      try { el.displayCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
 
     const tSec = (typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : performance.now()) / 1000;
     fX.reset(); fY.reset(); fP.reset(); fTX.reset(); fTY.reset();

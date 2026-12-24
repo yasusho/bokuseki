@@ -159,6 +159,7 @@ button, input, select, textarea {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   background: var(--bg-desk);
 }
 .stage.pan-ready,
@@ -182,6 +183,9 @@ button, input, select, textarea {
   box-shadow: var(--elev-2);
   overflow: hidden;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transform-origin: center center;
   will-change: transform;
 }
@@ -193,6 +197,9 @@ button, input, select, textarea {
   display: block;
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .drawer {
