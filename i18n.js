@@ -23,7 +23,7 @@ import { writeStorage } from './js/utils.js';
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
       lblHairStiff: '穂先の硬さ', lblTipLen: '穂先の長さ', lblSplitEase: '毛先の割れやすさ',
-      fineSummary: '筆の微調整', rackAddTip: '今の設定で筆枠を追加（最大8枠）', rackResetTip: '既定4枠に戻す', rackShareTip: 'この筆設定だけの共有リンクをコピー',
+      fineSummary: '筆の微調整', rackOverwriteTip: '現在の設定で元の筆枠に上書き保存', rackOverwriteNamedTip: '現在の設定で「{label}」に上書き保存', rackAddTip: '今の設定で筆枠を追加（最大8枠）', rackResetTip: 'すべての筆枠を既定4枠に戻す', rackShareTip: 'この筆設定だけの共有リンクをコピー',
       metallicToggleText: '箔', metallicTip: '箔',
       lblCustomColorEdit: 'パレット色を編集', ttlPlatesSection: 'レイヤー',
       newPlateTitle: '新しいレイヤー', newPlateTip: 'パレットの色を選んで新しいレイヤーに描きます',
@@ -129,6 +129,7 @@ import { writeStorage } from './js/utils.js';
       presetJsonHead: '環境設定JSON',
       sealGlyph: '印',
       brushRackHint: 'ダブルクリックで名前変更',
+      brushRackCustomHint: 'カスタム中',
       updateToastMsg: '新しい版があります',
       btnUpdateReload: '再読み込み'
     },
@@ -152,7 +153,7 @@ import { writeStorage } from './js/utils.js';
       hairLbl_langhao: 'Firm', hairLbl_jianhao: 'Balanced', hairLbl_yanghao: 'Soft',
       tip_short: 'Short Tip', tip_medium: 'Medium Tip', tip_long: 'Long Tip',
       lblHairStiff: 'Tip Stiffness', lblTipLen: 'Tip Length', lblSplitEase: 'Bristle Split',
-      fineSummary: 'Brush fine-tuning', rackAddTip: 'Add a brush slot from current settings (max 8)', rackResetTip: 'Reset to the 4 default slots', rackShareTip: 'Copy a share link for this brush only',
+      fineSummary: 'Brush fine-tuning', rackOverwriteTip: 'Overwrite the previous brush slot with current settings', rackOverwriteNamedTip: 'Overwrite "{label}" with current settings', rackAddTip: 'Add a brush slot from current settings (max 8)', rackResetTip: 'Reset all brush slots to the 4 defaults', rackShareTip: 'Copy a share link for this brush only',
       metallicToggleText: 'Foil', metallicTip: 'Foil (Metallic sheen)',
       lblCustomColorEdit: 'Edit palette color', ttlPlatesSection: 'Layers',
       newPlateTitle: 'New layer', newPlateTip: 'Pick a palette color to draw on a new layer',
@@ -258,6 +259,7 @@ import { writeStorage } from './js/utils.js';
       presetJsonHead: 'JSON',
       sealGlyph: '印',
       brushRackHint: 'Double-click to rename',
+      brushRackCustomHint: 'Custom',
       updateToastMsg: 'Update available',
       btnUpdateReload: 'Reload'
     },
@@ -281,7 +283,7 @@ import { writeStorage } from './js/utils.js';
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
       lblHairStiff: '筆鋒硬度', lblTipLen: '筆鋒長度', lblSplitEase: '分叉程度',
-      fineSummary: '筆的微調', rackAddTip: '以目前設定新增筆槽（最多8個）', rackResetTip: '還原為預設4個筆槽', rackShareTip: '複製此筆設定的分享連結',
+      fineSummary: '筆的微調', rackOverwriteTip: '以目前設定覆寫原筆槽', rackOverwriteNamedTip: '以目前設定覆寫「{label}」', rackAddTip: '以目前設定新增筆槽（最多8個）', rackResetTip: '將所有筆槽還原為預設4個', rackShareTip: '複製此筆設定的分享連結',
       metallicToggleText: '箔', metallicTip: '箔',
       lblCustomColorEdit: '編輯調色盤顏色', ttlPlatesSection: '圖層',
       newPlateTitle: '新增圖層', newPlateTip: '選擇調色盤顏色以繪製新圖層',
@@ -387,6 +389,7 @@ import { writeStorage } from './js/utils.js';
       presetJsonHead: '環境設定 JSON',
       sealGlyph: '印',
       brushRackHint: '雙擊重新命名',
+      brushRackCustomHint: '自訂中',
       updateToastMsg: '有新版本可用',
       btnUpdateReload: '重新載入'
     },
@@ -410,7 +413,7 @@ import { writeStorage } from './js/utils.js';
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短锋', tip_medium: '中锋', tip_long: '长锋',
       lblHairStiff: '笔锋硬度', lblTipLen: '笔锋长度', lblSplitEase: '分叉程度',
-      fineSummary: '笔的微调', rackAddTip: '以当前设置新增笔槽（最多8个）', rackResetTip: '恢复为默认4个笔槽', rackShareTip: '复制此笔设置的分享链接',
+      fineSummary: '笔的微调', rackOverwriteTip: '以当前设置覆盖原笔槽', rackOverwriteNamedTip: '以当前设置覆盖“{label}”', rackAddTip: '以当前设置新增笔槽（最多8个）', rackResetTip: '将所有笔槽恢复为默认4个', rackShareTip: '复制此笔设置的分享链接',
       metallicToggleText: '箔', metallicTip: '箔',
       lblCustomColorEdit: '编辑调色板颜色', ttlPlatesSection: '图层',
       newPlateTitle: '新建图层', newPlateTip: '选择调色板颜色以绘制新图层',
@@ -516,6 +519,7 @@ import { writeStorage } from './js/utils.js';
       presetJsonHead: '环境设置 JSON',
       sealGlyph: '印',
       brushRackHint: '双击重命名',
+      brushRackCustomHint: '自定义中',
       updateToastMsg: '有新版本可用',
       btnUpdateReload: '重新载入'
     }
@@ -681,6 +685,7 @@ import { writeStorage } from './js/utils.js';
     setTip('btnBrushSize', 'brushSize'); setTip('btnInkShade', 'inkShade');
     setTip('btnHairTip', 'hairTip');
     setTip('btnResetPalette', 'resetPalTip');
+    setTip('btnBrushRackOverwrite', 'rackOverwriteTip');
     setTip('btnBrushRackAdd', 'rackAddTip'); setTip('btnBrushRackReset', 'rackResetTip');
     setTip('btnShareBrushUrl', 'rackShareTip');
     setSelTip('#hairSlider', 'lblHairStiff'); setSelTip('#tipSlider', 'lblTipLen');

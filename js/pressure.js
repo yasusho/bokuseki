@@ -4,7 +4,7 @@ import { clamp, lerp } from './utils.js';
   // 毛質ごとの筆圧カーブ
   const CURVE_PRESETS = {
     langhao: [{ x: 0.48, y: 0.14 }, { x: 0.82, y: 0.64 }],
-    jianhao: [{ x: 0.30, y: 0.30 }, { x: 0.68, y: 0.72 }],
+    jianhao: [{ x: 0.42, y: 0.18 }, { x: 0.58, y: 0.88 }],
     yanghao: [{ x: 0.16, y: 0.46 }, { x: 0.56, y: 0.92 }]
   };
 
