@@ -1,23 +1,73 @@
-// 専用顔料混色エンジン（6波長スペクトル Kubelka-Munk 減法混色）
+// 専用顔料混色エンジン（16波長スペクトル CIE 1931 × D65 + Smits 7基底 + Saunderson補正 + 2定数 Kubelka-Munk）
 // ・単一レイヤー内の重ね塗り / 複数レイヤー合成 / 湿潤滲み / PNG書き出しで共通利用
-// ・LUT化によりホットループ内の Math.pow を排除し、透過ピクセルを高速スキップする
+// ・LUT化・スクラッチ配列再利用によりホットループ内の Math.pow と GC を排除し、透過ピクセルを高速スキップする
 
 import { clamp, hexLuminance } from './utils.js';
 
-// 6波長バンド（420nm紫 / 460nm青 / 510nm青緑 / 550nm緑 / 590nm黄橙 / 640nm赤）
-// 各バンドで R + G + B = 1.0 を満たす基底反射スペクトル
-const BASIS_R = new Float32Array([0.10, 0.01, 0.01, 0.05, 0.56, 0.98]);
-const BASIS_G = new Float32Array([0.01, 0.06, 0.70, 0.92, 0.43, 0.01]);
-const BASIS_B = new Float32Array([0.89, 0.93, 0.29, 0.03, 0.01, 0.01]);
+// 16波長バンド（400nm〜700nm, 20nm刻み）
+const WL_N = 16;
 
-// 各バンドからリニアRGBへ戻す積分重み
-const W_R = new Float32Array([0.12, 0.00, 0.00, 0.01, 0.31, 0.56]);
-const W_G = new Float32Array([0.00, 0.02, 0.36, 0.46, 0.16, 0.00]);
-const W_B = new Float32Array([0.42, 0.58, 0.00, 0.00, 0.00, 0.00]);
+// CIE 1931 2° 等色関数 (x̄, ȳ, z̄) および CIE D65 標準光源相対分光分布
+const XBAR = [0.0143, 0.1344, 0.3483, 0.2908, 0.0956, 0.0049, 0.0633, 0.2904, 0.5945, 0.9163, 1.0622, 0.8544, 0.4479, 0.1649, 0.0468, 0.0114];
+const YBAR = [0.0004, 0.0040, 0.0230, 0.0600, 0.1390, 0.3230, 0.7100, 0.9540, 0.9950, 0.8700, 0.6310, 0.3810, 0.1750, 0.0610, 0.0170, 0.0041];
+const ZBAR = [0.0679, 0.6456, 1.7471, 1.6692, 0.8130, 0.2720, 0.0782, 0.0203, 0.0039, 0.0017, 0.0008, 0.0002, 0.0000, 0.0000, 0.0000, 0.0000];
+const D65  = [82.75, 93.43, 104.86, 117.81, 115.92, 109.35, 104.79, 104.41, 100.00, 95.79, 90.01, 87.70, 83.70, 80.21, 78.28, 71.61];
 
-// Saunderson 補正定数 (n≈1.5 界面: 表面フレネル反射 k1=0.04, 内部拡散反射 k2=0.55)
+// D65 重み付き等色関数 → XYZ → Linear sRGB 変換係数を事前合成
+const W_R = new Float32Array(WL_N);
+const W_G = new Float32Array(WL_N);
+const W_B = new Float32Array(WL_N);
+let _sumY = 0;
+for (let k = 0; k < WL_N; k++) _sumY += YBAR[k] * D65[k];
+for (let k = 0; k < WL_N; k++) {
+  const wx = (XBAR[k] * D65[k]) / _sumY;
+  const wy = (YBAR[k] * D65[k]) / _sumY;
+  const wz = (ZBAR[k] * D65[k]) / _sumY;
+  W_R[k] =  3.2406 * wx - 1.5372 * wy - 0.4986 * wz;
+  W_G[k] = -0.9689 * wx + 1.8758 * wy + 0.0415 * wz;
+  W_B[k] =  0.0557 * wx - 0.2040 * wy + 1.0570 * wz;
+}
+
+// Smits 7基底物理反射スペクトル（400〜700nm, 20nm刻み）
+const S_W = new Float32Array([1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00]);
+const S_C = new Float32Array([0.62, 0.70, 0.74, 0.78, 0.84, 0.88, 0.72, 0.42, 0.16, 0.06, 0.04, 0.03, 0.03, 0.03, 0.03, 0.03]);
+const S_M = new Float32Array([0.85, 0.88, 0.82, 0.62, 0.32, 0.12, 0.06, 0.05, 0.08, 0.22, 0.56, 0.86, 0.96, 0.98, 0.98, 0.98]);
+const S_Y = new Float32Array([0.02, 0.02, 0.02, 0.02, 0.08, 0.48, 0.86, 0.98, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99]);
+const S_R = new Float32Array([0.28, 0.24, 0.10, 0.03, 0.02, 0.02, 0.02, 0.02, 0.04, 0.20, 0.60, 0.92, 0.98, 0.99, 0.99, 0.99]);
+const S_G = new Float32Array([0.03, 0.03, 0.04, 0.08, 0.24, 0.58, 0.88, 0.96, 0.86, 0.52, 0.20, 0.06, 0.03, 0.02, 0.02, 0.02]);
+const S_B = new Float32Array([0.60, 0.74, 0.80, 0.78, 0.72, 0.60, 0.32, 0.12, 0.03, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02]);
+
+function rgbToSpectrum(r, g, b, out) {
+  if (r <= g && r <= b) {
+    if (g <= b) {
+      const c = g - r, bl = b - g;
+      for (let k = 0; k < WL_N; k++) out[k] = r * S_W[k] + c * S_C[k] + bl * S_B[k];
+    } else {
+      const c = b - r, gr = g - b;
+      for (let k = 0; k < WL_N; k++) out[k] = r * S_W[k] + c * S_C[k] + gr * S_G[k];
+    }
+  } else if (g <= r && g <= b) {
+    if (r <= b) {
+      const m = r - g, bl = b - r;
+      for (let k = 0; k < WL_N; k++) out[k] = g * S_W[k] + m * S_M[k] + bl * S_B[k];
+    } else {
+      const m = b - g, rd = r - b;
+      for (let k = 0; k < WL_N; k++) out[k] = g * S_W[k] + m * S_M[k] + rd * S_R[k];
+    }
+  } else {
+    if (r <= g) {
+      const y = r - b, gr = g - r;
+      for (let k = 0; k < WL_N; k++) out[k] = b * S_W[k] + y * S_Y[k] + gr * S_G[k];
+    } else {
+      const y = g - b, rd = r - g;
+      for (let k = 0; k < WL_N; k++) out[k] = b * S_W[k] + y * S_Y[k] + rd * S_R[k];
+    }
+  }
+}
+
+// Saunderson 補正定数 (n≈1.5 界面: 表面フレネル反射 k1=0.04, 内部拡散反射 k2=0.60)
 const SAUNDERSON_K1 = 0.04;
-const SAUNDERSON_K2 = 0.55;
+const SAUNDERSON_K2 = 0.60;
 const SAUNDERSON_ONE_MINUS_K1 = 1 - SAUNDERSON_K1;
 const SAUNDERSON_INV_ONE_MINUS_K1 = 1 / SAUNDERSON_ONE_MINUS_K1;
 const SAUNDERSON_SCALE = SAUNDERSON_ONE_MINUS_K1 * (1 - SAUNDERSON_K2);
@@ -38,24 +88,9 @@ for (let i = 0; i <= LIN_LUT_N; i++) {
   LIN_TO_SRGB[i] = Math.round(clamp(s, 0, 1) * 255);
 }
 
-// 往復誤差ゼロ（同色混色で完全一致）を保証する 3x3 逆行列を初期化時に算出
-const _M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-const _BASES = [BASIS_R, BASIS_G, BASIS_B];
-const _WS = [W_R, W_G, W_B];
-for (let i = 0; i < 3; i++) {
-  for (let j = 0; j < 3; j++) {
-    let s = 0;
-    for (let k = 0; k < 6; k++) s += _WS[i][k] * _BASES[j][k];
-    _M[i][j] = s;
-  }
-}
-const _a = _M[0][0], _b = _M[0][1], _c = _M[0][2];
-const _d = _M[1][0], _e = _M[1][1], _f = _M[1][2];
-const _g = _M[2][0], _h = _M[2][1], _i = _M[2][2];
-const _det = _a * (_e * _i - _f * _h) - _b * (_d * _i - _f * _g) + _c * (_d * _h - _e * _g);
-const M00 = (_e * _i - _f * _h) / _det, M01 = (_c * _h - _b * _i) / _det, M02 = (_b * _f - _c * _e) / _det;
-const M10 = (_f * _g - _d * _i) / _det, M11 = (_a * _i - _c * _g) / _det, M12 = (_c * _d - _a * _f) / _det;
-const M20 = (_d * _h - _e * _g) / _det, M21 = (_b * _g - _a * _h) / _det, M22 = (_a * _e - _b * _d) / _det;
+// 分光変換用スクラッチバッファ（GC抑制）
+const _spec1 = new Float32Array(WL_N);
+const _spec2 = new Float32Array(WL_N);
 
 // 透過混色ではなく不透明顔料（胡粉など）として扱う輝度しきい値
 export const OPAQUE_LIGHT_LUM = 0.82;
@@ -67,8 +102,8 @@ export function isOpaqueLightColor(hex, isDarkPaper = false) {
 }
 
 /**
- * 2色の顔料を6波長スペクトル Kubelka-Munk 法で減法混色する。
- * 例: 黄(#F2D024) + 青(#1E56A0) -> 緑 / 黄土(#C9953B) + 藍(#21466E) -> 深緑
+ * 2色の顔料を16波長スペクトル（CIE 1931 × D65 / Smits 7基底 / Saunderson補正 / 2定数 Kubelka-Munk 法）で減法混色する。
+ * 例: 黄(#F2D024) + 青(#1E56A0) -> 緑 / 赤(#C82828) + 青(#1E56A0) -> 紫
  * @param {number} r1 0..255
  * @param {number} g1 0..255
  * @param {number} b1 0..255
@@ -105,19 +140,20 @@ export function mixPigmentRgb(r1, g1, b1, r2, g2, b2, t, out) {
   const lb2 = SRGB_TO_LIN[b2 & 255];
   const it = 1 - t;
 
-  // Saunderson 補正 (n≈1.5 界面: 表面フレネル反射 k1=0.04, 内部拡散反射 k2=0.55)
-  // ＋ 相対輝度に基づく2定数 Kubelka-Munk 散乱重み (S1, S2) で Km/Sm を算出
+  rgbToSpectrum(lr1, lg1, lb1, _spec1);
+  rgbToSpectrum(lr2, lg2, lb2, _spec2);
+
+  // 相対輝度に基づく2定数 Kubelka-Munk 散乱重み (S1, S2) で Km/Sm を算出
   const lum1 = 0.2126 * lr1 + 0.7152 * lg1 + 0.0722 * lb1;
   const lum2 = 0.2126 * lr2 + 0.7152 * lg2 + 0.0722 * lb2;
   const ws1 = (0.30 + 0.70 * lum1) * it;
   const ws2 = (0.30 + 0.70 * lum2) * t;
   const invSm = 1 / (ws1 + ws2);
 
-  let or = 0, og = 0, ob = 0;
-  for (let k = 0; k < 6; k++) {
-    const br = BASIS_R[k], bg = BASIS_G[k], bb = BASIS_B[k];
-    const rm1 = SAUNDERSON_K1 + (lr1 * br + lg1 * bg + lb1 * bb) * SAUNDERSON_ONE_MINUS_K1;
-    const rm2 = SAUNDERSON_K1 + (lr2 * br + lg2 * bg + lb2 * bb) * SAUNDERSON_ONE_MINUS_K1;
+  let lr = 0, lg = 0, lb = 0;
+  for (let k = 0; k < WL_N; k++) {
+    const rm1 = SAUNDERSON_K1 + _spec1[k] * SAUNDERSON_ONE_MINUS_K1;
+    const rm2 = SAUNDERSON_K1 + _spec2[k] * SAUNDERSON_ONE_MINUS_K1;
 
     const d1 = (rm1 < SAUNDERSON_RM_MIN ? SAUNDERSON_RM_MIN : (rm1 > SAUNDERSON_RM_MAX ? SAUNDERSON_RM_MAX : rm1)) - SAUNDERSON_K1;
     const d2 = (rm2 < SAUNDERSON_RM_MIN ? SAUNDERSON_RM_MIN : (rm2 > SAUNDERSON_RM_MAX ? SAUNDERSON_RM_MAX : rm2)) - SAUNDERSON_K1;
@@ -133,14 +169,11 @@ export function mixPigmentRgb(r1, g1, b1, r2, g2, b2, t, out) {
     const rm = SAUNDERSON_K1 + (SAUNDERSON_SCALE * ri) / (1 - SAUNDERSON_K2 * ri);
     const Rm = (rm - SAUNDERSON_K1) * SAUNDERSON_INV_ONE_MINUS_K1;
 
-    or += W_R[k] * Rm;
-    og += W_G[k] * Rm;
-    ob += W_B[k] * Rm;
+    lr += W_R[k] * Rm;
+    lg += W_G[k] * Rm;
+    lb += W_B[k] * Rm;
   }
 
-  let lr = M00 * or + M01 * og + M02 * ob;
-  let lg = M10 * or + M11 * og + M12 * ob;
-  let lb = M20 * or + M21 * og + M22 * ob;
   if (lr < 0) lr = 0; else if (lr > 1) lr = 1;
   if (lg < 0) lg = 0; else if (lg > 1) lg = 1;
   if (lb < 0) lb = 0; else if (lb > 1) lb = 1;
