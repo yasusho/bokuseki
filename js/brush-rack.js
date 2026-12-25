@@ -174,8 +174,20 @@ export function createBrushRack({
     isApplyingRack = false;
     bus.emit('brush:changed');
     if (notify) {
-      showToast(t('toastSwitchedBrush', { label: p.label }));
+      showToast(t('toastSwitchedBrush', { label: getSlotLabel(p) }));
     }
+  };
+
+  const getSlotLabel = (slot) => {
+    if (slot && slot.isDefault) {
+      const def = DEFAULT_RACK_SLOTS.find((d) => d.id === slot.id);
+      if (def && slot.label === def.label) {
+        const key = 'rack_' + slot.id;
+        const translated = t(key);
+        if (translated && translated !== key) return translated;
+      }
+    }
+    return slot ? slot.label : '';
   };
 
   const renderBrushRack = () => {
@@ -189,10 +201,15 @@ export function createBrushRack({
       btn.type = 'button';
       btn.className = 'brush-rack-btn' + (slot.id === activeRackId ? ' active' : '');
       btn.dataset.rack = slot.id;
-      btn.textContent = slot.label;
+      const displayLabel = getSlotLabel(slot);
+      btn.textContent = displayLabel;
       const keyHint = idx < 4 ? `（${idx + 1}）` : '';
       const sizePx = Number.isFinite(slot.size) ? Math.round(slot.size) : Math.round(state.brushSize);
-      btn.title = `${slot.label}${keyHint} — ${sizePx}px（ダブルクリックで名前変更）`;
+      const rackTipKey = 'rackTip_' + slot.id;
+      const translatedTip = slot.isDefault ? t(rackTipKey) : '';
+      btn.title = (translatedTip && translatedTip !== rackTipKey)
+        ? translatedTip
+        : `${displayLabel}${keyHint} — ${sizePx}px（ダブルクリックで名前変更）`;
       btn.onclick = () => {
         if (slot.id === activeRackId) return;
         applyBrushRackPreset(slot.id, true);
