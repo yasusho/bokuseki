@@ -6,14 +6,23 @@ import { clamp, hexLuminance } from './utils.js';
 
 // 6波長バンド（420nm紫 / 460nm青 / 510nm青緑 / 550nm緑 / 590nm黄橙 / 640nm赤）
 // 各バンドで R + G + B = 1.0 を満たす基底反射スペクトル
-const BASIS_R = new Float32Array([0.02, 0.01, 0.02, 0.06, 0.56, 0.98]);
-const BASIS_G = new Float32Array([0.02, 0.05, 0.72, 0.90, 0.42, 0.01]);
-const BASIS_B = new Float32Array([0.96, 0.94, 0.26, 0.04, 0.02, 0.01]);
+const BASIS_R = new Float32Array([0.10, 0.01, 0.01, 0.05, 0.56, 0.98]);
+const BASIS_G = new Float32Array([0.01, 0.06, 0.70, 0.92, 0.43, 0.01]);
+const BASIS_B = new Float32Array([0.89, 0.93, 0.29, 0.03, 0.01, 0.01]);
 
 // 各バンドからリニアRGBへ戻す積分重み
-const W_R = new Float32Array([0.04, 0.00, 0.00, 0.02, 0.34, 0.60]);
-const W_G = new Float32Array([0.00, 0.02, 0.38, 0.44, 0.16, 0.00]);
-const W_B = new Float32Array([0.38, 0.62, 0.00, 0.00, 0.00, 0.00]);
+const W_R = new Float32Array([0.12, 0.00, 0.00, 0.01, 0.31, 0.56]);
+const W_G = new Float32Array([0.00, 0.02, 0.36, 0.46, 0.16, 0.00]);
+const W_B = new Float32Array([0.42, 0.58, 0.00, 0.00, 0.00, 0.00]);
+
+// Saunderson 補正定数 (n≈1.5 界面: 表面フレネル反射 k1=0.04, 内部拡散反射 k2=0.55)
+const SAUNDERSON_K1 = 0.04;
+const SAUNDERSON_K2 = 0.55;
+const SAUNDERSON_ONE_MINUS_K1 = 1 - SAUNDERSON_K1;
+const SAUNDERSON_INV_ONE_MINUS_K1 = 1 / SAUNDERSON_ONE_MINUS_K1;
+const SAUNDERSON_SCALE = SAUNDERSON_ONE_MINUS_K1 * (1 - SAUNDERSON_K2);
+const SAUNDERSON_RM_MIN = SAUNDERSON_K1 + 0.002;
+const SAUNDERSON_RM_MAX = 0.998;
 
 // sRGB <-> Linear LUT
 const SRGB_TO_LIN = new Float32Array(256);
@@ -96,17 +105,34 @@ export function mixPigmentRgb(r1, g1, b1, r2, g2, b2, t, out) {
   const lb2 = SRGB_TO_LIN[b2 & 255];
   const it = 1 - t;
 
+  // Saunderson 補正 (n≈1.5 界面: 表面フレネル反射 k1=0.04, 内部拡散反射 k2=0.55)
+  // ＋ 相対輝度に基づく2定数 Kubelka-Munk 散乱重み (S1, S2) で Km/Sm を算出
+  const lum1 = 0.2126 * lr1 + 0.7152 * lg1 + 0.0722 * lb1;
+  const lum2 = 0.2126 * lr2 + 0.7152 * lg2 + 0.0722 * lb2;
+  const ws1 = (0.30 + 0.70 * lum1) * it;
+  const ws2 = (0.30 + 0.70 * lum2) * t;
+  const invSm = 1 / (ws1 + ws2);
+
   let or = 0, og = 0, ob = 0;
   for (let k = 0; k < 6; k++) {
     const br = BASIS_R[k], bg = BASIS_G[k], bb = BASIS_B[k];
-    let R1 = lr1 * br + lg1 * bg + lb1 * bb;
-    let R2 = lr2 * br + lg2 * bg + lb2 * bb;
-    if (R1 < 0.003) R1 = 0.003; else if (R1 > 0.997) R1 = 0.997;
-    if (R2 < 0.003) R2 = 0.003; else if (R2 > 0.997) R2 = 0.997;
-    const d1 = 1 - R1;
-    const d2 = 1 - R2;
-    const ks = ((d1 * d1) / (2 * R1)) * it + ((d2 * d2) / (2 * R2)) * t;
-    const Rm = 1 + ks - Math.sqrt(ks * ks + 2 * ks);
+    const rm1 = SAUNDERSON_K1 + (lr1 * br + lg1 * bg + lb1 * bb) * SAUNDERSON_ONE_MINUS_K1;
+    const rm2 = SAUNDERSON_K1 + (lr2 * br + lg2 * bg + lb2 * bb) * SAUNDERSON_ONE_MINUS_K1;
+
+    const d1 = (rm1 < SAUNDERSON_RM_MIN ? SAUNDERSON_RM_MIN : (rm1 > SAUNDERSON_RM_MAX ? SAUNDERSON_RM_MAX : rm1)) - SAUNDERSON_K1;
+    const d2 = (rm2 < SAUNDERSON_RM_MIN ? SAUNDERSON_RM_MIN : (rm2 > SAUNDERSON_RM_MAX ? SAUNDERSON_RM_MAX : rm2)) - SAUNDERSON_K1;
+    let ri1 = d1 / (SAUNDERSON_SCALE + SAUNDERSON_K2 * d1);
+    let ri2 = d2 / (SAUNDERSON_SCALE + SAUNDERSON_K2 * d2);
+    if (ri1 < 0.002) ri1 = 0.002; else if (ri1 > 0.998) ri1 = 0.998;
+    if (ri2 < 0.002) ri2 = 0.002; else if (ri2 > 0.998) ri2 = 0.998;
+
+    const a1 = 1 - ri1;
+    const a2 = 1 - ri2;
+    const ks = (((a1 * a1) / (2 * ri1)) * ws1 + ((a2 * a2) / (2 * ri2)) * ws2) * invSm;
+    const ri = 1 + ks - Math.sqrt(ks * ks + 2 * ks);
+    const rm = SAUNDERSON_K1 + (SAUNDERSON_SCALE * ri) / (1 - SAUNDERSON_K2 * ri);
+    const Rm = (rm - SAUNDERSON_K1) * SAUNDERSON_INV_ONE_MINUS_K1;
+
     or += W_R[k] * Rm;
     og += W_G[k] * Rm;
     ob += W_B[k] * Rm;

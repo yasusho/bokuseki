@@ -32,6 +32,10 @@ test('mixPigmentRgb interpolates endpoints and subtractive midpoint', () => {
   assert.ok(mid.every((v) => Number.isFinite(v) && v >= 0 && v <= 255));
   // Subtractive mix of blue + yellow should lean greenish (g >= r && g >= b)
   assert.ok(mid[1] >= mid[0] && mid[1] >= mid[2], `Expected greenish midpoint, got ${mid}`);
+
+  // Subtractive mix of red + blue should lean purplish (r > g && b > g)
+  const purple = mixPigmentRgb(200, 40, 40, 30, 86, 160, 0.5);
+  assert.ok(purple[0] > purple[1] && purple[2] > purple[1], `Expected purplish midpoint, got ${purple}`);
 });
 
 test('blendRgbaPigmentInPlace blends opaque source onto transparent destination', () => {

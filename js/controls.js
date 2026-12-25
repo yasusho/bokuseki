@@ -2278,7 +2278,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
           titleHint: 'クリックで直接入力',
           apply: (px) => {
             state.brushSize = px;
-            if (el.brushSize) el.brushSize.value = String(clamp(px, 6, 160));
+            if (el.brushSize) el.brushSize.value = String(clamp(px, 6, 200));
             updateBrushSizeDot();
             renderBrush3D();
           },
