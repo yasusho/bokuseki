@@ -1176,10 +1176,10 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 .rail-brush-unified {
-  height: 42px;
-  padding: 6px 4px 5px;
+  height: 40px;
+  padding: 5px 4px 4px;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   overflow: hidden;
 }
 .rail-brush-top {
@@ -1188,12 +1188,12 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 .rail-brush-top .rail-size-preview {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1201,8 +1201,8 @@ input[type="range"]:not(.rail-size-slider):hover::-webkit-slider-thumb {
   overflow: hidden;
 }
 .rail-brush-top .rail-size-dot {
-  max-width: 14px;
-  max-height: 14px;
+  max-width: 12px;
+  max-height: 12px;
 }
 .rail-param-btn:hover {
   border-color: var(--fg-muted);
