@@ -126,18 +126,17 @@
 
       <div id="railSepBrush" class="rail-sep"></div>
 
-      <button id="btnBrushSize" class="rail-param-btn" type="button" title="筆の太さ (6〜200・ホイール調整可)" aria-label="筆の太さ">
-        <span class="rail-size-preview" aria-hidden="true"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
+      <button id="btnHairTip" class="rail-param-btn rail-brush-unified" type="button" title="筆・太さ・毛質・穂長 (1-4・ホイールで太さ調整)" aria-label="筆・太さ・毛質・穂長">
+        <span class="rail-brush-top" aria-hidden="true">
+          <span class="rail-size-preview"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
+          <svg class="ico" viewBox="0 0 24 24" style="width:16px;height:16px;">
+            <path id="hairIconPath" d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.4"/>
+            <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.5" stroke-opacity="0.45"/>
+          </svg>
+        </span>
         <span class="iw-track" aria-hidden="true" style="width:28px;height:2.5px;flex:none;">
           <span id="sizeBarFill" class="iw-fill" style="width:28%;background:#0D0C0B;display:block;"></span>
         </span>
-      </button>
-      <button id="btnHairTip" class="rail-param-btn" type="button" title="筆プリセット・毛質・穂長 (1-4)" aria-label="筆の硬さ・穂長">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-          <path id="hairIconPath" d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.2"/>
-          <path id="tipMeasurePath" d="M18.5 5.5 V16.5 M17 5.5 H20 M17 16.5 H20" stroke-width="1.4" stroke-opacity="0.6"/>
-          <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.5" stroke-opacity="0.45"/>
-        </svg>
         <span id="brushSlotPips" class="brush-slot-pips" aria-hidden="true"></span>
       </button>
 
@@ -383,6 +382,33 @@
       </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
+    <div id="sizeSection" style="display:flex;flex-direction:column;gap:6px;">
+      <div class="size-preset-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
+        <button class="size-preset-btn" type="button" data-size="6" title="6px" aria-label="極細 6px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:3px;height:3px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="16" title="16px" aria-label="細 16px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:6px;height:6px;"></span></span>
+        </button>
+        <button class="size-preset-btn active" type="button" data-size="36" title="36px" aria-label="中 36px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:9px;height:9px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="72" title="72px" aria-label="やや太 72px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:13px;height:13px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="128" title="128px" aria-label="太 128px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:17px;height:17px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="200" title="200px" aria-label="大字 200px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:21px;height:21px;"></span></span>
+        </button>
+      </div>
+      <div class="size-live-bar">
+        <input id="brushSize" type="range" min="6" max="200" value="36" style="flex:1;" aria-label="筆の太さ" />
+        <span id="sizePopVal" class="slider-val" style="min-width:38px;text-align:right;font-weight:700;color:var(--fg-main);">36px</span>
+      </div>
+    </div>
+    <div style="height:1px;background:var(--border);opacity:0.7;"></div>
     <div id="hairPopover" style="display:flex;flex-direction:column;gap:6px;">
       <span class="popover-mini-lbl" id="lblHairStiff">穂先の柔らかさ</span>
       <div class="choice-grid-3">
@@ -465,34 +491,6 @@
         </div>
       </div>
     </details>
-  </div>
-
-  <!-- 筆の太さポップオーバー -->
-  <div id="sizePopover" class="popover" style="width:258px;gap:8px;">
-    <div class="size-preset-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
-      <button class="size-preset-btn" type="button" data-size="6" title="6px" aria-label="極細 6px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:3px;height:3px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="16" title="16px" aria-label="細 16px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:6px;height:6px;"></span></span>
-      </button>
-      <button class="size-preset-btn active" type="button" data-size="36" title="36px" aria-label="中 36px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:9px;height:9px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="72" title="72px" aria-label="やや太 72px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:13px;height:13px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="128" title="128px" aria-label="太 128px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:17px;height:17px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="200" title="200px" aria-label="大字 200px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:21px;height:21px;"></span></span>
-      </button>
-    </div>
-    <div class="size-live-bar">
-      <input id="brushSize" type="range" min="6" max="200" value="36" style="flex:1;" aria-label="筆の太さ" />
-      <span id="sizePopVal" class="slider-val" style="min-width:38px;text-align:right;font-weight:700;color:var(--fg-main);">36px</span>
-    </div>
   </div>
 
   <!-- 用紙・補助線ポップオーバー -->

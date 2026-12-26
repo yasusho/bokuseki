@@ -696,11 +696,7 @@ import { writeStorage } from './js/utils.js';
     ['chufude', 'kofude', 'kana', 'tenrei'].forEach(k => {
       const btn = document.querySelector(`.brush-rack-btn[data-rack="${k}"]`);
       if (btn) {
-        if (d['rack_' + k]) {
-          const lbl = btn.querySelector('.brush-rack-label');
-          if (lbl) lbl.textContent = d['rack_' + k];
-          else btn.textContent = d['rack_' + k];
-        }
+        if (d['rack_' + k]) btn.textContent = d['rack_' + k];
         if (d['rackTip_' + k]) btn.title = d['rackTip_' + k];
       }
     });

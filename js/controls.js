@@ -1767,10 +1767,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
     }
     if (el.btnHairTip && el.hairTipPopover) {
       el.btnHairTip.onclick = (e) => { e.stopPropagation(); togglePopover(el.hairTipPopover, el.btnHairTip); };
-    }
-    if (el.btnBrushSize && el.sizePopover) {
-      el.btnBrushSize.onclick = (e) => { e.stopPropagation(); togglePopover(el.sizePopover, el.btnBrushSize); };
-      el.btnBrushSize.onwheel = (e) => {
+      el.btnHairTip.onwheel = (e) => {
         e.preventDefault();
         const step = state.brushSize >= 80 ? 8 : 4;
         state.brushSize = clamp(state.brushSize + (e.deltaY < 0 ? step : -step), 6, 200);
@@ -1780,7 +1777,7 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
         bus.emit('brush:changed');
       };
       bindButtonGroup({
-        buttons: el.sizePopover.querySelectorAll('.size-preset-btn[data-size]'),
+        buttons: el.hairTipPopover.querySelectorAll('.size-preset-btn[data-size]'),
         attr: 'size',
         parse: (raw) => clamp(Number(raw), 6, 200),
         tolerance: 1.001,
