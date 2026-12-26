@@ -304,13 +304,8 @@ const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
       const hs = clamp(state.hairSoftness, 0, 1);
       const tl = clamp(state.tipLengthRatio, 0, 1);
 
-      if (el.hairIconPath) {
-        const y0 = lerp(11.0, 3.2, tl).toFixed(1);
-        const x0 = lerp(12, 7.5, hs).toFixed(1);
-        const qx = lerp(12, 7.5, hs).toFixed(1);
-        const qy = lerp(lerp(15.0, 11.0, tl), 17.6, hs).toFixed(1);
-        const ex = lerp(12, 18.5, hs).toFixed(1);
-        el.hairIconPath.setAttribute('d', `M${x0} ${y0} Q ${qx} ${qy} ${ex} 19.0`);
+      if (typeof updateBrushSizeDot === 'function') {
+        updateBrushSizeDot();
       }
       if (el.hairBars) {
         const lv = hs < 0.34 ? 1 : hs < 0.67 ? 2 : 3;

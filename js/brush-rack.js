@@ -255,17 +255,6 @@ export function createBrushRack({
       }
       grid.appendChild(wrap);
     });
-    // 左レールの筆ボタン下部にも現在の枠位置をミニマルに表示（文字なし・アイコン迷子なし）
-    const pipsEl = document.getElementById('brushSlotPips');
-    if (pipsEl) {
-      pipsEl.innerHTML = '';
-      pipsEl.classList.toggle('is-dense', rackSlots.length > 5);
-      rackSlots.forEach((slot) => {
-        const pip = document.createElement('span');
-        pip.className = 'brush-slot-pip' + (slot.id === activeRackId ? ' active' : '');
-        pipsEl.appendChild(pip);
-      });
-    }
     const activeIdx = rackSlots.findIndex((s) => s.id === activeRackId);
     const isCustom = activeIdx < 0;
     if (el.btnHairTip) {

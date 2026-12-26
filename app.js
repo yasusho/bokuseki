@@ -800,19 +800,136 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     }
   }
 
+  function buildRailBrushStrokePath(sizeNorm, hs, tl) {
+    const t = Math.pow(clamp(sizeNorm, 0, 1), 0.52);
+    // 穂長: 短鋒はコンパクト、長鋒は対角いっぱいまで伸びる（太い時は長さを少し補い三角形化を防ぐ）
+    const span = lerp(5.2, 12.2, tl) + t * lerp(1.4, 0.0, tl);
+    const p0x = 16 - span * 0.88;
+    const p0y = 16 - span * 0.78;
+    const p2x = 16 + span * 0.90;
+    const p2y = 16 + span * 0.82;
+    const dx = p2x - p0x;
+    const dy = p2y - p0y;
+    const len = Math.hypot(dx, dy) || 1;
+    // 下左方向への法線（自然な右払いのしなり）
+    const nx = -dy / len;
+    const ny = dx / len;
+    // 柔らかさ: 硬い筆は直線的、柔らかい筆は大きくしなる
+    const bend = lerp(0.0, 9.0, hs);
+    const qx = (p0x + p2x) * 0.5 + nx * bend;
+    const qy = (p0y + p2y) * 0.5 + ny * bend;
+
+    const wMax = lerp(0.85, 5.2, t);
+    // 先端の太さ:
+    // - 硬筆は鋭く尖った払い先（短鋒でも腹を保ってから鋭く抜ける）
+    // - 柔筆は短鋒ほど丸く太めに残り、長鋒ほど細長く伸びて丸まる
+    const sharpTip = lerp(0.18, 0.008, tl);
+    const softTip = lerp(0.84, 0.34, tl);
+    const tipRatio = lerp(sharpTip, softTip, hs * hs * 0.72 + hs * 0.28);
+    // 長鋒は早めから細り始め、短鋒は中腹まで胴を保つ
+    const peakU = lerp(0.40, 0.20, tl) + hs * 0.06;
+    const taperExp = lerp(2.8, 1.02, tl) * lerp(1.0, 0.76, hs);
+    const steps = 16;
+    const leftPts = [];
+    const rightPts = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const omt = 1 - u;
+      const x = omt * omt * p0x + 2 * omt * u * qx + u * u * p2x;
+      const y = omt * omt * p0y + 2 * omt * u * qy + u * u * p2y;
+      const tx = 2 * omt * (qx - p0x) + 2 * u * (p2x - qx);
+      const ty = 2 * omt * (qy - p0y) + 2 * u * (p2y - qy);
+      const tLen = Math.hypot(tx, ty) || 1;
+      const px = -ty / tLen;
+      const py = tx / tLen;
+
+      let hw;
+      if (u <= peakU) {
+        const k = u / Math.max(peakU, 0.001);
+        const entryScale = lerp(0.84, 0.88, hs);
+        hw = wMax * (entryScale + (1 - entryScale) * Math.sin(k * Math.PI * 0.5));
+      } else {
+        const k = (u - peakU) / Math.max(1 - peakU, 0.001);
+        hw = wMax * lerp(1, tipRatio, Math.pow(k, taperExp));
+      }
+      leftPts.push([x + px * hw, y + py * hw]);
+      rightPts.push([x - px * hw, y - py * hw]);
+    }
+
+    // 起筆（硬い筆は引き締まった角のある入筆、柔らかい筆は丸く入る）
+    const t0x = qx - p0x;
+    const t0y = qy - p0y;
+    const t0Len = Math.hypot(t0x, t0y) || 1;
+    const capBack = wMax * lerp(0.28, 1.02, hs);
+    const capX = p0x - (t0x / t0Len) * capBack;
+    const capY = p0y - (t0y / t0Len) * capBack;
+
+    // 終筆（硬い筆は鋭く尖った先端、柔らかい筆は丸まる先端。長鋒はより伸びやかに抜ける）
+    const t1x = p2x - qx;
+    const t1y = p2y - qy;
+    const t1Len = Math.hypot(t1x, t1y) || 1;
+    const wEnd = wMax * tipRatio;
+    const endCapFwd = lerp(wMax * lerp(0.22, 0.56, tl), wEnd * 1.38, hs);
+    const endCapX = p2x + (t1x / t1Len) * endCapFwd;
+    const endCapY = p2y + (t1y / t1Len) * endCapFwd;
+
+    // 32x32 の中央に収まるようバウンディングボックス基準でセンタリング
+    let minX = Math.min(capX, endCapX);
+    let maxX = Math.max(capX, endCapX);
+    let minY = Math.min(capY, endCapY);
+    let maxY = Math.max(capY, endCapY);
+    for (let i = 0; i <= steps; i++) {
+      for (const p of [leftPts[i], rightPts[i]]) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+    }
+    const ox = 16 - (minX + maxX) * 0.5;
+    const oy = 16 - (minY + maxY) * 0.5;
+
+    const fmt = (n) => n.toFixed(2);
+    let d = `M${fmt(rightPts[0][0] + ox)} ${fmt(rightPts[0][1] + oy)}`;
+    d += ` Q${fmt(capX + ox)} ${fmt(capY + oy)} ${fmt(leftPts[0][0] + ox)} ${fmt(leftPts[0][1] + oy)}`;
+    for (let i = 1; i <= steps; i++) {
+      d += ` L${fmt(leftPts[i][0] + ox)} ${fmt(leftPts[i][1] + oy)}`;
+    }
+    d += ` Q${fmt(endCapX + ox)} ${fmt(endCapY + oy)} ${fmt(rightPts[steps][0] + ox)} ${fmt(rightPts[steps][1] + oy)}`;
+    for (let i = steps - 1; i >= 0; i--) {
+      d += ` L${fmt(rightPts[i][0] + ox)} ${fmt(rightPts[i][1] + oy)}`;
+    }
+    return d + ' Z';
+  }
+
+  function isLightHexColor(hex) {
+    if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 215;
+  }
+
   function updateBrushSizeDot() {
     const sizeRound = Math.round(state.brushSize);
-    const dotKey = `${state.brushSize}|${state.color}`;
+    const hs = clamp(typeof state.hairSoftness === 'number' ? state.hairSoftness : 0.5, 0, 1);
+    const tl = clamp(typeof state.tipLengthRatio === 'number' ? state.tipLengthRatio : 0.5, 0, 1);
+    const dotKey = `${state.brushSize}|${state.color}|${hs.toFixed(3)}|${tl.toFixed(3)}`;
     if (dotKey === _lastBrushDotKey) return;
     _lastBrushDotKey = dotKey;
     getCachedDeskNodes();
 
     const norm = clamp((state.brushSize - 6) / (200 - 6), 0, 1);
-    if (el.brushSizeDot) {
-      const px = Math.round(lerp(4, 16, Math.pow(norm, 0.55)));
-      el.brushSizeDot.style.width = px + 'px';
-      el.brushSizeDot.style.height = px + 'px';
-      el.brushSizeDot.style.background = state.color;
+    if (el.hairIconPath) {
+      el.hairIconPath.setAttribute('d', buildRailBrushStrokePath(norm, hs, tl));
+      el.hairIconPath.setAttribute('fill', state.color || '#0D0C0B');
+      if (isLightHexColor(state.color)) {
+        el.hairIconPath.setAttribute('stroke', 'rgba(0,0,0,0.28)');
+        el.hairIconPath.setAttribute('stroke-width', '0.6');
+      } else {
+        el.hairIconPath.setAttribute('stroke', 'none');
+      }
     }
     const sFill = el.sizeBarFill;
     if (sFill) {
