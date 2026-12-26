@@ -180,50 +180,61 @@ import { syncElementsDisplay } from './ui-helpers.js';
     const isCircle = !state.sealImg && state.sealShape === 'circle';
     const scaleS = Math.max(0.6, size / 96);
 
-    // 1. 撃辺（げきへん）：辺欄・四隅をしっかり欠けさせて石彫りハンコらしい表情を出す
+    // 1. 撃辺（げきへん）：辺欄・四隅に不規則な小欠けを寄せて自然な石彫りの表情を出す
     if (chip > 0.02) {
+      const isShubun = !state.sealImg && state.sealStyle === 'shubun';
       ox.save();
       ox.globalCompositeOperation = 'destination-out';
       ox.fillStyle = '#000';
 
-      const notchCount = Math.round(5 + chip * 14);
+      const notchCount = Math.round(4 + chip * 12);
+      const depthScale = isShubun ? 0.58 : 0.78;
+      const widthScale = isShubun ? 0.72 : 0.88;
       for (let i = 0; i < notchCount; i++) {
         let ex, ey, inAngle;
-        const isBold = Math.random() < 0.42;
+        const isBold = Math.random() < 0.22;
         if (isCircle) {
           const ang = Math.random() * Math.PI * 2;
-          const rr = half * 0.96;
+          const rr = half * (isShubun ? 0.94 : 0.96);
           ex = oxC + Math.cos(ang) * rr;
           ey = oyC + Math.sin(ang) * rr;
           inAngle = ang + Math.PI;
         } else {
           const side = Math.floor(Math.random() * 4);
           let t = Math.random();
-          if (Math.random() < 0.40) {
-            t = Math.random() < 0.5 ? Math.random() * 0.22 : 0.78 + Math.random() * 0.22;
+          if (Math.random() < 0.35) {
+            t = Math.random() < 0.5 ? Math.random() * 0.20 : 0.80 + Math.random() * 0.20;
           } else {
-            t = 0.14 + Math.random() * 0.72;
+            t = 0.12 + Math.random() * 0.76;
           }
-          if (side === 0) { ex = pad + t * size; ey = pad + 0.5; inAngle = Math.PI * 0.5; }
-          else if (side === 1) { ex = pad + size - 0.5; ey = pad + t * size; inAngle = Math.PI; }
-          else if (side === 2) { ex = pad + t * size; ey = pad + size - 0.5; inAngle = -Math.PI * 0.5; }
-          else { ex = pad + 0.5; ey = pad + t * size; inAngle = 0; }
+          const inset = isShubun ? size * 0.035 : 0.5;
+          if (side === 0) { ex = pad + t * size; ey = pad + inset; inAngle = Math.PI * 0.5; }
+          else if (side === 1) { ex = pad + size - inset; ey = pad + t * size; inAngle = Math.PI; }
+          else if (side === 2) { ex = pad + t * size; ey = pad + size - inset; inAngle = -Math.PI * 0.5; }
+          else { ex = pad + inset; ey = pad + t * size; inAngle = 0; }
         }
-        const halfW = (isBold ? (1.4 + Math.random() * (2.6 + chip * 4.2)) : (0.65 + Math.random() * (1.2 + chip * 1.8))) * scaleS;
-        const depth = (isBold ? (3.0 + Math.random() * (4.2 + chip * 8.5)) : (1.5 + Math.random() * (2.4 + chip * 4.0))) * scaleS;
-        const skew = (Math.random() - 0.5) * halfW * 1.4;
         const nx = Math.cos(inAngle), ny = Math.sin(inAngle);
         const tx = -ny, ty = nx;
 
-        ox.globalAlpha = 0.94 + Math.random() * 0.06;
-        ox.beginPath();
-        ox.moveTo(ex - tx * halfW - nx * 3, ey - ty * halfW - ny * 3);
-        ox.lineTo(ex + tx * halfW - nx * 3, ey + ty * halfW - ny * 3);
-        ox.lineTo(ex + tx * (halfW * 0.55 + skew * 0.4) + nx * depth * 0.48, ey + ty * (halfW * 0.55 + skew * 0.4) + ny * depth * 0.48);
-        ox.lineTo(ex + tx * skew + nx * depth, ey + ty * skew + ny * depth);
-        ox.lineTo(ex + tx * (-halfW * 0.35 + skew * 0.35) + nx * depth * 0.62, ey + ty * (-halfW * 0.35 + skew * 0.35) + ny * depth * 0.62);
-        ox.closePath();
-        ox.fill();
+        const subCount = isBold ? 3 : (Math.random() < 0.55 ? 2 : 1);
+        for (let s = 0; s < subCount; s++) {
+          const offsetT = s === 0 ? 0 : (Math.random() - 0.5) * 4.5 * scaleS;
+          const subX = ex + tx * offsetT;
+          const subY = ey + ty * offsetT;
+          const halfW = (isBold ? (0.9 + Math.random() * (1.8 + chip * 2.6)) : (0.45 + Math.random() * (0.95 + chip * 1.4))) * scaleS * widthScale * (s === 0 ? 1 : 0.7);
+          const depth = (isBold ? (1.8 + Math.random() * (2.6 + chip * 5.2)) : (0.9 + Math.random() * (1.6 + chip * 2.6))) * scaleS * depthScale * (s === 0 ? 1 : 0.65);
+          const skew = (Math.random() - 0.5) * halfW * 1.8;
+
+          ox.globalAlpha = 0.78 + Math.random() * 0.22;
+          ox.beginPath();
+          ox.moveTo(subX - tx * halfW - nx * 2.5, subY - ty * halfW - ny * 2.5);
+          ox.lineTo(subX + tx * halfW - nx * 2.5, subY + ty * halfW - ny * 2.5);
+          ox.lineTo(subX + tx * (halfW * 0.62 + skew * 0.35) + nx * depth * (0.38 + Math.random() * 0.2), subY + ty * (halfW * 0.62 + skew * 0.35) + ny * depth * (0.38 + Math.random() * 0.2));
+          ox.lineTo(subX + tx * skew + nx * depth, subY + ty * skew + ny * depth);
+          ox.lineTo(subX + tx * (-halfW * 0.45 + skew * 0.4) + nx * depth * (0.42 + Math.random() * 0.25), subY + ty * (-halfW * 0.45 + skew * 0.4) + ny * depth * (0.42 + Math.random() * 0.25));
+          ox.closePath();
+          ox.fill();
+        }
       }
       ox.restore();
     }

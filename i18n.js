@@ -15,10 +15,10 @@ import { writeStorage } from './js/utils.js';
       brushSize: '筆の太さ', inkShade: '墨・水量',
       hairTip: '筆・毛質・穂長 (1-4)',
       rack_chufude: '条幅', rack_kofude: '小楷', rack_kana: '仮名', rack_tenrei: '篆隷',
-      rackTip_chufude: '条幅 (1) — 兼毫・中鋒・38px',
-      rackTip_kofude: '小楷 (2) — 狼毫・短鋒・18px',
-      rackTip_kana: '仮名 (3) — 狼毫・長鋒・22px',
-      rackTip_tenrei: '篆隷 (4) — 羊毫・短鋒・84px',
+      rackTip_chufude: '条幅 (1) — 兼毫・中鋒・72px',
+      rackTip_kofude: '小楷 (2) — 狼毫・短鋒・16px',
+      rackTip_kana: '仮名 (3) — 狼毫・長鋒・16px',
+      rackTip_tenrei: '篆隷 (4) — 羊毫・短鋒・72px',
       hair_langhao: '狼毫・硬', hair_jianhao: '兼毫・中', hair_yanghao: '羊毫・柔',
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
@@ -145,10 +145,10 @@ import { writeStorage } from './js/utils.js';
       brushSize: 'Brush Size (6–200, scroll wheel)', inkShade: 'Ink & Water (Wheel: Ink / Shift: Water)',
       hairTip: 'Brush Presets / Hair / Tip (1-4)',
       rack_chufude: 'Standard', rack_kofude: 'Fine', rack_kana: 'Slender', rack_tenrei: 'Broad',
-      rackTip_chufude: 'Standard (1) — Balanced / Medium / 38px',
-      rackTip_kofude: 'Fine (2) — Firm / Short / 18px',
-      rackTip_kana: 'Slender (3) — Firm / Long / 22px',
-      rackTip_tenrei: 'Broad (4) — Soft / Short / 84px',
+      rackTip_chufude: 'Standard (1) — Balanced / Medium / 72px',
+      rackTip_kofude: 'Fine (2) — Firm / Short / 16px',
+      rackTip_kana: 'Slender (3) — Firm / Long / 16px',
+      rackTip_tenrei: 'Broad (4) — Soft / Short / 72px',
       hair_langhao: 'Firm', hair_jianhao: 'Balanced', hair_yanghao: 'Soft',
       hairLbl_langhao: 'Firm', hairLbl_jianhao: 'Balanced', hairLbl_yanghao: 'Soft',
       tip_short: 'Short Tip', tip_medium: 'Medium Tip', tip_long: 'Long Tip',
@@ -275,10 +275,10 @@ import { writeStorage } from './js/utils.js';
       brushSize: '筆觸粗細', inkShade: '墨色・水量',
       hairTip: '毛筆・毛質・鋒長 (1-4)',
       rack_chufude: '條幅', rack_kofude: '小楷', rack_kana: '假名', rack_tenrei: '篆隸',
-      rackTip_chufude: '條幅 (1) — 兼毫・中鋒・38px',
-      rackTip_kofude: '小楷 (2) — 狼毫・短鋒・18px',
-      rackTip_kana: '假名 (3) — 狼毫・長鋒・22px',
-      rackTip_tenrei: '篆隸 (4) — 羊毫・短鋒・84px',
+      rackTip_chufude: '條幅 (1) — 兼毫・中鋒・72px',
+      rackTip_kofude: '小楷 (2) — 狼毫・短鋒・16px',
+      rackTip_kana: '假名 (3) — 狼毫・長鋒・16px',
+      rackTip_tenrei: '篆隸 (4) — 羊毫・短鋒・72px',
       hair_langhao: '狼毫・硬', hair_jianhao: '兼毫・中', hair_yanghao: '羊毫・柔',
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短鋒', tip_medium: '中鋒', tip_long: '長鋒',
@@ -405,10 +405,10 @@ import { writeStorage } from './js/utils.js';
       brushSize: '笔触粗细', inkShade: '墨色・水量',
       hairTip: '毛笔・毛质・锋长 (1-4)',
       rack_chufude: '条幅', rack_kofude: '小楷', rack_kana: '假名', rack_tenrei: '篆隶',
-      rackTip_chufude: '条幅 (1) — 兼毫・中锋・38px',
-      rackTip_kofude: '小楷 (2) — 狼毫・短锋・18px',
-      rackTip_kana: '假名 (3) — 狼毫・长锋・22px',
-      rackTip_tenrei: '篆隶 (4) — 羊毫・短锋・84px',
+      rackTip_chufude: '条幅 (1) — 兼毫・中锋・72px',
+      rackTip_kofude: '小楷 (2) — 狼毫・短锋・16px',
+      rackTip_kana: '假名 (3) — 狼毫・长锋・16px',
+      rackTip_tenrei: '篆隶 (4) — 羊毫・短锋・72px',
       hair_langhao: '狼毫・硬', hair_jianhao: '兼毫・中', hair_yanghao: '羊毫・柔',
       hairLbl_langhao: '狼毫', hairLbl_jianhao: '兼毫', hairLbl_yanghao: '羊毫',
       tip_short: '短锋', tip_medium: '中锋', tip_long: '长锋',
@@ -696,7 +696,11 @@ import { writeStorage } from './js/utils.js';
     ['chufude', 'kofude', 'kana', 'tenrei'].forEach(k => {
       const btn = document.querySelector(`.brush-rack-btn[data-rack="${k}"]`);
       if (btn) {
-        if (d['rack_' + k]) btn.textContent = d['rack_' + k];
+        if (d['rack_' + k]) {
+          const lbl = btn.querySelector('.brush-rack-label');
+          if (lbl) lbl.textContent = d['rack_' + k];
+          else btn.textContent = d['rack_' + k];
+        }
         if (d['rackTip_' + k]) btn.title = d['rackTip_' + k];
       }
     });

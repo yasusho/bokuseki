@@ -11,10 +11,10 @@ const HAIR_CURVE_MAP = { langhao: 0, jianhao: 0.5, yanghao: 1 };
 const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
 
 export const DEFAULT_RACK_SLOTS = [
-  { id: 'chufude', label: '条幅', isDefault: true, size: 38, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
-  { id: 'kofude',  label: '小楷', isDefault: true, size: 18, density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
-  { id: 'kana',    label: '仮名', isDefault: true, size: 22, density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 0.72, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
-  { id: 'tenrei',  label: '篆隷', isDefault: true, size: 84, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 },
+  { id: 'chufude', label: '条幅', isDefault: true, size: 72, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
+  { id: 'kofude',  label: '小楷', isDefault: true, size: 16, density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
+  { id: 'kana',    label: '仮名', isDefault: true, size: 16, density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 0.72, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
+  { id: 'tenrei',  label: '篆隷', isDefault: true, size: 72, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 },
 ];
 
 const RACK_PARAM_PAIRS = [
@@ -202,9 +202,47 @@ export function createBrushRack({
       btn.className = 'brush-rack-btn' + (slot.id === activeRackId ? ' active' : '');
       btn.dataset.rack = slot.id;
       const displayLabel = getSlotLabel(slot);
-      btn.textContent = displayLabel;
       const keyHint = idx < 4 ? `（${idx + 1}）` : '';
       const sizePx = Number.isFinite(slot.size) ? Math.round(slot.size) : Math.round(state.brushSize);
+      const hairVal = Number.isFinite(slot.hair) ? clamp(slot.hair, 0, 1) : 0.5;
+      const tipVal = Number.isFinite(slot.tip) ? clamp(slot.tip, 0, 1) : 0.5;
+      const dotPx = sizePx <= 24 ? 5 : sizePx <= 64 ? 8 : 11;
+      const hairLv = hairVal < 0.34 ? 1 : hairVal < 0.67 ? 2 : 3;
+      const lenPct = tipVal < 0.34 ? 32 : tipVal < 0.67 ? 64 : 100;
+      const curveD = hairLv === 1
+        ? 'M 1.5 8 L 14.5 8'
+        : hairLv === 2
+          ? 'M 1.5 9.5 Q 8 3.5, 14.5 9.5'
+          : 'M 1.5 9.5 Q 4.8 2.5, 8 8 T 14.5 6.5';
+
+      const topRow = document.createElement('span');
+      topRow.className = 'brush-rack-top';
+      topRow.setAttribute('aria-hidden', 'true');
+      const dotEl = document.createElement('span');
+      dotEl.className = 'brush-rack-dot';
+      dotEl.style.width = `${dotPx}px`;
+      dotEl.style.height = `${dotPx}px`;
+      const softEl = document.createElement('span');
+      softEl.className = 'brush-rack-soft';
+      softEl.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="${curveD}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+      topRow.appendChild(dotEl);
+      topRow.appendChild(softEl);
+
+      const lenTrack = document.createElement('span');
+      lenTrack.className = 'brush-rack-len-track';
+      lenTrack.setAttribute('aria-hidden', 'true');
+      const lenFill = document.createElement('span');
+      lenFill.className = 'brush-rack-len-fill';
+      lenFill.style.width = `${lenPct}%`;
+      lenTrack.appendChild(lenFill);
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'brush-rack-label';
+      labelEl.textContent = displayLabel;
+
+      btn.appendChild(topRow);
+      btn.appendChild(lenTrack);
+      btn.appendChild(labelEl);
       const rackTipKey = 'rackTip_' + slot.id;
       const translatedTip = slot.isDefault ? t(rackTipKey) : '';
       btn.title = (translatedTip && translatedTip !== rackTipKey)
