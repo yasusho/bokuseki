@@ -11,10 +11,10 @@ const HAIR_CURVE_MAP = { langhao: 0, jianhao: 0.5, yanghao: 1 };
 const TIP_LEN_MAP = { short: 0, medium: 0.5, long: 1 };
 
 export const DEFAULT_RACK_SLOTS = [
-  { id: 'chufude', label: '条幅', isDefault: true, size: 72, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
-  { id: 'kofude',  label: '小楷', isDefault: true, size: 16, density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
-  { id: 'kana',    label: '仮名', isDefault: true, size: 16, density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 0.72, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
-  { id: 'tenrei',  label: '篆隷', isDefault: true, size: 72, density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 },
+  { id: 'chufude', label: '条幅', isDefault: true, size: 128, density: 1.00, water: 0.45, hair: 0.50, tip: 0.50, split: 0.45, sheen: 0.50, inkCap: 1.0,  dry: 0.65, splatter: 0.55, dunbi: 0.50 },
+  { id: 'kofude',  label: '小楷', isDefault: true, size: 36,  density: 1.00, water: 0.28, hair: 0.00, tip: 0.00, split: 0.15, sheen: 0.40, inkCap: 1.15, dry: 0.35, splatter: 0.25, dunbi: 0.42 },
+  { id: 'kana',    label: '仮名', isDefault: true, size: 16,  density: 1.00, water: 0.45, hair: 0.00, tip: 1.00, split: 0.22, sheen: 0.48, inkCap: 0.72, dry: 0.30, splatter: 0.18, dunbi: 0.28 },
+  { id: 'tenrei',  label: '篆隷', isDefault: true, size: 72,  density: 1.00, water: 0.45, hair: 1.00, tip: 0.00, split: 0.18, sheen: 0.55, inkCap: 0.90, dry: 0.58, splatter: 0.35, dunbi: 0.68 },
 ];
 
 const RACK_PARAM_PAIRS = [
