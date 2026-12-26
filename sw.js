@@ -1,5 +1,5 @@
 // bokuseki Service Worker (Network-First + コア事前キャッシュ + 安全な手動更新)
-const CACHE_NAME = 'bokuseki-cache-v6';
+const CACHE_NAME = 'bokuseki-cache-v7';
 const CORE_ASSETS = [
   './',
   './index.html',

@@ -129,13 +129,10 @@
       <button id="btnHairTip" class="rail-param-btn rail-brush-unified" type="button" title="筆・太さ・毛質・穂長 (1-4・ホイールで太さ調整)" aria-label="筆・太さ・毛質・穂長">
         <span class="rail-brush-top" aria-hidden="true">
           <span class="rail-size-preview"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
-          <svg class="ico" viewBox="0 0 24 24" style="width:16px;height:16px;">
+          <svg class="ico" viewBox="0 0 24 24" style="width:16px;height:16px;flex-shrink:0;">
             <path id="hairIconPath" d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.4"/>
             <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.5" stroke-opacity="0.45"/>
           </svg>
-        </span>
-        <span class="iw-track" aria-hidden="true" style="width:28px;height:2.5px;flex:none;">
-          <span id="sizeBarFill" class="iw-fill" style="width:28%;background:#0D0C0B;display:block;"></span>
         </span>
         <span id="brushSlotPips" class="brush-slot-pips" aria-hidden="true"></span>
       </button>
@@ -383,6 +380,7 @@
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
     <div id="sizeSection" style="display:flex;flex-direction:column;gap:6px;">
+      <span class="popover-mini-lbl" id="lblBrushSize">筆の太さ</span>
       <div class="size-preset-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
         <button class="size-preset-btn" type="button" data-size="6" title="6px" aria-label="極細 6px">
           <span class="size-dot-box"><span class="size-dot-sample" style="width:3px;height:3px;"></span></span>
@@ -940,7 +938,7 @@
           <div class="help-brand-text">
             <div class="help-brand-row">
               <span id="helpModalTitle" class="help-brand-name">bokuseki</span>
-              <span class="help-ver-text">v2.5</span>
+              <span class="help-ver-text">v2.6</span>
             </div>
             <span class="help-brand-sub">操作ガイド・更新履歴</span>
           </div>
@@ -1045,6 +1043,14 @@
         </p>
       </div>
       <div id="helpPaneVersion" class="help-pane" role="tabpanel" hidden>
+        <div class="help-section">
+          <div class="help-section-title">v2.6</div>
+          <ul class="help-changelog">
+            <li>左バーの「筆の太さ」と「筆選択」ボタンを1つに統合し、ポップオーバー内で太さ・毛質・穂長を一括操作可能に</li>
+            <li>既定の筆プリセットサイズをサイズボタンの値に合わせて調整（条幅 72px / 小楷 16px / 仮名 16px / 篆隷 72px）</li>
+            <li>朱文落款の枠線・角丸を引き締め、欠け（撃辺）を自然な小欠けクラスタへ改善</li>
+          </ul>
+        </div>
         <div class="help-section">
           <div class="help-section-title">v2.5</div>
           <ul class="help-changelog">
