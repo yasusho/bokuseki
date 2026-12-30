@@ -27,7 +27,7 @@
   <meta name="theme-color" content="#F7F4EE" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -126,19 +126,10 @@
 
       <div id="railSepBrush" class="rail-sep"></div>
 
-      <button id="btnBrushSize" class="rail-param-btn" type="button" title="筆の太さ (6〜160・ホイール調整可)" aria-label="筆の太さ">
-        <span class="rail-size-preview" aria-hidden="true"><span id="brushSizeDot" class="rail-size-dot" style="width:8px;height:8px;"></span></span>
-        <span class="iw-track" aria-hidden="true" style="width:28px;height:2.5px;flex:none;">
-          <span id="sizeBarFill" class="iw-fill" style="width:28%;background:#0D0C0B;display:block;"></span>
-        </span>
-      </button>
-      <button id="btnHairTip" class="rail-param-btn" type="button" title="筆プリセット・毛質・穂長 (1-4)" aria-label="筆の硬さ・穂長">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-          <path id="hairIconPath" d="M9.5 4.5 Q 9.5 14 15.5 18.2" stroke-width="2.2"/>
-          <path id="tipMeasurePath" d="M18.5 5.5 V16.5 M17 5.5 H20 M17 16.5 H20" stroke-width="1.4" stroke-opacity="0.6"/>
-          <line x1="4" y1="19.5" x2="20" y2="19.5" stroke-width="1.5" stroke-opacity="0.45"/>
+      <button id="btnHairTip" class="rail-param-btn rail-brush-unified" type="button" title="筆・太さ・毛質・穂長 (1-4・ホイールで太さ調整)" aria-label="筆・太さ・毛質・穂長">
+        <svg id="railBrushStrokeSvg" class="rail-brush-stroke-svg" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+          <path id="hairIconPath" d="" fill="#0D0C0B" stroke="none"/>
         </svg>
-        <span id="brushSlotPips" class="brush-slot-pips" aria-hidden="true"></span>
       </button>
 
       <div class="rail-bottom-group">
@@ -325,10 +316,10 @@
         <button class="sheen-btn" type="button" data-sheen="0.20" title="松煙 20%" aria-label="松煙 20%">
           <span class="sheen-dot" data-lvl="1"></span>
         </button>
-        <button class="sheen-btn" type="button" data-sheen="0.40" title="やや松煙 40%" aria-label="やや松煙 40%">
+        <button class="sheen-btn active" type="button" data-sheen="0.40" title="やや松煙 40%" aria-label="やや松煙 40%">
           <span class="sheen-dot" data-lvl="2"></span>
         </button>
-        <button class="sheen-btn active" type="button" data-sheen="0.60" title="標準 60%" aria-label="標準 60%">
+        <button class="sheen-btn" type="button" data-sheen="0.60" title="標準 60%" aria-label="標準 60%">
           <span class="sheen-dot" data-lvl="3"></span>
         </button>
         <button class="sheen-btn" type="button" data-sheen="0.80" title="油煙 80%" aria-label="油煙 80%">
@@ -338,13 +329,9 @@
           <span class="sheen-dot" data-lvl="5"></span>
         </button>
       </div>
-      <div class="row" style="gap:6px;">
-        <span class="ink-finish-lbl" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）">
-          <span class="ico ico-mask" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0;opacity:0.78;--ico-url:url('assets/icons/sheen.svg');"></span>
-          <span id="lblSheenText">光沢</span>
-        </span>
-        <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;min-width:0;" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）"/>
-        <span id="sheenStrengthVal" class="slider-val" style="min-width:28px;text-align:right;font-size:10.5px;font-variant-numeric:tabular-nums;">50%</span>
+      <div class="row">
+        <input id="sheenSlider" type="range" min="0" max="100" step="1" value="50" style="flex:1;" title="光沢（0%: 松煙 / 100%: 油煙）" aria-label="光沢（0%: 松煙 / 100%: 油煙）"/>
+        <span id="sheenStrengthVal" class="slider-val">50%</span>
       </div>
       <div class="row" style="gap:8px;padding-top:2px;">
         <label for="infiniteInk" style="display:flex;align-items:center;gap:5px;color:var(--fg-muted);cursor:pointer;font-size:11px;white-space:nowrap;" title="墨切れなし" aria-label="墨切れなし">
@@ -371,10 +358,13 @@
       <div class="brush-rack-toolbar">
         <span class="brush-rack-hint" data-i18n="brushRackHint">ダブルクリックで名前変更</span>
         <div class="brush-rack-utils">
-          <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定で筆枠を追加（最大8枠）" aria-label="筆枠を追加">
+          <button id="btnBrushRackOverwrite" class="brush-util-btn brush-util-icon brush-util-update" type="button" hidden title="現在の設定で元の筆枠に上書き保存" aria-label="元の筆枠に上書き保存">
+            <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/brush-update.svg');"></span>
+          </button>
+          <button id="btnBrushRackAdd" class="brush-util-btn brush-util-icon" type="button" title="今の設定を新しい筆枠として追加（最大8枠）" aria-label="筆枠を追加">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/add.svg');"></span>
           </button>
-          <button id="btnBrushRackReset" class="brush-util-btn brush-util-icon" type="button" title="既定4枠に戻す" aria-label="筆枠を初期化">
+          <button id="btnBrushRackReset" class="brush-util-btn brush-util-icon" type="button" title="すべての筆枠を既定4枠に戻す" aria-label="すべての筆枠を初期化">
             <span class="ico ico-mask" aria-hidden="true" style="width:12px;height:12px;--ico-url:url('assets/icons/reset-palette.svg');"></span>
           </button>
           <button id="btnShareBrushUrl" class="brush-util-btn brush-util-icon" type="button" title="この筆設定だけの共有リンクをコピー" aria-label="筆の共有リンクをコピー">
@@ -384,8 +374,36 @@
       </div>
     </div>
     <div style="height:1px;background:var(--border);opacity:0.7;"></div>
+    <div id="sizeSection" style="display:flex;flex-direction:column;gap:6px;">
+      <span class="popover-mini-lbl" id="lblBrushSize">筆の太さ</span>
+      <div class="size-preset-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
+        <button class="size-preset-btn" type="button" data-size="6" title="6px" aria-label="極細 6px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:3px;height:3px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="16" title="16px" aria-label="細 16px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:6px;height:6px;"></span></span>
+        </button>
+        <button class="size-preset-btn active" type="button" data-size="36" title="36px" aria-label="中 36px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:9px;height:9px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="72" title="72px" aria-label="やや太 72px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:13px;height:13px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="128" title="128px" aria-label="太 128px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:17px;height:17px;"></span></span>
+        </button>
+        <button class="size-preset-btn" type="button" data-size="200" title="200px" aria-label="大字 200px">
+          <span class="size-dot-box"><span class="size-dot-sample" style="width:21px;height:21px;"></span></span>
+        </button>
+      </div>
+      <div class="size-live-bar">
+        <input id="brushSize" type="range" min="6" max="200" value="36" style="flex:1;" aria-label="筆の太さ" />
+        <span id="sizePopVal" class="slider-val" style="min-width:38px;text-align:right;font-weight:700;color:var(--fg-main);">36px</span>
+      </div>
+    </div>
+    <div style="height:1px;background:var(--border);opacity:0.7;"></div>
     <div id="hairPopover" style="display:flex;flex-direction:column;gap:6px;">
-      <span class="popover-mini-lbl" id="lblHairStiff">穂先の硬さ</span>
+      <span class="popover-mini-lbl" id="lblHairStiff">穂先の柔らかさ</span>
       <div class="choice-grid-3">
         <button class="choice-card" type="button" data-curve="langhao" title="狼毫（硬）" aria-label="狼毫">
           <span class="ico ico-mask" aria-hidden="true" style="--ico-url:url('assets/icons/hair-langhao.svg');"></span>
@@ -398,7 +416,7 @@
         </button>
       </div>
       <div class="analog-slider-row">
-        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="穂先の硬さ"/>
+        <input id="hairSlider" type="range" min="0" max="100" step="1" value="50" aria-label="穂先の柔らかさ"/>
         <span id="hairSoftnessVal" class="slider-val" style="min-width:32px;text-align:right;font-weight:700;">50%</span>
       </div>
     </div>
@@ -466,34 +484,6 @@
         </div>
       </div>
     </details>
-  </div>
-
-  <!-- 筆の太さポップオーバー -->
-  <div id="sizePopover" class="popover" style="width:258px;gap:8px;">
-    <div class="size-preset-grid" style="grid-template-columns:repeat(6,1fr);gap:4px;">
-      <button class="size-preset-btn" type="button" data-size="6" title="6px" aria-label="極細 6px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:3px;height:3px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="16" title="16px" aria-label="細 16px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:6px;height:6px;"></span></span>
-      </button>
-      <button class="size-preset-btn active" type="button" data-size="36" title="36px" aria-label="中 36px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:9px;height:9px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="64" title="64px" aria-label="やや太 64px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:13px;height:13px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="104" title="104px" aria-label="太 104px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:17px;height:17px;"></span></span>
-      </button>
-      <button class="size-preset-btn" type="button" data-size="200" title="200px" aria-label="大字 200px">
-        <span class="size-dot-box"><span class="size-dot-sample" style="width:21px;height:21px;"></span></span>
-      </button>
-    </div>
-    <div class="size-live-bar">
-      <input id="brushSize" type="range" min="6" max="240" value="36" style="flex:1;" aria-label="筆の太さ" />
-      <span id="sizePopVal" class="slider-val" style="min-width:38px;text-align:right;font-weight:700;color:var(--fg-main);">36px</span>
-    </div>
   </div>
 
   <!-- 用紙・補助線ポップオーバー -->
@@ -663,7 +653,14 @@
     </div>
     <div id="sealTextRow" class="row">
       <label>文字</label>
-      <input id="sealText" type="text" maxlength="4" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="文字"/>
+      <input id="sealText" type="text" maxlength="9" value="墨" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:14px;font-family:'Yuji Syuku',serif;" aria-label="文字"/>
+    </div>
+    <div id="sealFontRow" class="row">
+      <label>書体</label>
+      <select id="sealFont" style="width:118px;height:26px;padding:0 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg-btn);color:var(--fg-main);font-size:11px;" aria-label="書体">
+        <option value="yuji">楷書風</option>
+        <option value="zen-maru">丸ゴ（Zen Maru）</option>
+      </select>
     </div>
     <div id="sealShapeRow" class="row">
       <label>形</label>
@@ -936,7 +933,7 @@
           <div class="help-brand-text">
             <div class="help-brand-row">
               <span id="helpModalTitle" class="help-brand-name">bokuseki</span>
-              <span class="help-ver-text">v2.3</span>
+              <span class="help-ver-text">v2.6</span>
             </div>
             <span class="help-brand-sub">操作ガイド・更新履歴</span>
           </div>
@@ -1041,6 +1038,32 @@
         </p>
       </div>
       <div id="helpPaneVersion" class="help-pane" role="tabpanel" hidden>
+        <div class="help-section">
+          <div class="help-section-title">v2.6</div>
+          <ul class="help-changelog">
+            <li>左バーの「筆の太さ」と「筆選択」ボタンを1つに統合し、ポップオーバー内で太さ・毛質・穂長を一括操作可能に</li>
+            <li>既定の筆プリセットサイズをサイズボタンの値に合わせて調整（条幅 72px / 小楷 16px / 仮名 16px / 篆隷 72px）</li>
+            <li>朱文落款の枠線・角丸を引き締め、欠け（撃辺）を自然な小欠けクラスタへ改善</li>
+          </ul>
+        </div>
+        <div class="help-section">
+          <div class="help-section-title">v2.5</div>
+          <ul class="help-changelog">
+            <li>顔料混色エンジンを 16波長スペクトル（CIE 1931 × D65 / Smits 7基底 / Saunderson 補正 / 2定数 Kubelka-Munk）へ刷新</li>
+            <li>筆の太さプリセットを上限 200px に合わせて調整（6 / 16 / 36 / 72 / 128 / 200px）</li>
+            <li>英語などのUI言語で筆プリセットを押した際に日本語へ戻る不具合を修正</li>
+            <li>SVG 書き出しの閉路オフセット計算を修正</li>
+          </ul>
+        </div>
+        <div class="help-section">
+          <div class="help-section-title">v2.4</div>
+          <ul class="help-changelog">
+            <li>内部構造を大規模リファクタリング（モジュール分割・共通化・軽量化）</li>
+            <li>実筆に即した墨持ち・かすれ開始タイミングへ改善（小筆の持ち・紙吸水性・運筆速度・滞留消費を調整）</li>
+            <li>光沢スライダーのラベルを削除してインク・水量と統一</li>
+            <li>拡大縮小・ピンチ操作時に上下バーが連動して動かないよう改善</li>
+          </ul>
+        </div>
         <div class="help-section">
           <div class="help-section-title">v2.3</div>
           <ul class="help-changelog">

@@ -4,7 +4,6 @@
   const IDB_STORE = 'workspace';
   const IDB_PROJECTS_STORE = 'projects';
   const IDB_KEY = 'current';
-  const LEGACY_LS_KEY = 'bokuseki_autosave_v1';
 
   const openWorkspaceDB = () => new Promise((resolve) => {
     if (typeof indexedDB === 'undefined') { resolve(null); return; }
@@ -20,104 +19,87 @@
     } catch (_) { resolve(null); }
   });
 
-  const idbPutWorkspace = async (payload) => {
+  const withStore = async (storeName, mode, fn, fallback) => {
     const db = await openWorkspaceDB();
-    if (!db) return false;
+    if (!db) return fallback;
     return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        try {
+          db.close();
+        } catch (_) {
+        } finally {
+          resolve(value);
+        }
+      };
       try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
-        tx.oncomplete = () => { db.close(); resolve(true); };
-        tx.onerror = () => { db.close(); resolve(false); };
-      } catch (_) { db.close(); resolve(false); }
+        const tx = db.transaction(storeName, mode);
+        tx.oncomplete = () => finish(fallback);
+        tx.onerror = () => finish(fallback);
+        tx.onabort = () => finish(fallback);
+        fn(tx.objectStore(storeName), tx, finish);
+      } catch (_) {
+        finish(fallback);
+      }
     });
   };
 
-  const idbGetWorkspace = async () => {
-    const db = await openWorkspaceDB();
-    if (!db) return null;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readonly');
-        const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
-        req.onsuccess = () => { db.close(); resolve(req.result || null); };
-        req.onerror = () => { db.close(); resolve(null); };
-      } catch (_) { db.close(); resolve(null); }
-    });
-  };
+  const idbPutWorkspace = (payload) => withStore(IDB_STORE, 'readwrite', (store, tx, finish) => {
+    tx.oncomplete = () => finish(true);
+    store.put(payload, IDB_KEY);
+  }, false);
+
+  const idbGetWorkspace = () => withStore(IDB_STORE, 'readonly', (store, _tx, finish) => {
+    const req = store.get(IDB_KEY);
+    req.onsuccess = () => finish(req.result || null);
+    req.onerror = () => finish(null);
+  }, null);
 
   const idbClearWorkspace = async () => {
-    try { localStorage.removeItem(LEGACY_LS_KEY); } catch (_) {}
-    const db = await openWorkspaceDB();
-    if (!db) return;
-    await new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).delete(IDB_KEY);
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => { db.close(); resolve(); };
-      } catch (_) { db.close(); resolve(); }
-    });
+    await withStore(IDB_STORE, 'readwrite', (store) => {
+      store.delete(IDB_KEY);
+    }, undefined);
   };
 
-  const idbListProjects = async () => {
-    const db = await openWorkspaceDB();
-    if (!db) return [];
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_PROJECTS_STORE, 'readonly');
-        const req = tx.objectStore(IDB_PROJECTS_STORE).getAll();
-        req.onsuccess = () => {
-          db.close();
-          const list = Array.isArray(req.result) ? req.result : [];
-          list.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
-          resolve(list);
-        };
-        req.onerror = () => { db.close(); resolve([]); };
-      } catch (_) { db.close(); resolve([]); }
-    });
-  };
+  const idbListProjects = () => withStore(IDB_PROJECTS_STORE, 'readonly', (store, _tx, finish) => {
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const list = Array.isArray(req.result) ? req.result : [];
+      const toTs = (p) => {
+        const n = p && typeof p.updatedAt !== 'symbol' ? Number(p.updatedAt) : 0;
+        return Number.isFinite(n) ? n : 0;
+      };
+      list.sort((a, b) => toTs(b) - toTs(a));
+      finish(list);
+    };
+    req.onerror = () => finish([]);
+  }, []);
 
   const idbPutProject = async (project) => {
     if (!project || !project.id) return false;
-    const db = await openWorkspaceDB();
-    if (!db) return false;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_PROJECTS_STORE, 'readwrite');
-        tx.objectStore(IDB_PROJECTS_STORE).put(project);
-        tx.oncomplete = () => { db.close(); resolve(true); };
-        tx.onerror = () => { db.close(); resolve(false); };
-      } catch (_) { db.close(); resolve(false); }
-    });
+    return withStore(IDB_PROJECTS_STORE, 'readwrite', (store, tx, finish) => {
+      tx.oncomplete = () => finish(true);
+      store.put(project);
+    }, false);
   };
 
   const idbGetProject = async (id) => {
     if (!id) return null;
-    const db = await openWorkspaceDB();
-    if (!db) return null;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_PROJECTS_STORE, 'readonly');
-        const req = tx.objectStore(IDB_PROJECTS_STORE).get(id);
-        req.onsuccess = () => { db.close(); resolve(req.result || null); };
-        req.onerror = () => { db.close(); resolve(null); };
-      } catch (_) { db.close(); resolve(null); }
-    });
+    return withStore(IDB_PROJECTS_STORE, 'readonly', (store, _tx, finish) => {
+      const req = store.get(id);
+      req.onsuccess = () => finish(req.result || null);
+      req.onerror = () => finish(null);
+    }, null);
   };
 
   const idbDeleteProject = async (id) => {
     if (!id) return false;
-    const db = await openWorkspaceDB();
-    if (!db) return false;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_PROJECTS_STORE, 'readwrite');
-        tx.objectStore(IDB_PROJECTS_STORE).delete(id);
-        tx.oncomplete = () => { db.close(); resolve(true); };
-        tx.onerror = () => { db.close(); resolve(false); };
-      } catch (_) { db.close(); resolve(false); }
-    });
+    return withStore(IDB_PROJECTS_STORE, 'readwrite', (store, tx, finish) => {
+      tx.oncomplete = () => finish(true);
+      store.delete(id);
+    }, false);
   };
 
   function encodeBase64Url(str) {
@@ -205,10 +187,7 @@
   }
 
 export {
-  LEGACY_LS_KEY,
   PROJECT_FILE_FORMAT,
-  PROJECT_FILE_VERSION,
-  openWorkspaceDB,
   idbPutWorkspace,
   idbGetWorkspace,
   idbClearWorkspace,
@@ -216,8 +195,6 @@ export {
   idbPutProject,
   idbGetProject,
   idbDeleteProject,
-  encodeBase64Url,
-  decodeBase64Url,
   encodeBrushHash,
   decodeBrushHash,
   encodePaletteHash,
