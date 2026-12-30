@@ -664,10 +664,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const calTangents = buildMonotoneTangents(calPts);
     return clamp(evalMonotoneSpline(calPts, calTangents, x), 0, 1);
   }
-  function evalPressureCurve(x) {
+  function evalPressureCurve(x, useCal = strokeHasRealPressure) {
     const pts = ensureSplineCurve();
     const tangents = buildMonotoneTangents(pts);
-    const calibrated = evalCalibratedPressure(x);
+    const calibrated = useCal ? evalCalibratedPressure(x) : clamp(x, 0, 1);
     return clamp(evalMonotoneSpline(pts, tangents, calibrated), 0.05, 1.0);
   }
 
