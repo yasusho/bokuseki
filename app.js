@@ -676,10 +676,10 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const calTangents = buildMonotoneTangents(calPts);
     return clamp(evalMonotoneSpline(calPts, calTangents, x), 0, 1);
   }
-  function evalPressureCurve(x) {
+  function evalPressureCurve(x, useCal = strokeHasRealPressure) {
     const pts = ensureSplineCurve();
     const tangents = buildMonotoneTangents(pts);
-    const calibrated = evalCalibratedPressure(x);
+    const calibrated = useCal ? evalCalibratedPressure(x) : clamp(x, 0, 1);
     return clamp(evalMonotoneSpline(pts, tangents, calibrated), 0.05, 1.0);
   }
 
@@ -794,7 +794,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
   }
 
   function updateBrushSizeDot() {
-    const norm = clamp((state.brushSize - 6) / (160 - 6), 0, 1);
+    const norm = clamp((state.brushSize - 6) / (240 - 6), 0, 1);
     if (el.brushSizeDot) {
       const px = Math.round(lerp(4, 16, Math.pow(norm, 0.55)));
       el.brushSizeDot.style.width = px + 'px';
@@ -1935,7 +1935,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
     const speedStr = clamp(state.speedSens != null ? state.speedSens : 0.50, 0, 1) * 2.0;
     const rawSpeedDelta = clamp(0.12 - speed / 3400, -0.34, 0.12);
     const speedFactor = clamp(1.0 + rawSpeedDelta * speedStr, 0.32, 1.24);
-    const sizeNorm = clamp((state.brushSize - 20) / 140, 0, 1);
+    const sizeNorm = clamp((state.brushSize - 20) / 220, 0, 1);
     const tipFloor = clamp((0.85 + Math.pow(state.brushSize / 36, 0.42) * 1.45) * lerp(0.74, 1.12, state.hairSoftness), 0.75, 5.2);
     const bellyExp = lerp(0.90, 1.50, sizeNorm) * lerp(0.84, 1.32, state.hairSoftness);
     const rawResp = Math.pow(pCurve, bellyExp);
@@ -4539,7 +4539,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (typeof p.curvePreset === 'string') state.curvePreset = p.curvePreset;
     }
 
-    if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
+    if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 240));
     updateBrushSizeDot();
     if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
     if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
@@ -5478,7 +5478,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
       if (!p || typeof p !== 'object') return;
       if (Number.isFinite(p.brushSize)) {
         state.brushSize = clamp(p.brushSize, 1, 500);
-        if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
+        if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 240));
       }
       if (Number.isFinite(p.inkDensity)) {
         state.inkDensity = clamp(p.inkDensity, 0.01, 1);
@@ -6227,7 +6227,7 @@ import { I18N, I18N_HELPER, createLanguageApplier } from './i18n.js';
         if (parsed.length >= 2) state.pressureCurve = parsed;
       }
 
-      if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 160));
+      if (el.brushSize) el.brushSize.value = String(clamp(state.brushSize, 6, 240));
       if (typeof updateBrushSizeDot === 'function') updateBrushSizeDot();
       if (el.inkDensity) el.inkDensity.value = String(clamp(Math.round(state.inkDensity * 100), 20, 100));
       if (el.inkDensityVal) el.inkDensityVal.textContent = Math.round(state.inkDensity * 100) + '%';
